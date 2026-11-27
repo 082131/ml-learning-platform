@@ -1,0 +1,119 @@
+import { brief, capstoneNb, capstoneOverlap, layout, pipelineCode } from './code';
+import { coverageExercise, questions } from './quiz';
+
+<Section kind="intuition" title="One ticket, three questions">
+
+A ticket arrives: "Order ORD-4417 arrived late and damaged, please refund the charge." Three things need to happen
+before a person touches it. Which team should get it? What are the facts an agent will need (the order id, the
+customer, the product)? And what is the two-line version for the lead who reads hundreds of these?
+
+Each question is one of the task types from the [first lesson](#/learn/nlp/foundations/nlp-task-map): the queue is
+**classification**, the facts are **sequence labeling** (entities), and the short version is **generation**
+(summarization). Every lesson in this track built one piece. This capstone puts them together into one pipeline, and,
+just as important, makes you prove that each piece works on tickets it has never seen, with the metric that fits that
+piece.
+
+The thread running through it is the habit the whole track has been building: start with the simplest thing that
+could work, measure it honestly, read the errors, and only then make it more complex.
+
+</Section>
+
+<Section kind="technical" title="The pipeline, stage by stage">
+
+| Stage | Simplest version | Stronger version | Metric | Lesson |
+| --- | --- | --- | --- | --- |
+| Clean the text | Lowercase, keep negations | Unicode normalisation, tokenizer of the model | Unknown-word rate | [Preprocessing](#/learn/nlp/text/preprocessing) |
+| Classify the queue | Keyword rules, Naive Bayes | TF-IDF + logistic regression, fine-tuned encoder | Macro F1, confusion matrix | [Naive Bayes](#/learn/nlp/classic/naive-bayes-classifier), [BERT](#/learn/nlp/transformers/bert-fine-tuning) |
+| Decide who handles it | Always the predicted queue | Confidence threshold, calibrated | Accuracy vs coverage | This lesson |
+| Extract entities | Regular expressions for ids | Token classifier for names and products | Entity F1 per type | [NER](#/learn/nlp/tasks/ner-sequence-labeling) |
+| Summarize | First sentence, extractive | Seq2seq model or LLM, beam search | ROUGE + faithfulness + human review | [Summarization](#/learn/nlp/tasks/summarization-evaluation) |
+
+**Why a ladder of baselines.** Each rung is cheaper and easier to explain than the next. If the fine-tuned encoder
+beats TF-IDF + logistic regression by 1 point of macro F1, that point probably does not pay for the GPU and the
+latency; if it beats it by 10, it does. You only know which case you are in if the cheaper rungs exist.
+
+**Why a threshold.** A pipeline does not have to handle every ticket automatically. In the code below, Naive Bayes
+trained on 12 tickets routes all 6 test tickets with accuracy 0.67. Require a confidence of at least 0.45 and it
+keeps 5 of 6 (one goes to a person) with accuracy 0.80 on those; at 0.6 it keeps only 2, both right. This is the
+**coverage–accuracy trade-off**, and the right point depends on costs: a misrouted ticket that waits a day versus a
+minute of an agent's time. Choose it on validation data, and since Naive Bayes probabilities are overconfident
+rankings, calibrate them before reading 0.6 as "60% sure".
+
+**Why different metrics per stage.** Each stage fails differently. Queues fail by confusing classes, which a
+confusion matrix and per-class recall show (macro F1 keeps a small class from hiding). Entities fail by boundaries and
+types, which only entity-level F1 sees. Summaries fail by inventing facts, which overlap metrics cannot see at all.
+One overall number would hide all three.
+
+**Errors compound.** If routing is right 90% of the time, the order id is extracted correctly 95% of the time and the
+summary is faithful 90% of the time, and the failures are independent, a ticket is fully right only
+0.9 × 0.95 × 0.9 ≈ 77% of the time. Evaluate end to end on a sample too, not only stage by stage.
+
+</Section>
+
+<Section kind="visual" title="Rehearse the two riskiest stages">
+
+**Routing.** Type tickets you expect in production and look at the word votes. Which words does the model rely on,
+and which words does it not know at all? Try "locked out of my account" and "refund for the late parcel".
+
+<Experiment def={capstoneNb} title="Ticket classifier">
+  <NbExplain />
+  <Readout title="Model" />
+</Experiment>
+
+**Summaries.** Write a summary that is correct but worded differently from the reference, then one that copies the
+reference and changes a fact. The overlap scores will prefer the wrong one, which is why your pipeline needs the
+faithfulness check.
+
+<Experiment def={capstoneOverlap} title="Summary scores">
+  <OverlapView />
+  <Readout title="Scores" />
+</Experiment>
+
+</Section>
+
+<Section kind="code" title="A pipeline in 50 lines, and a project layout">
+
+Classification, id extraction, confidence routing and a coverage–accuracy check, with only the standard library. It
+is small enough to read in full, and every real system has the same four parts:
+
+<PythonRunner example={pipelineCode} title="pipeline.py" />
+
+A suggested layout for the full project:
+
+<Code example={layout} title="ticket-nlp/" />
+
+</Section>
+
+<Section kind="practice" title="The brief">
+
+<Project brief={brief} />
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={coverageExercise}>
+  Compute the coverage–accuracy curve and pick the lowest threshold that meets an accuracy target.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain: a support ticket raises three questions, and each is a task type from this track: the queue is
+classification, the facts are entities, the short version is a summary. Each stage starts from a baseline (rules,
+Naive Bayes, TF-IDF, extractive summaries) and earns any stronger model by beating it on held-out data. Each is
+measured with the metric that sees its failures: macro F1 and the confusion matrix for queues, entity-level F1 for
+extraction, overlap plus faithfulness for summaries.
+
+A confidence threshold turns a model that is sometimes wrong into a system that is usually right on what it handles
+and hands the rest to people, at a coverage you choose from costs. Because errors compound across stages, the whole
+pipeline is also checked end to end. The track's [certification exam](#/exam/nlp) tests all of it.
+
+</Section>
