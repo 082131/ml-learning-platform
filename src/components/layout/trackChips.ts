@@ -10,6 +10,7 @@ const TRACK_CHIP: Record<string, string> = {
   deploy: 'Deploy',
   git: 'Git',
   automation: 'Automation',
+  nlp: 'NLP',
 };
 
 export const trackChip = (id: string) => TRACK_CHIP[id] ?? id;
