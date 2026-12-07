@@ -2,6 +2,7 @@ import type { InterviewQuestion, InterviewSource, RoleInfo } from '@/lib/intervi
 import { aiQuestions } from './questions/ai';
 import { automationQuestions } from './questions/automation';
 import { behavioralQuestions } from './questions/behavioral';
+import { cloudQuestions } from './questions/cloud';
 import { dataQuestions } from './questions/data';
 import { dataopsQuestions } from './questions/dataops';
 import { deployQuestions } from './questions/deploy';
@@ -69,6 +70,12 @@ export const roles: RoleInfo[] = [
     loop: 'Asked in MLOps, ML platform and data engineering loops: scheduling, retries and idempotency, CI/CD for models, orchestration, webhooks and agent safety.',
   },
   {
+    id: 'cloud',
+    chip: 'Cloud',
+    title: 'Cloud for ML',
+    loop: 'Asked in ML engineer, MLOps and ML platform loops: GPU sizing, spot and checkpoints, IAM and networking, data loading from object storage, managed services, cost control and Terraform.',
+  },
+  {
     id: 'behavioral',
     chip: 'Behavioral',
     title: 'Behavioral round',
@@ -86,6 +93,7 @@ export const questions: InterviewQuestion[] = [
   ...deployQuestions,
   ...gitQuestions,
   ...automationQuestions,
+  ...cloudQuestions,
   ...behavioralQuestions,
 ];
 

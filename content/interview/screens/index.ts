@@ -1,6 +1,7 @@
 import type { ScreenDef } from '@/lib/interview/types';
 import { aiScreen } from './ai';
 import { automationScreen } from './automation';
+import { cloudScreen } from './cloud';
 import { dataScreen } from './data';
 import { dataopsScreen } from './dataops';
 import { deployScreen } from './deploy';
@@ -20,6 +21,7 @@ export const screens: ScreenDef[] = [
   deployScreen,
   gitScreen,
   automationScreen,
+  cloudScreen,
 ];
 
 export const getScreen = (id: string): ScreenDef | undefined => screens.find((s) => s.id === id);
