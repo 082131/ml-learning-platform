@@ -730,7 +730,7 @@ export const tracks: Track[] = [
         id: 'llms',
         title: 'RL for language models',
         level: 'advanced',
-        lessons: [{ id: 'rl/llms/rl-for-llms', status: 'outline' }],
+        lessons: [{ id: 'rl/llms/rl-for-llms', status: 'written' }],
       },
       {
         id: 'capstone',
