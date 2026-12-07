@@ -26,7 +26,7 @@ serving = 1.4 * 730 * 0.80                             # autoscaled endpoint, 1.
 
 print(f"fits:     {need_gb:.1f} GB of {gpu_gb} GB -> {need_gb <= gpu_gb}")
 print(f"deadline: {hours:.2f} h of 30 h -> {hours <= 30}")
-print(f"budget:   \${training + serving:,.2f} of \$2,500 -> {training + serving <= 2500}")
+print(f"budget:   \${training + serving:,.2f} of $2,500 -> {training + serving <= 2500}")
 print(f"          training \${training:,.2f} + serving \${serving:,.2f}")`,
   expectedOutput: `fits:     19.2 GB of 24 GB -> True
 deadline: 21.75 h of 30 h -> True

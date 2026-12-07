@@ -95,7 +95,7 @@
   display: none;
 }
 
-@media (max-width: 1079px) {
+@media (max-width: 1279px) {
   .desktopOnly {
     display: none;
   }
@@ -108,10 +108,13 @@
 }
 
 /* Between the phone menu and wide screens the track chips need the room: keep the logo mark (the link keeps its
-   aria-label) and drop the wordmark and the shortcut hint. */
-@media (min-width: 1080px) and (max-width: 1439px) {
+   aria-label), drop the wordmark and the shortcut hint, and tighten the chip lettering so eleven chips fit. */
+@media (min-width: 1280px) and (max-width: 1599px) {
   .wordmark,
   .kbd {
     display: none;
+  }
+  .chip {
+    letter-spacing: 0.01em;
   }
 }
