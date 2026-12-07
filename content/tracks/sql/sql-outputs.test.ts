@@ -194,6 +194,11 @@ const claims: Record<string, (sets: SqlValue[][][]) => void> = {
     expect(counts).toEqual([[200000, 3650]]);
     expect(diff ?? []).toEqual([]);
   },
+  'new-vs-returning': ([rows]) => expect(rows).toEqual([['2026-01', 'new', 2, 91.5], ['2026-02', 'new', 2, 72], ['2026-02', 'returning', 1, 13], ['2026-03', 'new', 1, 74], ['2026-03', 'returning', 1, 38.5]]),
+  'reconcile-revenue': ([totals, diff]) => {
+    expect(totals).toEqual([[298, 298, 298, 302]]);
+    expect(diff).toEqual([[110, 'Headphones', 55, 59]]);
+  },
   'days-to-next': ([rows]) => {
     expect(rows!.filter((r) => r[0] === 1).map((r) => r[4])).toEqual([22, 25, null]);
     expect(rows!.length).toBe(11);
@@ -201,6 +206,16 @@ const claims: Record<string, (sets: SqlValue[][][]) => void> = {
 };
 
 describe('CTE walk-through claims', () => {
+  it('business review: gross and net growth tell opposite stories', async () => {
+    const ex = ctes.find(([, e]) => e.id === 'business-review')![1];
+    const db = await openTestDb('shop');
+    const rows = runScript(db, composeCte(ex)).statements[0]!.rows;
+    expect(rows).toEqual([
+      ['2026-01', 3, 91.5, 91.5, 2, 30.5, null, null],
+      ['2026-02', 6, 185, 94, 3, 23.5, 102.2, 2.7],
+      ['2026-03', 3, 132.5, 112.5, 2, 56.25, -28.4, 19.7],
+    ]);
+  });
   it('training table: 4 cutoffs, 16 spine rows, Ada 1, 2, 2, 3 orders with labels 1, 1, 1, 0', async () => {
     const ex = ctes.find(([, e]) => e.id === 'training-table')![1];
     const db = await openTestDb('shop');

@@ -753,7 +753,7 @@ export const tracks: Track[] = [
         title: 'Capstone',
         level: 'advanced',
         project: 'sql/capstone/weekly-report',
-        lessons: [{ id: 'sql/capstone/weekly-report', status: 'outline' }],
+        lessons: [{ id: 'sql/capstone/weekly-report', status: 'written' }],
       },
     ],
   },
