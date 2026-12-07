@@ -13,5 +13,10 @@ export default {
     'Decide when to pre-aggregate into a summary table',
   ],
   prerequisites: ['sql/performance/indexes-plans'],
-  concepts: [],
+  concepts: ['query-plan', 'correlated-subquery', 'columnar-storage', 'partition-pruning', 'summary-table'],
+  references: [
+    { title: 'SQLite: EXPLAIN QUERY PLAN', url: 'https://www.sqlite.org/eqp.html', version: '3.54' },
+    { title: 'PostgreSQL: Using EXPLAIN (EXPLAIN ANALYZE)', url: 'https://www.postgresql.org/docs/current/using-explain.html', version: '18' },
+    { title: 'Google BigQuery: Introduction to partitioned tables', url: 'https://cloud.google.com/bigquery/docs/partitioned-tables' },
+  ],
 } satisfies LessonMeta;

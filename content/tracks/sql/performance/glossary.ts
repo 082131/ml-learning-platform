@@ -23,4 +23,18 @@ export default [
     introducedIn: 'sql/performance/indexes-plans',
     aliases: ['search argument'],
   },
+  {
+    id: 'summary-table',
+    term: 'Summary table',
+    short: 'A table built ahead of time from detail rows at a coarser grain (such as one row per day and country), so frequent queries read thousands of rows instead of billions. It must be refreshed and must reconcile with the detail it came from.',
+    introducedIn: 'sql/performance/query-tuning',
+    aliases: ['pre-aggregation', 'rollup table', 'materialized view'],
+  },
+  {
+    id: 'partition-pruning',
+    term: 'Partition pruning',
+    short: 'Skipping whole partitions (for example, days) that a WHERE condition on the partition column rules out, so a query reads only the files it needs. A function around the partition column usually prevents it.',
+    introducedIn: 'sql/performance/query-tuning',
+    aliases: ['pruning'],
+  },
 ] satisfies GlossaryTerm[];

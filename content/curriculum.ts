@@ -745,7 +745,7 @@ export const tracks: Track[] = [
         level: 'advanced',
         lessons: [
           { id: 'sql/performance/indexes-plans', status: 'written' },
-          { id: 'sql/performance/query-tuning', status: 'outline' },
+          { id: 'sql/performance/query-tuning', status: 'written' },
         ],
       },
       {

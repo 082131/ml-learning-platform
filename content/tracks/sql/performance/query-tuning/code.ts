@@ -15,14 +15,14 @@ SELECT b.id,
        b.amount / (SELECT SUM(b2.amount) FROM big_orders AS b2
                    WHERE b2.customer_id = b.customer_id) AS share
 FROM big_orders AS b
-WHERE b.country = 'DE' AND b.order_date >= '2026-12-28';
+WHERE b.country = 'DE' AND b.order_date >= '2026-12-30';
 
 SELECT COUNT(*) AS orders, ROUND(SUM(share), 2) AS total_share
 FROM (
   SELECT b.amount / (SELECT SUM(b2.amount) FROM big_orders AS b2
                      WHERE b2.customer_id = b.customer_id) AS share
   FROM big_orders AS b
-  WHERE b.country = 'DE' AND b.order_date >= '2026-12-28'
+  WHERE b.country = 'DE' AND b.order_date >= '2026-12-30'
 );`,
 };
 
@@ -39,7 +39,7 @@ WITH customer_total AS (
 SELECT b.id, b.amount / t.total AS share
 FROM big_orders AS b
 JOIN customer_total AS t ON t.customer_id = b.customer_id
-WHERE b.country = 'DE' AND b.order_date >= '2026-12-28';
+WHERE b.country = 'DE' AND b.order_date >= '2026-12-30';
 
 WITH customer_total AS (
   SELECT customer_id, SUM(amount) AS total
@@ -49,7 +49,7 @@ WITH customer_total AS (
 SELECT COUNT(*) AS orders, ROUND(SUM(b.amount / t.total), 2) AS total_share
 FROM big_orders AS b
 JOIN customer_total AS t ON t.customer_id = b.customer_id
-WHERE b.country = 'DE' AND b.order_date >= '2026-12-28';`,
+WHERE b.country = 'DE' AND b.order_date >= '2026-12-30';`,
 };
 
 export const indexFixesCorrelated: SqlExample = {
@@ -63,14 +63,14 @@ SELECT b.id,
        b.amount / (SELECT SUM(b2.amount) FROM big_orders AS b2
                    WHERE b2.customer_id = b.customer_id) AS share
 FROM big_orders AS b
-WHERE b.country = 'DE' AND b.order_date >= '2026-12-28';
+WHERE b.country = 'DE' AND b.order_date >= '2026-12-30';
 
 SELECT COUNT(*) AS orders, ROUND(SUM(share), 2) AS total_share
 FROM (
   SELECT b.amount / (SELECT SUM(b2.amount) FROM big_orders AS b2
                      WHERE b2.customer_id = b.customer_id) AS share
   FROM big_orders AS b
-  WHERE b.country = 'DE' AND b.order_date >= '2026-12-28'
+  WHERE b.country = 'DE' AND b.order_date >= '2026-12-30'
 );`,
 };
 

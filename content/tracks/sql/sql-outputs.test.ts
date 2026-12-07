@@ -178,6 +178,22 @@ const claims: Record<string, (sets: SqlValue[][][]) => void> = {
     expect(before!.map((r) => r[3])).toEqual(['SCAN big_orders', 'USE TEMP B-TREE FOR ORDER BY']);
     expect(after!.map((r) => r[3])).toEqual(['SCAN big_orders USING INDEX idx_date']);
   },
+  'correlated-slow': ([plan, totals]) => {
+    expect(plan!.map((r) => r[3])).toEqual(['SCAN b', 'CORRELATED SCALAR SUBQUERY 1', 'SCAN b2']);
+    expect(totals).toEqual([[109, 10.66]]);
+  },
+  'aggregate-then-join': ([plan, totals]) => {
+    expect(plan!.map((r) => r[3])).toEqual(['CO-ROUTINE customer_total', 'SCAN big_orders', 'USE TEMP B-TREE FOR GROUP BY', 'SCAN b', 'BLOOM FILTER ON t (customer_id=?)', 'SEARCH t USING AUTOMATIC COVERING INDEX (customer_id=?)']);
+    expect(totals).toEqual([[109, 10.66]]);
+  },
+  'index-fixes-correlated': ([plan, totals]) => {
+    expect(plan!.map((r) => r[3])).toEqual(['SCAN b', 'CORRELATED SCALAR SUBQUERY 1', 'SEARCH b2 USING COVERING INDEX idx_customer_amount (customer_id=?)']);
+    expect(totals).toEqual([[109, 10.66]]);
+  },
+  'summary-table': ([counts, diff]) => {
+    expect(counts).toEqual([[200000, 3650]]);
+    expect(diff ?? []).toEqual([]);
+  },
   'days-to-next': ([rows]) => {
     expect(rows!.filter((r) => r[0] === 1).map((r) => r[4])).toEqual([22, 25, null]);
     expect(rows!.length).toBe(11);
