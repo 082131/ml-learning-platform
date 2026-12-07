@@ -120,7 +120,11 @@
   outline: 3px solid var(--accent);
   outline-offset: -3px;
 }
-.cell[data-on-path]::after {
+.board:not([data-wide]) .cell[data-on-path] {
+  background: var(--accent-soft);
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+.board[data-wide] .cell[data-on-path]::after {
   content: '';
   position: absolute;
   inset: 30%;
@@ -128,7 +132,7 @@
   border: 2px solid var(--accent);
   pointer-events: none;
 }
-.cell[data-on-path='second']::after {
+.board[data-wide] .cell[data-on-path='second']::after {
   inset: 22%;
   border-style: dashed;
   border-color: var(--ink-2);
