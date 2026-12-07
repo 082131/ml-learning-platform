@@ -8,6 +8,35 @@ import type { CodeExample } from '@/lib/types';
 export const mask = maskExperiment('ft-mask');
 export const packing = packExperiment('ft-pack');
 
+export const chatml: CodeExample = {
+  id: 'ft-chatml',
+  language: 'markdown',
+  source: `<|im_start|>system
+You are the support assistant for Acme Cloud.<|im_end|>
+<|im_start|>user
+How do I reset my password?<|im_end|>
+<|im_start|>assistant
+Open Settings, choose Security, then click Reset password.<|im_end|>`,
+  annotations: [
+    {
+      id: 'start',
+      range: { line: 1 },
+      kind: 'syntax',
+      title: 'Turn start and role',
+      what: 'The special token <|im_start|> opens a turn, and the word after it names the speaker: system, user or assistant.',
+      why: 'The model learned during post-training that text after "<|im_start|>assistant" is its own reply, so this marker is what tells it when to start answering.',
+    },
+    {
+      id: 'end',
+      range: { line: 6 },
+      kind: 'syntax',
+      title: 'Turn end',
+      what: 'The special token <|im_end|> closes each turn, including the assistant’s.',
+      why: 'Training on the closing token teaches the model to stop. If the end token is masked out or missing, a fine-tuned model can keep generating past its answer.',
+    },
+  ],
+};
+
 export const dataset: CodeExample = {
   id: 'ft-dataset-jsonl',
   language: 'json',

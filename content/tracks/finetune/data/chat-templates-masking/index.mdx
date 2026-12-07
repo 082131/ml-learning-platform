@@ -1,4 +1,4 @@
-import { dataset, mask, maskCode, packing, trlConfig } from './code';
+import { chatml, dataset, mask, maskCode, packing, trlConfig } from './code';
 import { labelsExercise, questions } from './quiz';
 
 <Section kind="intuition" title="Turning conversations into training rows">
@@ -35,14 +35,7 @@ rather than pre-rendered text matters, because the next step depends on the mode
 text, using <Term id="special-token">special tokens</Term> to mark turns. Many models (Qwen among them) use the ChatML
 layout:
 
-```
-<|im_start|>system
-You are the support assistant for Acme Cloud.<|im_end|>
-<|im_start|>user
-How do I reset my password?<|im_end|>
-<|im_start|>assistant
-Open Settings, choose Security, then click Reset password.<|im_end|>
-```
+<Code example={chatml} title="Rendered with the ChatML template" />
 
 Other model families use different markers. The template ships with the tokenizer, and `tokenizer.apply_chat_template`
 renders it. **Why this matters:** the model's behaviour is tied to the exact tokens it was trained on. Fine-tune with

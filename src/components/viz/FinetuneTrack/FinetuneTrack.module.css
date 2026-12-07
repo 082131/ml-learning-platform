@@ -213,6 +213,9 @@
   display: grid;
   gap: 2px;
 }
+.matRow {
+  display: contents;
+}
 .matCell {
   min-width: 30px;
   padding: 3px 4px;
