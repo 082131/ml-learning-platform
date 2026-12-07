@@ -16,7 +16,7 @@ async function slideTo(page: Page, box: ReturnType<typeof panel>, name: string, 
   await page.keyboard.press(key);
 }
 
-async function changes(locator: ReturnType<Page['locator']>, attr: string, act: () => Promise<void>) {
+async function changes(locator: ReturnType<Page['locator']>, attr: string, act: () => Promise<unknown>) {
   const before = await locator.getAttribute(attr);
   await act();
   await expect(locator).not.toHaveAttribute(attr, before ?? '');
