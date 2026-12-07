@@ -1,0 +1,222 @@
+import { evaluatePy, gate, regressionSh, winRateDef } from './code';
+import { questions, winRateExercise } from './quiz';
+
+<Section kind="intuition" title="Did it get better, and did anything get worse?">
+
+Every lesson so far has ended with a warning that its own numbers cannot be trusted alone: training loss rewards
+memorization, the reward model can be hacked, DPO's loss can fall while answers get worse. This lesson is where those
+threads meet. A fine-tune is done when an evaluation, built *before* training and independent of the training
+objective, says two things:
+
+1. **It got better at the job.** On held-out examples of the target task, the fine-tune beats the model you would
+   otherwise ship.
+2. **Nothing important got worse.** General skills, required formats and safety behaviour are still within an agreed
+   distance of where they were.
+
+The first question needs *comparison* methods, because "better" often has no exact answer key: pairwise judging and a
+win rate, with an honest measure of how sure we are. The second needs a *regression suite* and a rule, written in
+advance, that says which drops are acceptable.
+
+An analogy: promoting a new recipe in a restaurant. You do blind tastings against the old recipe (win rate), with
+enough tasters that one enthusiastic person cannot swing the result (confidence interval), with plates served in
+random order (position bias), and you still check that the new dish does not break the kitchen's allergy rules
+(regression and safety gates).
+
+The AI Engineer track's [evals lesson](#/learn/ai/reliability/evals-guardrails) covers building evaluation cases and
+graders for an application. Here we focus on what is specific to comparing a fine-tuned model with its base: win
+rates and their uncertainty, judge biases, regressions and too-good-to-be-true results.
+
+</Section>
+
+<Section kind="technical" title="Win rates, intervals, judges and gates">
+
+**1. Three evaluation sets, three purposes.** Before training, set aside:
+
+- **A target-task set**: a few hundred held-out examples of the real job, deduplicated against training data as in the
+  [dataset quality lesson](#/learn/finetune/data/dataset-quality). Some items have checkable answers (format, a
+  correct policy, a classification label); the rest need judging.
+- **A regression suite**: general benchmarks the fine-tune might damage, such as general knowledge (MMLU), maths word
+  problems (GSM8K) and instruction following (IFEval), plus your own format checks.
+- **A safety set**: harmful requests the model must refuse, and benign ones it must not refuse.
+
+All three are run on the base model first. A score means nothing without the base model's score next to it.
+
+**2. Pairwise comparison and the win rate.** For open-ended answers, absolute scores ("rate this 1 to 10") are noisy
+for the same reason human scores were in the RLHF lesson. Comparing two answers to the same prompt is more reliable:
+show the base answer and the fine-tune answer, ask which is better. The <Term id="win-rate">win rate</Term> is the
+share of comparisons the fine-tune wins, with ties counted as half:
+
+$$
+\text{win rate} = \frac{\text{wins} + \tfrac{1}{2}\,\text{ties}}{n}
+$$
+
+50% means "no difference". 58 wins, 32 losses and 10 ties out of 100 is $(58 + 5) / 100 = 63\%$.
+
+**3. How sure are we? The confidence interval.** 63% from 100 comparisons is a measurement with noise: a different
+100 prompts would give a somewhat different number. A 95% <Term id="confidence-interval">confidence interval</Term>
+gives the range of true win rates that are reasonably consistent with what we saw. For proportions we use the
+**Wilson interval**:
+
+$$
+\text{centre} = \frac{\hat p + \frac{z^2}{2n}}{1 + \frac{z^2}{n}}, \qquad
+\text{half-width} = \frac{z\sqrt{\frac{\hat p(1-\hat p)}{n} + \frac{z^2}{4n^2}}}{1 + \frac{z^2}{n}}
+$$
+
+with $z = 1.96$ for 95%. What the formula does: the $\hat p (1 - \hat p) / n$ term is the usual sampling variance, so
+the interval narrows like $1/\sqrt{n}$; the $z^2$ terms pull the centre a little toward 50% and keep the interval
+inside 0 to 1, which matters for small samples and extreme rates. (The simpler $\hat p \pm 1.96\sqrt{\hat p(1-\hat p)/n}$
+is too narrow for small $n$.)
+
+How to use the number: the fine-tune is **better** only if the whole interval is above 50%, **worse** only if it is
+entirely below, and otherwise the honest answer is "we cannot tell yet":
+
+| comparisons | win rate | 95% interval | verdict |
+| --- | --- | --- | --- |
+| 50 | 63% | 49.1% to 75.0% | unclear |
+| 100 | 63% | 53.2% to 71.8% | better |
+| 500 | 63% | 58.7% to 67.1% | better |
+
+**4. How many comparisons?** Turn the formula around. For an interval of $\pm m$ around a rate $p$:
+
+$$
+n \approx \frac{z^2 \, p(1-p)}{m^2}
+$$
+
+At $p = 0.5$ (the worst case) and $m = 0.05$: $3.84 \times 0.25 / 0.0025 = 385$ comparisons. Half the margin needs four
+times the comparisons, 1,537 for ±2.5 points. Decide the smallest difference you care about *before* you collect
+judgments; it tells you how big the evaluation set must be.
+
+**5. The <Term id="llm-as-judge">LLM judge</Term> and its biases.** Human comparisons are the gold standard but
+expensive, so a strong model often does the judging. Zheng et al. (2023) found strong judges agree with humans about
+as often as humans agree with each other, with known biases you must design around:
+
+- **<Term id="position-bias">Position bias</Term>**: preferring the answer in one position. Fix: judge every pair
+  twice, with the order swapped, and count a verdict only if both orders agree; disagreement becomes a tie.
+- **Length bias**: preferring longer answers. This matters doubly after DPO or RLHF, which often lengthen answers.
+  Fixes: tell the judge length is not a virtue, compare length-controlled win rates (Dubois et al.), and look at
+  average lengths next to every win rate.
+- **Self-preference**: judges may favour text in their own style. Prefer a judge from a different model family than
+  the fine-tune's training data generator.
+
+And always calibrate: have people judge a sample of the same pairs, and report how often the judge agrees with them.
+
+**6. Regressions and the release gate.** Run the regression and safety suites identically on base and fine-tune, and
+compare each benchmark against a tolerance agreed before training: the largest drop you accept. The target task gets a
+*required gain* instead. The gate passes only if every row passes.
+
+Why write the rule first? Because after seeing a 16-point task gain, a 10-point maths loss starts to look acceptable.
+The gate turns a judgment made under temptation into a rule made in calm. Small benchmark differences are also noisy
+(a 1,000-question benchmark has an interval of about ±3 points at 70%), so tolerances should not be tighter than the
+noise.
+
+**7. Too good to be true.** A large jump, say 71% to 97% on the target task from one change to the data, is
+contamination until proven otherwise. The checks from the dataset-quality lesson apply: n-gram overlap between training
+data and every evaluation set, plus a small set of fresh questions written after training, which cannot have leaked.
+
+</Section>
+
+<Section kind="visual" title="Try it: is the win real, and does it pass the gate?">
+
+<Experiment def={winRateDef} title="Win rate against the base model">
+  <FtWinRateView />
+  <Readout title="These comparisons" />
+</Experiment>
+
+- The default (58 / 32 / 10) gives 63% with an interval of 53.2% to 71.8%: better.
+- Halve every count (29 / 16 / 5): the same 63%, but the interval now reaches 49.1%, so the verdict is unclear.
+- Make it 45 / 45 / 10: exactly 50%, and the interval is symmetric around it.
+- Push ties up while keeping wins and losses equal: the rate stays at 50% and the interval narrows a little, because
+  ties count toward $n$.
+
+<Experiment def={gate} title="Release gate">
+  <FtGateView />
+  <Readout title="This candidate" />
+</Experiment>
+
+- **LoRA r=16**: +13 on the task, small drops elsewhere within tolerance. It passes.
+- **Full fine-tune**: the best task score (+16), but maths drops 10.5 points, general knowledge 4.8 and safety
+  refusals 3. It fails: the forgetting from the SFT lesson, caught by the gate.
+- **LoRA trained on a scraped FAQ**: +26 on the task and every other row passes, yet the readout flags it. A gate can
+  only check what it measures; a jump this large calls for a contamination check before anyone believes it.
+
+</Section>
+
+<Section kind="code" title="The statistics, then a regression run">
+
+Win rates with Wilson intervals, sample size, order-swapped judging and a regression gate:
+
+<PythonRunner example={evaluatePy} title="evaluate.py" />
+
+Running the same regression suite on the base model and the fine-tune with lm-evaluation-harness:
+
+<Code example={regressionSh} title="regression.sh (not run here)" />
+
+</Section>
+
+<Section kind="mistakes" title="Evaluations that flatter the fine-tune">
+
+<CommonMistake
+  title="Reporting a win rate without its interval"
+  wrong={'print("fine-tune wins 63% of comparisons")   # n = 50'}
+  error="(no error) a launch decision based on a difference that may be noise"
+  cause="With 50 comparisons the 95% interval runs from about 49% to 75%, so the data cannot rule out no difference."
+  fix="Report n and the interval with every win rate, and size the evaluation set for the margin you care about."
+/>
+
+<CommonMistake
+  title="Judging in one order only"
+  wrong={'verdict = judge(prompt, answer_finetune, answer_base)   # fine-tune always first'}
+  error="(no error) a win rate inflated (or deflated) by the judge's position preference"
+  cause="LLM judges prefer one position; with a fixed order that preference is credited to one model."
+  fix="Judge both orders, count only consistent verdicts, and check agreement with human labels on a sample."
+/>
+
+<CommonMistake
+  title="Evaluating only the target task"
+  wrong={'evaluate(model, tasks=["support_heldout"])'}
+  error="(no error) users report the assistant now gets simple arithmetic wrong and refuses harmless requests"
+  cause="Fine-tuning shifted general and safety behaviour, and nothing measured it."
+  fix="Run a regression and safety suite on base and fine-tune with tolerances agreed before training."
+/>
+
+</Section>
+
+<Section kind="practice" title="An evaluation plan to write before training">
+
+- **Three sets**: target task, regression suite, safety; all deduplicated against training data.
+- **Baselines**: the base model (and the prompt-only or RAG alternative from the decision lesson) on every set.
+- **Comparison protocol**: pairwise, both orders, a named judge model, a human-agreement check on a sample.
+- **Sample size**: chosen from the margin you need, for example 400 comparisons for about ±5 points.
+- **The gate**: required gain on the task, tolerated drops elsewhere, written down and dated.
+- **Too-good check**: contamination scan plus fresh post-training questions for any large jump.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={winRateExercise}>
+  Compute a win rate, its Wilson interval and a verdict.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+Training losses, reward scores and DPO metrics all measure the objective being optimized, so none can say whether a
+fine-tune is better. That needs an evaluation fixed in advance: a held-out target-task set, a regression suite and a
+safety set, each run on the base model too. Open-ended answers are compared in pairs, and the win rate is only
+meaningful with its Wilson interval, which narrows like one over the square root of the number of comparisons, so a
+±5-point answer takes about 385 comparisons. LLM judges make this affordable, provided position bias is cancelled by
+judging both orders and length bias is watched. A release gate, written before training, then decides whether the
+task gain is worth the drops elsewhere, and any jump that looks too good triggers a contamination check. With
+training, alignment and evaluation in place, the capstone puts the whole pipeline together on one project.
+
+Next: [Capstone: fine-tune a support assistant end to end](#/learn/finetune/capstone/support-assistant).
+
+</Section>
