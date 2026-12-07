@@ -9,6 +9,7 @@ import { gitQuestions } from './questions/git';
 import { inferenceQuestions } from './questions/inference';
 import { mlQuestions } from './questions/ml';
 import { pythonQuestions } from './questions/python';
+import { statsQuestions } from './questions/stats';
 
 export { getScreen, screens } from './screens';
 
@@ -69,6 +70,12 @@ export const roles: RoleInfo[] = [
     loop: 'Asked in MLOps, ML platform and data engineering loops: scheduling, retries and idempotency, CI/CD for models, orchestration, webhooks and agent safety.',
   },
   {
+    id: 'stats',
+    chip: 'Stats',
+    title: 'Statistics and probability',
+    loop: 'Asked in data science, ML engineer and product analytics loops: a probability warm-up, explaining a test result, and an experimentation design round.',
+  },
+  {
     id: 'behavioral',
     chip: 'Behavioral',
     title: 'Behavioral round',
@@ -86,6 +93,7 @@ export const questions: InterviewQuestion[] = [
   ...deployQuestions,
   ...gitQuestions,
   ...automationQuestions,
+  ...statsQuestions,
   ...behavioralQuestions,
 ];
 
