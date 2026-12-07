@@ -1,13 +1,14 @@
-// Every SQL hands-on reference solution passes all of its graded checks in SQLite (the engine the browser uses),
+// Every SQL hands-on and coding-screen reference solution passes all of its graded checks in SQLite (the engine the browser uses),
 // and every starter fails each one.
 import { describe, expect, it } from 'vitest';
 import { gradeScript } from '@/lib/sql/engine';
 import { openTestDb } from '@/lib/sql/testdb';
+import { screens } from '../interview/screens';
 import { exams } from './index';
 
 describe('SQL hands-on tasks in SQLite', () => {
-  for (const exam of Object.values(exams))
-    for (const task of exam.handsOn.tasks.filter((t) => t.language === 'sql'))
+  const tasks = [...Object.values(exams).flatMap((e) => e.handsOn.tasks), ...screens.flatMap((s) => s.tasks)];
+  for (const task of tasks.filter((t) => t.language === 'sql'))
       it(task.id, async () => {
         const checks = task.checks.map((c) => ({ name: c.name, tests: c.tests }));
         const sol = gradeScript(await openTestDb('none'), task.setup ?? '', task.solution, checks);

@@ -8,6 +8,7 @@ import { gitScreen } from './git';
 import { inferenceScreen } from './inference';
 import { mlScreen } from './ml';
 import { pythonScreen } from './python';
+import { sqlScreen } from './sql';
 
 /** One timed coding screen per role, in curriculum order. */
 export const screens: ScreenDef[] = [
@@ -20,6 +21,7 @@ export const screens: ScreenDef[] = [
   deployScreen,
   gitScreen,
   automationScreen,
+  sqlScreen,
 ];
 
 export const getScreen = (id: string): ScreenDef | undefined => screens.find((s) => s.id === id);

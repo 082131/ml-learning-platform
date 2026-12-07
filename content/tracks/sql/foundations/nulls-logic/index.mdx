@@ -22,8 +22,8 @@ CASE, SQL's if/else, which has its own NULL trap.
 
 <Section kind="technical" title="UNKNOWN, and how each operator treats it">
 
-**The core rule: NULL compared with anything is UNKNOWN.** If Fay's city is unknown, then "city = 'London'" is
-unknown, and so is "city <> 'London'". Even NULL = NULL is UNKNOWN, which sounds strange until you read it as
+**The core rule: NULL compared with anything is UNKNOWN.** If Fay's city is unknown, then `city = 'London'` is
+unknown, and so is `city <> 'London'`. Even NULL = NULL is UNKNOWN, which sounds strange until you read it as
 "is one unknown value equal to another unknown value?". Nobody can say. SQLite shows TRUE as 1, FALSE as 0 and
 UNKNOWN as NULL:
 

@@ -9,6 +9,7 @@ import { gitQuestions } from './questions/git';
 import { inferenceQuestions } from './questions/inference';
 import { mlQuestions } from './questions/ml';
 import { pythonQuestions } from './questions/python';
+import { sqlQuestions } from './questions/sql';
 
 export { getScreen, screens } from './screens';
 
@@ -69,6 +70,12 @@ export const roles: RoleInfo[] = [
     loop: 'Asked in MLOps, ML platform and data engineering loops: scheduling, retries and idempotency, CI/CD for models, orchestration, webhooks and agent safety.',
   },
   {
+    id: 'sql',
+    chip: 'SQL',
+    title: 'SQL and analytics',
+    loop: 'Asked as live SQL rounds in data analyst, analytics engineer, data scientist and ML engineer loops, plus "why do these numbers disagree" and metric design questions.',
+  },
+  {
     id: 'behavioral',
     chip: 'Behavioral',
     title: 'Behavioral round',
@@ -86,6 +93,7 @@ export const questions: InterviewQuestion[] = [
   ...deployQuestions,
   ...gitQuestions,
   ...automationQuestions,
+  ...sqlQuestions,
   ...behavioralQuestions,
 ];
 

@@ -24,7 +24,7 @@ export function IndexLab() {
       table={<VizTable caption="Work done by the plan" columns={['measure', 'rows']} rows={bars.map(([l, v]) => [l, v])} />}
     >
       <div className={s.viz} data-plan={r.plan} data-entries={r.entries}>
-        <pre className={s.sql}>{r.sql}</pre>
+        <pre className={s.sql} tabIndex={0} role="region" aria-label="The SQL for these settings">{r.sql}</pre>
         <p className={s.label}>EXPLAIN QUERY PLAN says</p>
         <p className={s.code} data-scan={r.plan.startsWith('SCAN') || undefined}>
           {r.plan}

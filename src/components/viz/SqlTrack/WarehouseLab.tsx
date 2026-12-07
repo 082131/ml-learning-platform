@@ -15,7 +15,7 @@ export function WarehouseLab() {
       table={<VizTable caption="Columns read" columns={['column', 'bytes per value (assumed)', 'read']} rows={cols.map((c) => [c, WH_COLUMNS[c], read(c) ? 'yes' : 'no'])} />}
     >
       <div className={s.viz} data-bytes={r.bytesRead} data-partitions={r.partitionsRead}>
-        <pre className={s.sql}>{r.sql}</pre>
+        <pre className={s.sql} tabIndex={0} role="region" aria-label="The SQL for these settings">{r.sql}</pre>
         {state.source === 'raw' ? (
           <>
             <p className={s.label}>Columns: each is stored separately, so columns the query does not read cost nothing</p>

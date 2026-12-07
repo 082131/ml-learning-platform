@@ -60,7 +60,7 @@ export function WindowLab() {
             </tbody>
           </table>
         </div>
-        <pre className={s.sql}>{r.sql}</pre>
+        <pre className={s.sql} tabIndex={0} role="region" aria-label="The SQL for these settings">{r.sql}</pre>
       </div>
     </VizFrame>
   );

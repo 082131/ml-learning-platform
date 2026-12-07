@@ -17,7 +17,7 @@ export function JoinLab() {
       table={<VizTable caption="Joined rows" columns={['name', 'order_id', 'status', 'why']} rows={r.rows.map((x) => [show(x.name), show(x.orderId), show(x.status), why(x)])} />}
     >
       <div className={s.viz} data-rows={r.rows.length}>
-        <pre className={s.sql}>{r.sql}</pre>
+        <pre className={s.sql} tabIndex={0} role="region" aria-label="The SQL for these settings">{r.sql}</pre>
         <div className={s.tableWrap}>
           <table className={s.rows}>
             <thead>

@@ -50,7 +50,7 @@ export function SessionLab() {
             .map(([id, n]) => `${n} ${r.sessions.filter((x) => x.userId === Number(id)).length}`)
             .join(' · ')}
         </p>
-        <pre className={s.sql}>{r.sql}</pre>
+        <pre className={s.sql} tabIndex={0} role="region" aria-label="The SQL for these settings">{r.sql}</pre>
       </div>
     </VizFrame>
   );
