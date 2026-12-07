@@ -737,7 +737,7 @@ export const tracks: Track[] = [
         title: 'Capstone',
         level: 'advanced',
         project: 'rl/capstone/gridworld-agent',
-        lessons: [{ id: 'rl/capstone/gridworld-agent', status: 'outline' }],
+        lessons: [{ id: 'rl/capstone/gridworld-agent', status: 'written' }],
       },
     ],
   },
