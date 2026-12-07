@@ -63,7 +63,7 @@ export function LoraMatrixView() {
   return (
     <VizFrame
       title="A low-rank update"
-      caption={`ΔW = (${state.alpha} / ${state.rank}) · B · A has rank ${r.deltaRank}. Training ${r.numbers.lora} numbers changes all 16 entries of W.`}
+      caption={`ΔW = (${state.alpha} / ${state.rank}) · B · A has rank ${r.deltaRank}. Training ${r.numbers.lora} numbers (B and A) produces a full 4 × 4 update to add to W.`}
       table={<VizTable caption="Merged weights W + ΔW" columns={['row', 'c1', 'c2', 'c3', 'c4']} rows={r.merged.map((row, i) => [i + 1, ...row.map((v) => v.toFixed(2))])} />}
     >
       <div className={s.mats} data-rank={r.deltaRank} data-merged={r.merged[0]!.join(',')}>
