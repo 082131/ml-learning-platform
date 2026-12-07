@@ -12,7 +12,7 @@ async function open(page: Page, path: string) {
 const panel = (page: Page, id: string) => page.locator(`[data-experiment="${id}"]`).first();
 
 /** Runs `act` and checks that the attribute on the first element carrying it changed. */
-async function changes(box: Locator, attr: string, act: () => Promise<void>) {
+async function changes(box: Locator, attr: string, act: () => Promise<unknown>) {
   const el = box.locator(`[${attr}]`).first();
   const before = await el.getAttribute(attr);
   await act();
