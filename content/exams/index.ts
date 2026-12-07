@@ -4,6 +4,7 @@ import { aiExam } from './ai';
 import { automationExam } from './automation';
 import { dataopsExam } from './dataops';
 import { deployExam } from './deploy';
+import { finetuneExam } from './finetune';
 import { gitExam } from './git';
 import { dataExam } from './data';
 import { inferenceExam } from './inference';
@@ -21,6 +22,7 @@ export const exams: Partial<Record<TrackId, ExamDef>> = {
   deploy: deployExam,
   git: gitExam,
   automation: automationExam,
+  finetune: finetuneExam,
 };
 
 export const getExam = (track: string): ExamDef | undefined => exams[track as TrackId];
