@@ -712,7 +712,7 @@ export const tracks: Track[] = [
         title: 'Learning from experience',
         level: 'intermediate',
         lessons: [
-          { id: 'rl/learning/monte-carlo-td', status: 'outline' },
+          { id: 'rl/learning/monte-carlo-td', status: 'written' },
           { id: 'rl/learning/q-learning', status: 'outline' },
           { id: 'rl/learning/sarsa-vs-q-learning', status: 'outline' },
         ],
