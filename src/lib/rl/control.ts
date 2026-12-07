@@ -27,6 +27,8 @@ export interface ControlResult {
   episodeSteps: number[];
   /** The first run's Q table after the last episode: Q[s][a]. */
   Q: number[][];
+  /** Q averaged over all runs: a steadier picture of what the algorithm tends to learn. */
+  meanQ: number[][];
   /** The first run's greedy action per cell (undefined for walls and terminal cells). */
   greedy: (Action | undefined)[];
   /** The path the greedy policy takes from the start, ignoring slips, and whether it reaches a terminal cell. */
@@ -46,6 +48,7 @@ export function runControl(g: Grid, cfg: ControlConfig): ControlResult {
   const episodeReturns = new Array<number>(cfg.episodes).fill(0);
   const episodeSteps = new Array<number>(cfg.episodes).fill(0);
   let firstQ: number[][] = [];
+  const meanQ = g.kinds.map(() => ACTIONS.map(() => 0));
   for (let run = 0; run < cfg.runs; run++) {
     const rand = seededRandom(cfg.seed * 1000 + run);
     const Q = g.kinds.map(() => ACTIONS.map(() => 0));
@@ -72,10 +75,11 @@ export function runControl(g: Grid, cfg: ControlConfig): ControlResult {
       episodeSteps[ep]! += steps / cfg.runs;
     }
     if (run === 0) firstQ = Q;
+    Q.forEach((row, c) => row.forEach((v, k) => (meanQ[c]![k]! += v / cfg.runs)));
   }
   const greedy = greedyFromQ(g, firstQ);
   const { path, reaches } = greedyPath(g, greedy);
-  return { episodeReturns, episodeSteps, Q: firstQ, greedy, path, reaches };
+  return { episodeReturns, episodeSteps, Q: firstQ, meanQ, greedy, path, reaches };
 }
 
 /** Greedy action per active cell; ties go to the first action in ACTIONS order so the picture is stable. */

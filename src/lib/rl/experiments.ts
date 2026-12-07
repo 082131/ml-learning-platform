@@ -3,7 +3,7 @@
 import { seededRandom } from '../classical/random';
 import type { Control, ExperimentDef, ReadoutItem } from '../types';
 import { movingAverage, runBandit, type BanditResult, type BanditStrategy } from './bandit';
-import { runControl, type ControlResult } from './control';
+import { greedyFromQ, greedyPath, runControl, type ControlResult } from './control';
 import {
   ACTIONS,
   cellId,
@@ -475,9 +475,20 @@ export const CLIFF_RUNS = 10;
 export function cliffResult(s: CliffState): CliffResult {
   const grid = makeGrid(cliffSpec());
   const base = { alpha: s.alpha, gamma: 1, epsilon: s.epsilon, episodes: s.episodes, maxSteps: 500, runs: CLIFF_RUNS, seed: 5 };
-  const q = runControl(grid, { ...base, algo: 'q-learning' });
-  const sarsa = runControl(grid, { ...base, algo: 'sarsa' });
+  const q = withMeanRoute(grid, runControl(grid, { ...base, algo: 'q-learning' }));
+  const sarsa = withMeanRoute(grid, runControl(grid, { ...base, algo: 'sarsa' }));
   return { grid, q, sarsa, qSmooth: movingAverage(q.episodeReturns, 10), sarsaSmooth: movingAverage(sarsa.episodeReturns, 10) };
+}
+
+/**
+ * Show the route of the run-averaged Q table: a single run's table, learned with a large α, is too noisy to read.
+ * Bumping into the edge is never best on the cliff (every step costs −1 and there are no slips), but noise can make a
+ * bump look as good as a real move along the top edge, so the route only compares actions that move the agent.
+ */
+function withMeanRoute(grid: Grid, r: ControlResult): ControlResult {
+  const moving = r.meanQ.map((row, c) => row.map((v, k) => (grid.transitions[c]?.[k]?.some((o) => o.next !== c) ? v : -Infinity)));
+  const greedy = greedyFromQ(grid, moving);
+  return { ...r, greedy, ...greedyPath(grid, greedy) };
 }
 
 const tail = (xs: number[], n: number) => xs.slice(-n).reduce((a, b) => a + b, 0) / Math.min(n, xs.length);

@@ -714,7 +714,7 @@ export const tracks: Track[] = [
         lessons: [
           { id: 'rl/learning/monte-carlo-td', status: 'written' },
           { id: 'rl/learning/q-learning', status: 'written' },
-          { id: 'rl/learning/sarsa-vs-q-learning', status: 'outline' },
+          { id: 'rl/learning/sarsa-vs-q-learning', status: 'written' },
         ],
       },
       {
