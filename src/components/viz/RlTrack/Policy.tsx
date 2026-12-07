@@ -49,7 +49,7 @@ export function RlPpoClip() {
             <line x1={x(lo)} x2={x(lo)} y1={y(-2)} y2={y(2)} className={svg.muted} stroke="currentColor" strokeDasharray="2 3" />
             <line x1={x(hi)} x2={x(hi)} y1={y(-2)} y2={y(2)} className={svg.muted} stroke="currentColor" strokeDasharray="2 3" />
             <g className={svg.err}>
-              <circle cx={x(state.ratio)} cy={y(r.value)} r={6} fill="currentColor" stroke="none" />
+              <circle cx={x(state.ratio)} cy={y(r.value)} r={6} className={svg.err} />
             </g>
           </g>
         )}
@@ -97,7 +97,7 @@ export function RlKlPolicy() {
         ]}
         overlay={(x, y) => (
           <g className={svg.err}>
-            <circle cx={x(state.beta)} cy={y(r.expectedQuality)} r={5} fill="currentColor" stroke="none" />
+            <circle cx={x(state.beta)} cy={y(r.expectedQuality)} r={5} className={svg.err} />
           </g>
         )}
         caption={`True quality peaks near β = ${r.bestBeta.toFixed(2)}. Below that the policy chases the reward model's blind spot; above it the policy barely moves from the reference (true quality ${r.refQuality.toFixed(3)}). The red dot is the current β.`}

@@ -723,7 +723,7 @@ export const tracks: Track[] = [
         level: 'advanced',
         lessons: [
           { id: 'rl/deep/policy-gradients', status: 'written' },
-          { id: 'rl/deep/deep-rl', status: 'outline' },
+          { id: 'rl/deep/deep-rl', status: 'written' },
         ],
       },
       {
