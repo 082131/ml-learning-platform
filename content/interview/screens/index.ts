@@ -4,6 +4,7 @@ import { automationScreen } from './automation';
 import { dataScreen } from './data';
 import { dataopsScreen } from './dataops';
 import { deployScreen } from './deploy';
+import { finetuneScreen } from './finetune';
 import { gitScreen } from './git';
 import { inferenceScreen } from './inference';
 import { mlScreen } from './ml';
@@ -20,6 +21,7 @@ export const screens: ScreenDef[] = [
   deployScreen,
   gitScreen,
   automationScreen,
+  finetuneScreen,
 ];
 
 export const getScreen = (id: string): ScreenDef | undefined => screens.find((s) => s.id === id);
