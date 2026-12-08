@@ -3,6 +3,7 @@ import { aiQuestions } from './questions/ai';
 import { automationQuestions } from './questions/automation';
 import { finetuneQuestions } from './questions/finetune';
 import { behavioralQuestions } from './questions/behavioral';
+import { cloudQuestions } from './questions/cloud';
 import { dataQuestions } from './questions/data';
 import { dataopsQuestions } from './questions/dataops';
 import { deployQuestions } from './questions/deploy';
@@ -98,6 +99,12 @@ export const roles: RoleInfo[] = [
     loop: 'Asked in NLP engineer, applied scientist and ML engineer loops: representations, sequence models, fine-tuning, evaluation of classifiers, taggers and generated text, and a text-system design round.',
   },
   {
+    id: 'cloud',
+    chip: 'Cloud',
+    title: 'Cloud for ML',
+    loop: 'Asked in ML engineer, MLOps and ML platform loops: GPU sizing, spot and checkpoints, IAM and networking, data loading from object storage, managed services, cost control and Terraform.',
+  },
+  {
     id: 'rl',
     chip: 'RL',
     title: 'Reinforcement learning',
@@ -125,6 +132,7 @@ export const questions: InterviewQuestion[] = [
   ...sqlQuestions,
   ...statsQuestions,
   ...nlpQuestions,
+  ...cloudQuestions,
   ...rlQuestions,
   ...behavioralQuestions,
 ];

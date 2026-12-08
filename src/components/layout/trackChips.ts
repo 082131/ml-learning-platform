@@ -14,6 +14,7 @@ const TRACK_CHIP: Record<string, string> = {
   sql: 'SQL',
   stats: 'Stats',
   nlp: 'NLP',
+  cloud: 'Cloud',
   rl: 'RL',
 };
 

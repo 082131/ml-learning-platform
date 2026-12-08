@@ -31,6 +31,7 @@ for (const track of [
   'stats',
   'finetune',
   'nlp',
+  'cloud',
   'rl',
 ]) {
   test(`the ${track} exam page shows its blueprint and certifications`, async ({ page }) => {
