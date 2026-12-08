@@ -28,6 +28,7 @@ for (const track of [
   'git',
   'automation',
   'sql',
+  'stats',
   'finetune',
   'nlp',
   'rl',

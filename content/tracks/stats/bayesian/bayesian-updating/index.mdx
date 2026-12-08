@@ -1,0 +1,245 @@
+import { priorsRunner, sequentialRunner, update, updateCode } from './code';
+import { questions, updateExercise } from './quiz';
+
+<Section kind="intuition" title="Belief that moves with evidence">
+
+You wrote a new subject line for the weekly email. Your past subject lines got clicked by about 5% of readers, give or
+take. You send the new one to 50 people as a trial, and 6 click: 12%. Should you believe the new subject line is a
+12% performer?
+
+Probably not entirely. Fifty emails is a small sample, and you already know something: most subject lines land near
+5%, and very few double the rate. A sensible person ends up somewhere **between** what they believed before (about
+5%) and what the data say on their own (12%), and moves further towards the data as more emails go out. That
+everyday reasoning is exactly what Bayesian statistics makes precise.
+
+Everything in this track so far has used the **frequentist** view: the true click rate is one fixed number, we cannot
+assign it probabilities, and all the probabilities are about the data (what samples, intervals and p-values do over
+many repetitions). That is why a confidence interval had to be read so carefully: "95% of intervals built this way
+catch the truth", never "the truth is in this interval with 95% probability".
+
+The **Bayesian** view makes a different choice. The true rate is fixed, but **we do not know it**, and probability is
+allowed to describe our uncertainty about it. So we can draw a curve over all possible click rates showing how
+plausible each one is, and we can ask direct questions: "how likely is it that the rate is above 10%?" Learning from
+data then means one thing: **reshaping that curve when evidence arrives**. You already met the rule for doing so in
+the conditional probability lesson. It is Bayes' rule, applied not to one yes-or-no question but to every possible
+value of the rate at once.
+
+</Section>
+
+<Section kind="technical" title="Prior × likelihood → posterior">
+
+### The three curves
+
+There are three pieces, and each answers a different question:
+
+- The <Term id="prior">prior</Term>: **what did I believe before?** A curve over possible click rates. "Around 5%,
+  but I am not very sure" is a curve with its peak near 5% and a fairly wide spread.
+- The <Term id="likelihood">likelihood</Term>: **how well does each rate explain the data?** For each possible rate
+  $p$, the probability of seeing 6 clicks in 50 emails is the binomial probability
+  $\binom{50}{6} p^6 (1-p)^{44}$. A rate of 12% makes 6 clicks quite likely; a rate of 1% makes it nearly
+  impossible; a rate of 60% too. Read as a function of $p$, this is the shape of what the data alone say.
+- The <Term id="posterior">posterior</Term>: **what should I believe now?** Bayes' rule says multiply the two, point
+  by point, then rescale so the total area is 1:
+
+$$
+\underbrace{P(p \mid \text{data})}_{\text{posterior}} \;\propto\; \underbrace{P(\text{data} \mid p)}_{\text{likelihood}} \times \underbrace{P(p)}_{\text{prior}}
+$$
+
+This is the same rule as in the fraud example. There, the prior was the base rate of fraud (1%), the likelihood was
+how often fraud and non-fraud get flagged (95% and 5%), and the posterior was the chance a flagged payment is fraud
+(16%). Here the "hypotheses" are not two (fraud or not) but every possible click rate between 0 and 1, so the prior
+and posterior are curves instead of two numbers. The logic is unchanged: **a rate stays plausible after the data only
+if it was plausible before AND it explains the data well**. Multiplying is how "and" works for probabilities.
+
+### The Beta curve: a prior that speaks in counts
+
+To do this multiplication easily, we describe beliefs about a rate with the
+<Term id="beta-distribution">Beta distribution</Term>. Beta(a, b) is a curve on 0 to 1 with height proportional to
+$p^{a-1}(1-p)^{b-1}$, and the best way to understand it is as **pretend data**: Beta(a, b) behaves like the belief of
+someone who has already seen about $a$ successes and $b$ failures.
+
+- Its mean is $a / (a + b)$, the success share in the pretend data.
+- Its strength is $a + b$, the number of pretend observations. The bigger it is, the narrower the curve.
+
+So "around 5%, worth about 20 emails of experience" is Beta(1, 19): mean 1/20 = 5%, strength 20. "Around 5%, worth 200
+emails" is Beta(10, 190): the same mean, ten times the conviction. "No idea at all" is Beta(1, 1), a flat line:
+every rate from 0 to 1 is equally plausible.
+
+### The update is addition
+
+Now multiply. The prior has the shape $p^{a-1}(1-p)^{b-1}$ and the likelihood the shape $p^{k}(1-p)^{n-k}$, for $k$
+successes in $n$ trials. Multiplying powers of the same base adds the exponents:
+
+$$
+p^{a-1}(1-p)^{b-1} \times p^{k}(1-p)^{n-k} = p^{(a+k)-1}(1-p)^{(b+n-k)-1}
+$$
+
+That is again a Beta curve. So the whole Bayesian update for a rate is
+
+$$
+\text{Beta}(a, b) \;\xrightarrow{\;k \text{ successes in } n\;}\; \text{Beta}(a + k,\; b + n - k)
+$$
+
+**Add the clicks to $a$, add the non-clicks to $b$.** The pretend data and the real data simply pool. For our email:
+Beta(1, 19) plus 6 clicks and 44 non-clicks gives **Beta(7, 63)**.
+
+This also explains the "somewhere between" intuition exactly. The posterior mean is
+
+$$
+\frac{a + k}{a + b + n} = \frac{a + b}{a + b + n}\cdot\frac{a}{a + b} + \frac{n}{a + b + n}\cdot\frac{k}{n}
+$$
+
+a weighted average of the prior mean and the data's rate, with weights equal to the pretend count $a + b$ and the real
+count $n$. With 20 pretend emails and 50 real ones: $\frac{20}{70} \times 5\% + \frac{50}{70} \times 12\% = 10\%$. As $n$
+grows, the data's weight goes to 1 and the prior fades out.
+
+### Reading the posterior
+
+Once you have the posterior curve, every question becomes "measure an area":
+
+- **Best single guess**: the posterior mean, 7 / 70 = 10.0%.
+- **A range**: the middle 95% of the curve, the 95% <Term id="credible-interval">credible interval</Term>:
+  4.2% to 18.0%. Its meaning is the one people always wanted from a confidence interval: given the prior and the
+  data, the click rate is in this range with probability 0.95.
+- **A decision question**: "is the new line better than 10%?" The area above 10% is $P(p > 0.10) = 0.46$.
+
+Notice that this last one is **not 0.50**, even though the mean is exactly 10%. A rate near zero can go much higher but
+not much lower, so the posterior has a longer right tail. That tail pulls the mean above the median (about 9.6%), so
+less than half the area lies above the mean. Means, medians and "50% chance" only coincide for symmetric curves.
+
+### How much does the prior matter?
+
+This is the usual objection: "isn't the prior subjective?" Yes, and the answer is to be open about it and check how
+much it matters. With the same 6 clicks from 50 emails:
+
+- **Flat prior**, Beta(1, 1): posterior Beta(7, 45), mean 13.5%, P(rate > 10%) = 0.75.
+- **Weak prior**, Beta(1, 19): Beta(7, 63), mean 10.0%, P = 0.46.
+- **Strong prior**, Beta(10, 190): Beta(16, 234), mean 6.4%, P = 0.02.
+
+With 50 emails, the prior decides the answer. Now suppose the same 12% rate holds over 1,000 emails (120 clicks).
+The three posterior means become 12.1%, 11.9% and 10.8%: the data have mostly washed the priors out, and the strong
+prior lags only because 200 pretend emails still count for a sixth of the total. The rule of thumb: **a prior matters
+when it is worth a lot compared with the data**. Write it as counts, and you can see at a glance whether it does.
+
+A prior is also where genuine knowledge enters. A strong prior is not a bias if it is earned: if you have run 300
+subject lines and almost none beat 8%, a 12% result from 50 emails should be met with suspicion, and Beta(10, 190)
+expresses exactly that.
+
+</Section>
+
+<Section kind="visual" title="Try it: watch the belief move">
+
+The dashed curve is the prior, the orange line is the likelihood (what the data alone say, rescaled to fit), and the
+solid curve is the posterior, with its 95% credible interval shaded.
+
+<Experiment def={update} title="Beta updating">
+  <BetaUpdateView />
+  <Readout title="Posterior" />
+</Experiment>
+
+Things to try:
+
+- **The defaults** (weak prior, 50 emails, 6 clicks): the posterior Beta(7, 63) sits between the prior near 5% and
+  the likelihood peaked at 12%, with mean 10.0% and interval 4.18% to 17.97%.
+- **Switch the prior** to flat, then strong. With 50 emails the posterior mean jumps from 13.5% to 10.0% to 6.4%. The
+  strong prior barely lets the data move it.
+- **Set 1,000 emails and 120 clicks**: the posterior is now almost exactly the likelihood under all three priors, and
+  much narrower (about 10% to 14% for the flat prior). Data beat priors, given enough of it.
+- **Set emails to 0**: with no data the posterior is the prior. Bayesian updating never produces certainty out of
+  nothing, and never ignores what you knew.
+
+</Section>
+
+<Section kind="code" title="The update in code">
+
+With SciPy, the update is one line, and every question about the posterior is a method call. Linked to the explorer:
+
+<Experiment def={update} title="update.py, linked to the explorer" controls={false}>
+  <Code example={updateCode} title="update.py" />
+  <Readout title="Posterior" />
+</Experiment>
+
+Without SciPy, you can answer the same questions by **drawing** many plausible rates from the posterior and
+counting. This compares the three priors on a small and a large sample:
+
+<PythonRunner example={priorsRunner} title="priors.py" />
+
+And the update does not care how the data are batched. Updating day by day, with each day's posterior as the next
+day's prior, lands on exactly the same Beta(7, 63) as one update with all 50 emails:
+
+<PythonRunner example={sequentialRunner} title="sequential.py" />
+
+</Section>
+
+<Section kind="mistakes" title="Where Bayesian reasoning goes wrong">
+
+<CommonMistake
+  title="A prior far stronger than you meant"
+  wrong={'prior = (50, 950)   # "around 5%"'}
+  error="(no error) 1,000 pretend emails swamp a 200-email test; the posterior barely moves"
+  cause="The prior's strength is a + b. Beta(50, 950) claims as much evidence as 1,000 real emails."
+  fix="Choose a + b deliberately (how many observations is your belief really worth?), and show the result under a flat or weak prior too."
+/>
+
+<CommonMistake
+  title="Updating on the same data twice"
+  wrong={'post = (a + k, b + n - k)\npost = (post[0] + k, post[1] + n - k)   # re-ran the cell'}
+  error="(no error) the posterior is twice as confident as the data justify"
+  cause="Each observation must enter exactly once. Adding the same counts again pretends you saw twice as many emails."
+  fix="Keep the prior and the full data separate and compute the posterior from them in one place."
+/>
+
+<CommonMistake
+  title="Reading the posterior mean as P(better)"
+  wrong={'if post_mean >= 0.10: print("more likely than not above 10%")'}
+  error="(no error) here the mean is 10.0% but P(rate > 10%) is only 0.46"
+  cause="For a skewed posterior the mean and the 50% point differ."
+  fix="Ask the question directly: compute the posterior area above the threshold (post.sf(0.10), or the share of draws above it)."
+/>
+
+</Section>
+
+<Section kind="practice" title="Where you will use this">
+
+- **Small samples with good prior knowledge**: the conversion rate of a brand-new product page, a click rate from a
+  handful of sends, the defect rate of a new supplier. A sensible prior keeps early numbers from swinging wildly.
+- **Ranking by rate with uneven data**: an item with 2 of 2 positive ratings should not outrank one with 950 of 1,000.
+  Ranking by a posterior mean (or a lower credible bound) under a shared prior fixes this; it is how many "top rated"
+  lists work.
+- **ML**: regularization has a Bayesian reading (a prior that pulls weights towards zero), and Thompson sampling, which
+  draws from Beta posteriors to choose which option to try next, is a standard bandit algorithm you will meet in
+  reinforcement learning.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={updateExercise}>
+  Write the Beta–binomial update and the posterior's mean and spread.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The Bayesian view lets probability describe what we do not know, so an unknown rate gets a curve of plausibility
+instead of a single fixed value we may not talk about. Bayes' rule reshapes that curve with data: the prior (belief
+before) times the likelihood (how well each rate explains the data) gives the posterior (belief after), because a rate
+stays plausible only if it was plausible before and fits the data. Describing a belief about a rate as Beta(a, b), pretend data
+with a successes and b failures, makes the multiplication collapse into addition: add the successes to a and the
+failures to b. That is why the posterior mean is a weighted average of the prior mean and the data's rate, with
+weights equal to the pretend and real counts, and why priors matter with little data and wash out with a lot. From the
+posterior, every question is an area: a credible interval that means what people hoped a confidence interval meant,
+and direct answers such as "P(rate above 10%)".
+
+One rate is the warm-up. In an A/B test we have two unknown rates and want to know which is bigger and what we risk by
+choosing wrongly. Two posteriors and a little sampling answer both:
+[Bayesian A/B testing: probability to beat and expected loss](#/learn/stats/bayesian/bayesian-ab-testing).
+
+</Section>

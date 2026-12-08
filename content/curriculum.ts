@@ -758,6 +758,151 @@ export const tracks: Track[] = [
     ],
   },
   {
+    id: 'stats',
+    title: 'Statistics and probability',
+    code: 'T.11',
+    summary:
+      'The reasoning behind every data decision, built from intuition up: probability rules, conditional probability and Bayes\' rule, random variables, the binomial, Poisson and normal distributions, sampling and the central limit theorem, confidence intervals, hypothesis tests and power, A/B testing from design to decision, and Bayesian thinking.',
+    chapters: [
+      {
+        id: 'probability',
+        title: 'Probability',
+        level: 'beginner',
+        lessons: [
+          { id: 'stats/probability/probability-rules', status: 'written' },
+          { id: 'stats/probability/conditional-probability', status: 'written' },
+          { id: 'stats/probability/random-variables', status: 'written' },
+        ],
+      },
+      {
+        id: 'distributions',
+        title: 'Distributions',
+        level: 'beginner',
+        lessons: [
+          { id: 'stats/distributions/binomial-poisson', status: 'written' },
+          { id: 'stats/distributions/normal-distribution', status: 'written' },
+        ],
+      },
+      {
+        id: 'sampling',
+        title: 'Sampling',
+        level: 'intermediate',
+        lessons: [
+          { id: 'stats/sampling/sampling-distributions', status: 'written' },
+          { id: 'stats/sampling/central-limit-theorem', status: 'written' },
+        ],
+      },
+      {
+        id: 'inference',
+        title: 'Estimates and tests',
+        level: 'intermediate',
+        lessons: [
+          { id: 'stats/inference/confidence-intervals', status: 'written' },
+          { id: 'stats/inference/hypothesis-tests', status: 'written' },
+          { id: 'stats/inference/errors-power', status: 'written' },
+        ],
+      },
+      {
+        id: 'experiments',
+        title: 'A/B testing',
+        level: 'advanced',
+        lessons: [
+          { id: 'stats/experiments/ab-test-design', status: 'written' },
+          { id: 'stats/experiments/ab-test-analysis', status: 'written' },
+        ],
+      },
+      {
+        id: 'bayesian',
+        title: 'Bayesian thinking',
+        level: 'advanced',
+        lessons: [
+          { id: 'stats/bayesian/bayesian-updating', status: 'written' },
+          { id: 'stats/bayesian/bayesian-ab-testing', status: 'written' },
+        ],
+      },
+      {
+        id: 'capstone',
+        title: 'Capstone',
+        level: 'advanced',
+        project: 'stats/capstone/experiment-report',
+        lessons: [{ id: 'stats/capstone/experiment-report', status: 'written' }],
+      },
+    ],
+  },
+  {
+    id: 'finetune',
+    title: 'LLM Fine-tuning and Training',
+    code: 'T.12',
+    summary:
+      'How large language models are trained and adapted: next-token loss and perplexity, pretraining compute and scaling laws, learning-rate schedules, instruction data with chat templates and loss masks, dataset quality, supervised fine-tuning, LoRA and QLoRA, reward models and RLHF, DPO, and how to evaluate a fine-tune before you ship it.',
+    chapters: [
+      {
+        id: 'foundations',
+        title: 'How LLMs learn',
+        level: 'beginner',
+        lessons: [
+          { id: 'finetune/foundations/how-llms-learn', status: 'written' },
+          { id: 'finetune/foundations/when-to-fine-tune', status: 'written' },
+        ],
+      },
+      {
+        id: 'pretraining',
+        title: 'Pretraining and training runs',
+        level: 'intermediate',
+        lessons: [
+          { id: 'finetune/pretraining/scaling-compute', status: 'written' },
+          { id: 'finetune/pretraining/training-runs', status: 'written' },
+        ],
+      },
+      {
+        id: 'data',
+        title: 'Fine-tuning data',
+        level: 'intermediate',
+        lessons: [
+          { id: 'finetune/data/chat-templates-masking', status: 'written' },
+          { id: 'finetune/data/dataset-quality', status: 'written' },
+        ],
+      },
+      {
+        id: 'sft',
+        title: 'Supervised fine-tuning',
+        level: 'intermediate',
+        lessons: [{ id: 'finetune/sft/supervised-fine-tuning', status: 'written' }],
+      },
+      {
+        id: 'peft',
+        title: 'Parameter-efficient fine-tuning',
+        level: 'advanced',
+        lessons: [
+          { id: 'finetune/peft/lora', status: 'written' },
+          { id: 'finetune/peft/qlora-memory', status: 'written' },
+        ],
+      },
+      {
+        id: 'alignment',
+        title: 'Preference tuning',
+        level: 'advanced',
+        lessons: [
+          { id: 'finetune/alignment/rlhf-reward-models', status: 'written' },
+          { id: 'finetune/alignment/dpo', status: 'written' },
+        ],
+      },
+      {
+        id: 'evaluation',
+        title: 'Evaluating fine-tunes',
+        level: 'advanced',
+        lessons: [{ id: 'finetune/evaluation/evaluating-fine-tunes', status: 'written' }],
+      },
+      {
+        id: 'capstone',
+        title: 'Capstone',
+        level: 'advanced',
+        project: 'finetune/capstone/support-assistant',
+        lessons: [{ id: 'finetune/capstone/support-assistant', status: 'written' }],
+      },
+    ],
+  },
+  {
     id: 'nlp',
     title: 'Natural Language Processing',
     code: 'T.13',
@@ -883,79 +1028,6 @@ export const tracks: Track[] = [
         level: 'advanced',
         project: 'rl/capstone/gridworld-agent',
         lessons: [{ id: 'rl/capstone/gridworld-agent', status: 'written' }],
-      },
-    ],
-  },
-  {
-    id: 'finetune',
-    title: 'LLM Fine-tuning and Training',
-    code: 'T.12',
-    summary:
-      'How large language models are trained and adapted: next-token loss and perplexity, pretraining compute and scaling laws, learning-rate schedules, instruction data with chat templates and loss masks, dataset quality, supervised fine-tuning, LoRA and QLoRA, reward models and RLHF, DPO, and how to evaluate a fine-tune before you ship it.',
-    chapters: [
-      {
-        id: 'foundations',
-        title: 'How LLMs learn',
-        level: 'beginner',
-        lessons: [
-          { id: 'finetune/foundations/how-llms-learn', status: 'written' },
-          { id: 'finetune/foundations/when-to-fine-tune', status: 'written' },
-        ],
-      },
-      {
-        id: 'pretraining',
-        title: 'Pretraining and training runs',
-        level: 'intermediate',
-        lessons: [
-          { id: 'finetune/pretraining/scaling-compute', status: 'written' },
-          { id: 'finetune/pretraining/training-runs', status: 'written' },
-        ],
-      },
-      {
-        id: 'data',
-        title: 'Fine-tuning data',
-        level: 'intermediate',
-        lessons: [
-          { id: 'finetune/data/chat-templates-masking', status: 'written' },
-          { id: 'finetune/data/dataset-quality', status: 'written' },
-        ],
-      },
-      {
-        id: 'sft',
-        title: 'Supervised fine-tuning',
-        level: 'intermediate',
-        lessons: [{ id: 'finetune/sft/supervised-fine-tuning', status: 'written' }],
-      },
-      {
-        id: 'peft',
-        title: 'Parameter-efficient fine-tuning',
-        level: 'advanced',
-        lessons: [
-          { id: 'finetune/peft/lora', status: 'written' },
-          { id: 'finetune/peft/qlora-memory', status: 'written' },
-        ],
-      },
-      {
-        id: 'alignment',
-        title: 'Preference tuning',
-        level: 'advanced',
-        lessons: [
-          { id: 'finetune/alignment/rlhf-reward-models', status: 'written' },
-          { id: 'finetune/alignment/dpo', status: 'written' },
-        ],
-      },
-      {
-        id: 'evaluation',
-        title: 'Evaluating fine-tunes',
-        level: 'advanced',
-        lessons: [{ id: 'finetune/evaluation/evaluating-fine-tunes', status: 'written' }],
-      },
-      {
-        id: 'capstone',
-        title: 'Capstone',
-        level: 'advanced',
-        project: 'finetune/capstone/support-assistant',
-        lessons: [{ id: 'finetune/capstone/support-assistant', status: 'written' }],
       },
     ],
   },

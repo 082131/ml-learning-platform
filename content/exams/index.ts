@@ -12,6 +12,7 @@ import { mlExam } from './ml';
 import { nlpExam } from './nlp';
 import { pythonExam } from './python';
 import { sqlExam } from './sql';
+import { statsExam } from './stats';
 import { rlExam } from './rl';
 
 /** One certification-style exam per track. */
@@ -27,6 +28,7 @@ export const exams: Partial<Record<TrackId, ExamDef>> = {
   automation: automationExam,
   finetune: finetuneExam,
   sql: sqlExam,
+  stats: statsExam,
   nlp: nlpExam,
   rl: rlExam,
 };

@@ -11,6 +11,7 @@ export type TrackId =
   | 'git'
   | 'automation'
   | 'sql'
+  | 'stats'
   | 'finetune'
   | 'nlp'
   | 'rl';

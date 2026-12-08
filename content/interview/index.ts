@@ -12,6 +12,7 @@ import { mlQuestions } from './questions/ml';
 import { nlpQuestions } from './questions/nlp';
 import { pythonQuestions } from './questions/python';
 import { sqlQuestions } from './questions/sql';
+import { statsQuestions } from './questions/stats';
 import { rlQuestions } from './questions/rl';
 
 export { getScreen, screens } from './screens';
@@ -85,6 +86,12 @@ export const roles: RoleInfo[] = [
     loop: 'Asked as live SQL rounds in data analyst, analytics engineer, data scientist and ML engineer loops, plus "why do these numbers disagree" and metric design questions.',
   },
   {
+    id: 'stats',
+    chip: 'Stats',
+    title: 'Statistics and probability',
+    loop: 'Asked in data science, ML engineer and product analytics loops: a probability warm-up, explaining a test result, and an experimentation design round.',
+  },
+  {
     id: 'nlp',
     chip: 'NLP',
     title: 'NLP engineer',
@@ -116,6 +123,7 @@ export const questions: InterviewQuestion[] = [
   ...automationQuestions,
   ...finetuneQuestions,
   ...sqlQuestions,
+  ...statsQuestions,
   ...nlpQuestions,
   ...rlQuestions,
   ...behavioralQuestions,
