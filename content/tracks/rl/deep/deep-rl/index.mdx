@@ -1,0 +1,250 @@
+import { deepPiecesPy, ppo, sb3Code, yourSettings } from './code';
+import { deepExercise, questions } from './quiz';
+
+<Section kind="intuition" title="When the table no longer fits, and how to keep learning stable">
+
+Everything so far stored one number per state (or per state and action) in a table. On our grid that was 11 cells and
+44 Q values. Now picture an Atari game: the "state" is the screen, 210 × 160 pixels in colour. The number of possible
+screens is astronomically larger than the number of atoms in the universe, and the agent will almost never see the same
+screen twice. A table cannot even be allocated, let alone filled. Worse, a table cannot **generalise**: learning that
+one screen is dangerous tells it nothing about a screen that differs by one pixel.
+
+The fix is the one the rest of machine learning already uses: replace the table with a **function** that takes the
+state as input and outputs the value (or the action probabilities), and let a neural network be that function. Similar
+states then get similar values automatically, and the network's size no longer depends on the number of states.
+
+That sounds like a small swap, but it breaks things. In a table, updating one entry leaves every other entry alone. In
+a network, every update moves shared weights, so improving the estimate for one state shifts the estimates for many
+others, including the very targets you are learning toward. Early attempts at "Q-learning plus a neural network" often
+diverged. This lesson is about the three ideas that made deep RL work:
+
+- **DQN** (2015) kept Q-learning but added two stabilisers, and learned dozens of Atari games from pixels.
+- **Actor–critic** methods combine the last lesson's policy gradient with a learned value function.
+- **PPO** (2017) keeps each policy update small and safe, and became the default algorithm for robotics, games and,
+  later, training language models from human feedback.
+
+</Section>
+
+<Section kind="technical" title="From tables to networks: DQN, actor–critic and PPO">
+
+### The big picture
+
+Tables do not scale or generalise → replace them with a neural network (**function approximation**) → for values,
+that is **DQN**: Q-learning's target as a regression label, steadied by **experience replay** and a **target network** →
+for policies, REINFORCE's noisy return is replaced by a learned critic's **advantage**: **actor–critic** → and because a
+too-large policy step can wreck a good policy, **PPO** clips each update so the new policy stays close to the one that
+collected the data.
+
+### Function approximation
+
+<Term id="function-approximation">Function approximation</Term> means representing $V(s)$, $Q(s, a)$ or $\pi(a \mid s)$
+with a parameterised function, $Q_w(s, a)$ with weights $w$, instead of a table. Learning then means adjusting $w$, as
+in any supervised model, so that the outputs match a target. For Q-learning the "label" for an observed transition
+$(s, a, r, s')$ is the familiar TD target, and the loss is the squared gap:
+
+$$
+L(w) = \Bigl(\, \underbrace{r + \gamma \max_{a'} Q(s', a')}_{\text{target}} - Q_w(s, a) \,\Bigr)^2
+$$
+
+One gradient step on this loss *is* the Q-learning update, generalised: for a table, it would change exactly one entry
+by α times the TD error. For a network, it changes the weights, and with them the outputs for every state that shares
+those weights. That sharing is the source of generalisation, and of the instability.
+
+### DQN: two stabilisers
+
+The <Term id="dqn">deep Q-network</Term> of Mnih et al. (2015) learned 49 Atari games from raw pixels with one
+architecture and one set of hyperparameters. The network takes the last four screens as input and outputs one Q value
+per joystick action. Two changes to plain Q-learning made the difference.
+
+**Experience replay.** Consecutive frames are nearly identical, so training on transitions in the order they arrive is
+like teaching a classifier with a thousand pictures of the same cat in a row: the network overfits to the current
+moment and forgets everything else. <Term id="experience-replay">Experience replay</Term> stores transitions in a large
+buffer (DQN kept the last million) and trains on random minibatches drawn from it. This breaks the correlation and lets
+every expensive interaction be learned from many times. It works only because Q-learning is off-policy: old
+transitions came from older behaviour, and the max in the target does not care.
+
+**A target network.** In the loss above, the target contains $Q$ itself. With one network, every gradient step that
+moves $Q_w(s, a)$ also moves $Q_w(s', \cdot)$, so the label you are chasing moves as you chase it, like trying to
+measure a table with a ruler that changes length every time you look. A
+<Term id="target-network">target network</Term> is a frozen copy of the weights, $w^-$, used only to compute targets:
+$r + \gamma \max_{a'} Q_{w^-}(s', a')$. It is refreshed by copying $w$ into it every few thousand steps, so the labels
+stay still long enough to be fitted.
+
+Both are visible in the Python example: a batch of transitions, and targets computed from "Q_target", with no future
+term for the transition that ended the episode.
+
+### Actor–critic
+
+REINFORCE (last lesson) uses the full return $G_t$, the Monte Carlo signal: unbiased but noisy, and only available at
+the end of an episode. <Term id="actor-critic">Actor–critic</Term> methods make the same move TD made for values: replace
+the return with one real step plus an estimate. They train two functions:
+
+- the **actor**, the policy $\pi_\theta(a \mid s)$, which chooses actions;
+- the **critic**, a value function $V_w(s)$, which judges them, trained with the TD target from lesson 7.
+
+The actor's update uses the critic's TD error as its signal, called the <Term id="advantage">advantage</Term>:
+
+$$
+A_t = r_{t+1} + \gamma V_w(s_{t+1}) - V_w(s_t), \qquad \theta \leftarrow \theta + \alpha\, A_t\, \nabla \log \pi_\theta(a_t \mid s_t)
+$$
+
+Read the advantage as "how much better did this step go than the critic expected?" It is the baseline idea from the
+last lesson with a smarter baseline: instead of the average return over everything, the critic's estimate for *this*
+state. A good move from a bad state can then get credit even if the return was poor, because it was better than
+expected *from there*. In practice, the advantage is often estimated over several steps (generalised advantage
+estimation), which lets you choose a point between the TD and Monte Carlo extremes.
+
+### PPO: keep each step small
+
+Policy gradients have a nasty failure mode. The gradient is only valid near the current policy; take a step that is too
+big, and the policy can collapse into something terrible, after which the data it collects is terrible too, and it
+may never recover. In supervised learning a bad step is corrected by the next batch; in RL the bad policy *produces*
+the next batch.
+
+Proximal Policy Optimisation (<Term id="ppo">PPO</Term>, Schulman et al., 2017) controls the step size directly. It
+collects a batch with the current policy $\pi_{\text{old}}$, then improves on it for several epochs using the
+probability ratio
+
+$$
+\rho(\theta) = \frac{\pi_\theta(a \mid s)}{\pi_{\text{old}}(a \mid s)}
+$$
+
+which says how much more (or less) likely the updated policy makes the action that was actually taken. The plain
+policy-gradient objective, rewritten for data from an older policy, is $\rho\, A$: increase the ratio when $A > 0$,
+decrease it when $A < 0$. PPO's clipped objective is
+
+$$
+L^{\text{CLIP}}(\theta) = \mathbb{E}\Bigl[\, \min\bigl(\, \rho\, A,\;\; \text{clip}(\rho,\, 1 - \varepsilon,\, 1 + \varepsilon)\, A \,\bigr) \Bigr]
+$$
+
+with ε typically 0.2. Take it apart:
+
+- If $A > 0$ (a good action), the objective rises with $\rho$, but only until $\rho = 1 + \varepsilon$. Beyond that the
+  clipped term is smaller, the min picks it, and the curve is **flat**: no gradient. The action has already been made
+  20% more likely; this sample cannot push it further.
+- If $A < 0$ (a bad action), the objective rises as $\rho$ falls, but only until $\rho = 1 - \varepsilon$, then flat.
+- The min makes it **pessimistic**: clipping never helps a sample that has moved the *wrong* way. If a bad action has
+  become more likely ($A < 0$, $\rho > 1$), the unclipped term is the smaller one, so the full penalty, and the full
+  gradient, remain.
+
+The effect is that reusing one batch for many gradient steps is safe: each sample stops contributing once the policy
+has moved far enough in its direction. In the Python example, 100 gradient steps on the same four samples drive an
+unclipped policy to near-certain choices (KL divergence 1.05 from the old policy, ratios up to 2.98), while the clipped
+policy moves a bounded amount (KL 0.05). Its ratios still end outside $[0.8, 1.2]$ (1.47 for the favoured action),
+because the probabilities must sum to 1: the "bad" samples keep lowering actions 1 and 2 until each reaches its own
+limit near 0.8, and the probability they give up has to go somewhere, so action 0 ends at 1.47 even though its own
+samples stopped pushing at 1.2. The clip limits each sample's push; it is not a hard wall around the policy.
+
+### Where this leads
+
+PPO is simple to implement, robust to hyperparameters, and works with any differentiable policy, which is why it became
+the default. With an actor network, a critic network and the clipped objective, it is exactly what Stable-Baselines3's
+`PPO` class runs in the CartPole example below. And it is the algorithm behind the original reinforcement learning from
+human feedback for language models, where the "policy" is the language model and the "action" is the next token: the
+next lesson.
+
+</Section>
+
+<Section kind="visual" title="Try it: PPO's clipped objective">
+
+The chart shows the objective for one sample as a function of the probability ratio. The dashed line is the unclipped
+$\rho A$; the solid line is PPO's. The red dot is the current sample.
+
+<Experiment def={ppo} title="PPO clip explorer">
+  <RlPpoClip />
+  <Readout title="PPO objective" />
+</Experiment>
+
+Things to try:
+
+- **Default (A = +1, ε = 0.2, ratio 1.3)**: the objective is 1.2, not 1.3, and the curve is flat: the action is already
+  30% more likely than under the old policy, so this sample gives no more gradient.
+- **Ratio 1.1**: inside the clip range the two curves coincide, and the sample still pushes the probability up.
+- **A = −1, ratio 0.7**: flat again, now below $1 - \varepsilon$. The bad action has been made 30% less likely, enough.
+- **A = −1, ratio 1.5**: the solid curve follows the dashed line, at −1.5. The policy has made a bad action *more*
+  likely, and PPO does not clip that away: the full gradient pulls it back.
+- **ε = 0.05 versus 0.5**: a small ε means tiny, cautious updates; a large one lets each batch move the policy far.
+
+</Section>
+
+<Section kind="code" title="Deep RL pieces in Python">
+
+Three small pieces that need no deep learning library: the DQN targets for a batch, an actor–critic advantage, and an
+experiment that reuses one batch for 100 gradient steps with and without PPO's clip.
+
+<PythonRunner example={deepPiecesPy} title="deep_rl_pieces.py" />
+
+The explorer's sample as code:
+
+<Experiment def={ppo} title="your sample as code" controls={false}>
+  <Code example={yourSettings} title="ppo_sample.py" />
+</Experiment>
+
+In practice you would use a library. Stable-Baselines3 trains a PPO agent on CartPole (keep a pole balanced on a cart;
++1 per step, 500 at most) in about a minute on a laptop CPU. In the recorded run, the untrained policy lasted 25 steps
+on average and the trained one hit the 500-step limit in every test episode. It was run with stable-baselines3 2.9.2;
+it does not run in the browser.
+
+<Code example={sb3Code} title="ppo_cartpole.py" />
+
+</Section>
+
+<Section kind="mistakes" title="Deep RL mistakes">
+
+<CommonMistake
+  title="Computing DQN targets with the network being trained"
+  wrong={'target = r + gamma * q_net(next_state).max()   # same network as the prediction'}
+  error="(no error) the loss falls and rises, Q values drift upward and the agent gets worse"
+  cause="Each update moves the targets too, so the network chases itself. The max also picks whichever estimate is most overestimated."
+  fix="Use a target network refreshed every N steps (and consider Double DQN, which picks the action with one network and scores it with the other)."
+/>
+
+<CommonMistake
+  title="Letting gradients flow into the target"
+  wrong={'loss = (r + gamma * q_target(s2).max() - q(s, a)) ** 2   # target not detached'}
+  error="(no error) training is unstable or slower than expected"
+  cause="The target is a label. If the framework backpropagates through it, the update also tries to move the label toward the prediction."
+  fix="Compute the target without gradients (torch.no_grad() or .detach())."
+/>
+
+<CommonMistake
+  title="Reading the PPO clip as a hard limit on the policy"
+  wrong="ε = 0.2, so the new policy's probabilities are always within 20% of the old ones."
+  error="(misconception) ratios can and do end outside [1 − ε, 1 + ε]"
+  cause="The clip only stops a sample from pushing further once its own ratio is past the limit. Other samples' gradients still move shared parameters, and several epochs compound."
+  fix="Monitor the KL divergence between old and new policies; many implementations stop an epoch early when it exceeds a target."
+/>
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={deepExercise}>
+  Write PPO's clipped objective and DQN's targets for a batch.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain of this lesson: tables cannot hold or generalise over real states, so we **approximate** values and policies
+with neural networks. Shared weights bring generalisation and instability. **DQN** keeps Q-learning's target as a
+regression label and steadies it with **experience replay** (random, reused, decorrelated data, possible because
+Q-learning is off-policy) and a **target network** (labels that hold still). **Actor–critic** pairs a policy with a
+learned critic and uses its TD error, the **advantage**, instead of REINFORCE's noisy return. **PPO** reuses each batch
+for several epochs but clips the probability ratio, so a sample stops pushing once the policy has moved far enough its
+way.
+
+Next comes the application that put RL in the news again: tuning language models with human feedback, where the policy
+is a language model, the reward comes from a learned model of human preferences, and PPO's caution matters more than
+ever.
+
+Next: [RL for language models: RLHF, DPO and verifiable rewards](#/learn/rl/llms/rl-for-llms).
+
+</Section>

@@ -10,6 +10,7 @@ import { inferenceExam } from './inference';
 import { mlExam } from './ml';
 import { nlpExam } from './nlp';
 import { pythonExam } from './python';
+import { rlExam } from './rl';
 
 /** One certification-style exam per track. */
 export const exams: Partial<Record<TrackId, ExamDef>> = {
@@ -23,6 +24,7 @@ export const exams: Partial<Record<TrackId, ExamDef>> = {
   git: gitExam,
   automation: automationExam,
   nlp: nlpExam,
+  rl: rlExam,
 };
 
 export const getExam = (track: string): ExamDef | undefined => exams[track as TrackId];

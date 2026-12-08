@@ -11,6 +11,7 @@ const TRACK_CHIP: Record<string, string> = {
   git: 'Git',
   automation: 'Automation',
   nlp: 'NLP',
+  rl: 'RL',
 };
 
 export const trackChip = (id: string) => TRACK_CHIP[id] ?? id;

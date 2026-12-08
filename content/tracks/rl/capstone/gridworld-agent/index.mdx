@@ -1,0 +1,125 @@
+import { brief, capstone, harnessPy, layout } from './code';
+import { capstoneExercise, questions } from './quiz';
+
+<Section kind="intuition" title="Know the answer, then see how close learning gets">
+
+Most of the time in RL you cannot tell how good your agent really is: there is no answer key, only a learning curve
+that goes up and a feeling that it could go higher. This capstone uses a rare luxury to learn the craft properly. On a
+small grid, you can **compute** the optimal policy exactly with value iteration, because you know the rules. Then you
+can hand the same grid to a learning agent that does *not* know the rules, and measure precisely how close trial and
+error gets to the truth, where it falls short, and why.
+
+That is the chain of the whole track in one project. The environment and its rewards (lessons 1 and 2) define the
+problem. The MDP and value iteration (lessons 4 to 6) give the answer key. Q-learning and SARSA (lessons 7 to 9) learn
+without it. And the habits that matter most in practice, evaluating separately from training, using several seeds,
+explaining every difference with evidence, are what separate a convincing RL result from a lucky one.
+
+</Section>
+
+<Section kind="technical" title="The system you will build">
+
+| Piece | What it does | Lesson |
+| --- | --- | --- |
+| Environment | `outcomes()` with probabilities, a sampling `step()`, rewards, terminals | [Agents and rewards](#/learn/rl/foundations/agents-rewards), [MDPs](#/learn/rl/mdp/markov-decision-processes) |
+| Reward design | step costs and what they make optimal | [Returns](#/learn/rl/foundations/returns-discounting), [Value iteration](#/learn/rl/mdp/value-iteration) |
+| Planner | policy evaluation and value iteration; Q* as the answer key | [Value functions](#/learn/rl/mdp/value-functions), [Value iteration](#/learn/rl/mdp/value-iteration) |
+| Learners | Q-learning and SARSA with ε-greedy exploration | [Q-learning](#/learn/rl/learning/q-learning), [SARSA](#/learn/rl/learning/sarsa-vs-q-learning) |
+| Exploration settings | ε and α, and what they cost | [Bandits](#/learn/rl/foundations/bandits-exploration), [Monte Carlo and TD](#/learn/rl/learning/monte-carlo-td) |
+| Evaluation | grading against Q*, greedy returns over many episodes, several seeds | this lesson |
+
+### Grading a learned policy
+
+Two measurements, kept separate:
+
+- **Arrows right.** For each cell, take the learned greedy action and ask the planner whether it is as good as the best
+  action there. Compare *values*, not arrows: when two actions tie (common with free moves or symmetric layouts), both
+  are optimal, and comparing arrows would mark a correct choice as wrong.
+- **Greedy return.** Run the learned policy with exploration switched off for many episodes and average the return.
+  This is the policy you would deploy. The return *during* training is a different number, because it includes the
+  random exploratory moves; lesson 8 showed how far apart the two can be.
+
+### Reporting it honestly
+
+Every one of these numbers is noisy. A learner's result depends on its seed; an evaluation's average depends on which
+episodes happened. Each episode's return on the 4×3 grid varies a lot (most end near +0.8, a few in the pit near −1.2),
+so even 2,000 evaluation episodes leave about ±0.01 of uncertainty. In the Python harness below, one learned policy
+measures 0.710, *above* the planner's exact 0.705. That is not a discovery; it is noise, and saying so is part of the
+job. Use several seeds, show the individual results, and treat small differences as ties unless an interval says
+otherwise.
+
+</Section>
+
+<Section kind="visual" title="Try it: the learner against the plan">
+
+The full Q-learning agent on the classic grid, graded live against value iteration for the reward you choose. Red
+arrows are cells where the learned action is worse than the planner's best.
+
+<Experiment def={capstone} title="Capstone explorer">
+  <RlQGrid />
+  <Readout title="Learned vs planned" />
+</Experiment>
+
+Things to check before you build your own:
+
+- **Defaults (step −0.04, 500 episodes)**: 6 of 9 arrows right, a 5-move route to the goal, and max Q at the start 0.70
+  against the plan's 0.705. The wrong arrows are in the rarely visited bottom row.
+- **Step −2**: the greedy route "walks into the pit", and that is correct: the plan does the same, because ending at
+  −1 is cheaper than more −2 moves. Judge behaviour against the planner, not against intuition.
+- **Step 0, 1,000 episodes**: all 9 arrows are rated optimal, yet the route trace "goes in circles". With free moves, many actions tie
+  (including bumping into a wall), and a trace that ignores slips can loop between equally good actions.
+- **Slip 0**: every arrow right and max Q at the start exactly 0.80. Without randomness, learning is easy; the
+  slips are what make the problem, and the measurement, hard.
+- **Seeds**: change the seed and watch the count of right arrows move. That spread is what your report must show.
+
+</Section>
+
+<Section kind="code" title="A grading harness and a suggested layout">
+
+A compact version of the evaluation half of the project: value iteration keeps Q* as the answer key, Q-learning is
+trained for three settings of ε with three seeds each, and every policy is graded by value and evaluated greedily over
+2,000 episodes. Use it to check your own implementation's numbers.
+
+<PythonRunner example={harnessPy} title="harness.py" />
+
+One way to organise the full project:
+
+<Code example={layout} title="gridworld-rl/" />
+
+</Section>
+
+<Section kind="practice" title="The brief">
+
+<Project brief={brief} />
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={capstoneExercise}>
+  Write the grading function that compares a learned Q table with the planner's Q*, ties allowed.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain of this capstone: a small grid lets you **plan** the exact answer with value iteration, so a **learned**
+policy can be graded against it. Grade by **value** so ties count, evaluate the **greedy** policy separately from the
+noisy training curve, use **several seeds**, and treat differences smaller than the noise as ties. Where the learner
+differs from the plan, the cause is almost always visible in the data: a rarely visited cell, a near-tie, too little
+exploration. On your own grid, find the place where SARSA and Q-learning disagree, and decide which one you would
+deploy.
+
+That completes the track: from an agent, an environment and a reward, through values, planning and learning from
+experience, to policy gradients, deep RL and the RL that tunes today's language models.
+
+The track's [certification exam](#/exam/rl) tests all of it, with 100 questions and five hands-on tasks, and the
+[RL coding screen](#/interview/screen/rl) rehearses the kind of round you would meet in an interview.
+
+</Section>
