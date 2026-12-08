@@ -1,0 +1,77 @@
+import type { GlossaryTerm } from '@/lib/types';
+
+// Glossary terms for the nlp/sequence chapter (merged into the glossary by content/index.ts).
+export default [
+  {
+    id: 'recurrent-neural-network',
+    term: 'Recurrent neural network (RNN)',
+    short: 'A network that reads a sequence one item at a time and keeps a running summary, the hidden state, which it updates with the same weights at every step.',
+    long: 'The update is h_t = tanh(W·h_{t−1} + U·x_t + b): the new state mixes the old state with the current word. Because the weights are shared across steps, one model handles sentences of any length.',
+    introducedIn: 'nlp/sequence/rnns-lstms',
+    aliases: ['RNN', 'recurrent network', 'Elman network'],
+  },
+  {
+    id: 'hidden-state',
+    term: 'Hidden state',
+    short: 'The vector an RNN carries from one step to the next: its only memory of everything it has read so far.',
+    long: 'It has a fixed size (for example 64 or 256 numbers) no matter how long the input is, so everything the model needs about earlier words must be squeezed into it. The final hidden state is often used as a summary of the whole sequence.',
+    introducedIn: 'nlp/sequence/rnns-lstms',
+    aliases: ['h_t', 'RNN state'],
+  },
+  {
+    id: 'vanishing-gradient',
+    term: 'Vanishing gradient',
+    short: 'Gradients that shrink towards zero as they flow back through many steps or layers, so the earliest inputs barely get any learning signal.',
+    long: 'Backpropagation through time multiplies one local slope per step. If those slopes are below 1 (as tanh slopes and small weights usually are), the product decays exponentially with distance; if they are above 1 it can explode instead, which is usually handled by gradient clipping.',
+    introducedIn: 'nlp/sequence/rnns-lstms',
+    aliases: ['vanishing gradients', 'exploding gradient', 'backpropagation through time', 'BPTT'],
+  },
+  {
+    id: 'lstm',
+    term: 'LSTM (long short-term memory)',
+    short: 'A recurrent cell (Hochreiter and Schmidhuber, 1997) with a separate memory, the cell state, that is updated by adding and gated forgetting instead of being squashed at every step.',
+    long: 'Three gates, each a number between 0 and 1 per memory slot, decide what to forget (forget gate), what to write (input gate) and what to show (output gate). Because the cell state changes by c_t = f·c_{t−1} + i·g, the gradient along it is a product of forget gates, which can stay close to 1 for long distances. The GRU is a lighter variant with two gates.',
+    introducedIn: 'nlp/sequence/rnns-lstms',
+    aliases: ['long short-term memory', 'cell state', 'GRU', 'gated recurrent unit'],
+  },
+  {
+    id: 'forget-gate',
+    term: 'Forget gate',
+    short: 'The LSTM gate that decides, for each memory slot, which fraction of the old cell state to keep: 1 keeps everything, 0 erases it.',
+    long: 'It is computed from the current input and the previous hidden state, so the model can learn when to hold on (inside a quoted phrase, before the verb arrives) and when to reset (at a sentence boundary). Initialising its bias to a positive value (1 or more) makes it start near “keep”, which helps long-range learning.',
+    introducedIn: 'nlp/sequence/rnns-lstms',
+    aliases: ['f_t', 'forget gate bias'],
+  },
+  {
+    id: 'encoder-decoder',
+    term: 'Encoder–decoder',
+    short: 'A two-part model for sequence-to-sequence tasks: the encoder reads the input into vectors, the decoder writes the output one token at a time while looking at them.',
+    long: 'In the first neural translation systems both parts were LSTMs and the encoder passed a single final state to the decoder. Attention let the decoder look at every encoder state instead, and the transformer replaced the recurrence with attention entirely. T5 and BART are transformer encoder–decoders.',
+    introducedIn: 'nlp/sequence/seq2seq-decoding',
+    aliases: ['encoder-decoder model', 'seq2seq model'],
+  },
+  {
+    id: 'teacher-forcing',
+    term: 'Teacher forcing',
+    short: 'Training a decoder by feeding it the correct previous token at every step, instead of the token it generated itself.',
+    long: 'It makes training fast and stable, because every step can be computed in parallel from the reference. The cost is a mismatch called exposure bias: at generation time the model sees its own, possibly wrong, previous tokens, which it never practised on.',
+    introducedIn: 'nlp/sequence/seq2seq-decoding',
+    aliases: ['exposure bias'],
+  },
+  {
+    id: 'beam-search',
+    term: 'Beam search',
+    short: 'A decoding method that keeps the k most probable partial outputs at every step, instead of only the single best next token (greedy).',
+    long: 'With beam width k, each step expands every kept hypothesis by every possible next token and keeps the k best overall. It can find a sequence whose first token was not the locally best choice. It is the usual choice for translation and summarization; for open-ended chat, sampling is preferred because beams produce bland, repetitive text.',
+    introducedIn: 'nlp/sequence/seq2seq-decoding',
+    aliases: ['beam width', 'beam size'],
+  },
+  {
+    id: 'length-normalization',
+    term: 'Length normalization',
+    short: 'Dividing a hypothesis’s log-probability by (a power of) its length before comparing hypotheses, so beam search does not always prefer short outputs.',
+    long: 'Every extra token multiplies in another probability below 1, so raw scores always favour stopping early. Dividing the sum of log-probabilities by length^α (α around 0.6 to 1) compares the average quality per token instead. Hugging Face exposes α as length_penalty.',
+    introducedIn: 'nlp/sequence/seq2seq-decoding',
+    aliases: ['length penalty', 'length_penalty'],
+  },
+] satisfies GlossaryTerm[];

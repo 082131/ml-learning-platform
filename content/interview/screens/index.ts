@@ -7,6 +7,7 @@ import { deployScreen } from './deploy';
 import { gitScreen } from './git';
 import { inferenceScreen } from './inference';
 import { mlScreen } from './ml';
+import { nlpScreen } from './nlp';
 import { pythonScreen } from './python';
 import { sqlScreen } from './sql';
 import { rlScreen } from './rl';
@@ -23,6 +24,7 @@ export const screens: ScreenDef[] = [
   gitScreen,
   automationScreen,
   sqlScreen,
+  nlpScreen,
   rlScreen,
 ];
 

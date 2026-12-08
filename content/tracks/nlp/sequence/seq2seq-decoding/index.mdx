@@ -1,0 +1,233 @@
+import { beam, beamCode, seq2seqCode } from './code';
+import { decodeExercise, questions } from './quiz';
+
+<Section kind="intuition" title="Read everything, then write word by word">
+
+Some tasks do not have a label as their answer; the answer is new text. Translate "le chat noir dort" into English.
+Summarize a long ticket thread into two sentences. Turn a question into a SQL query. These are
+<Term id="sequence-to-sequence">sequence-to-sequence</Term> tasks: the input is a sequence, the output is another
+sequence of a different length, and the output words depend on each other ("the black cat" fixes the noun that
+"sleeps" must agree with).
+
+A human translator works in two phases. First they read the whole sentence and understand it. Then they write the
+translation one word at a time, each word depending on the meaning of the input and on the words they have already
+written. An <Term id="encoder-decoder">encoder–decoder</Term> model copies that split: an encoder reads the input, a
+decoder writes the output.
+
+Writing word by word raises a question that classification never had: at every step the model gives a probability
+for every possible next word, so **which** word do we actually write? Always taking the single most likely word
+sounds sensible, but this lesson shows, with numbers, that it can miss the most likely sentence. Choosing words is
+called decoding, and it matters as much as the model: the same trained model can give a good or a poor output
+depending on how you decode.
+
+</Section>
+
+<Section kind="technical" title="Encoder, decoder, training, then decoding">
+
+The big picture: the encoder turns the input into vectors; the decoder is a language model that also sees those
+vectors; it is trained with the true previous words (teacher forcing); at generation time it must feed back its own
+words, and a search procedure (greedy or beam) chooses them.
+
+**Step 1: the encoder.** An LSTM (from the [previous lesson](#/learn/nlp/sequence/rnns-lstms)) reads the input words
+and its final state (h, c) is taken as a summary of the whole input. In Sutskever et al. (2014), the first strong
+neural translation system, this was a 4-layer LSTM with 1,000 numbers per layer.
+
+**Step 2: the decoder is a conditional language model.** The decoder is another LSTM that starts from the encoder's
+final state and predicts the next output word from the words written so far. It is exactly the next-word predictor
+of the [n-gram lesson](#/learn/nlp/classic/ngram-language-models), except that its predictions also depend on the
+input:
+
+$$P(\text{output}) = \prod_t P(y_t \mid y_1, \dots, y_{t-1}, \text{input})$$
+
+and it writes a special end token `</s>` when it decides to stop, just as the n-gram model predicted `</s>`.
+
+**Step 3: training with teacher forcing.** To train the decoder we need its prediction at each output position. The
+simplest way is <Term id="teacher-forcing">teacher forcing</Term>: feed the decoder the *correct* previous word at
+every step, regardless of what it would have predicted. For the target "the cat sleeps", the decoder input is
+`<s> the cat sleeps` and the targets are `the cat sleeps </s>`, shifted by one. The loss is the average
+[cross-entropy](#/learn/nlp/classic/ngram-language-models) over the four positions. Because all inputs are known in
+advance, all positions are computed in one call, which makes training fast and stable.
+
+Anticipate the problem: at generation time there is no correct previous word, so the model reads its own output. If
+it writes a wrong word at step 2, step 3 sees an input it never saw during training. This mismatch is called
+exposure bias. In practice it is limited but real, and it is one reason long generated outputs drift.
+
+**Step 4: the bottleneck, and why attention came next.** The encoder's final state is a fixed-size vector, and
+everything the decoder knows about the input must pass through it. For short inputs that is enough; for long ones,
+the early words are squeezed out (the vanishing problem again, now as a capacity limit). In the PyTorch run below, a
+seq2seq model that reverses digit strings is perfect at 4 and 7 digits, right 66% of the time at 10, and nearly
+always wrong at 14. Bahdanau et al. (2015) fixed this with [attention](#/learn/ml/deep/attention): instead of one
+vector, the decoder gets every encoder state and, at each output step, computes a weighted average of them focused on
+the relevant input words. The transformer then dropped the recurrence and kept only attention. T5 and BART, used for
+summarization later in this track, are transformer encoder–decoders, and everything about decoding below applies to
+them unchanged.
+
+**Step 5: greedy decoding.** [Greedy decoding](#/learn/ai/llm/transformers-llms) takes the most likely word at every
+step. In the explorer's toy decoder (a fixed table of next-word probabilities standing in for a trained model),
+greedy picks "the" (0.6), then "black" (0.4), then "cat" (0.5), then "sleeps" (0.8), then `</s>` (1.0):
+0.6 × 0.4 × 0.5 × 0.8 × 1.0 = **0.096**.
+
+But "the cat sleeps" has probability 0.6 × 0.35 × 0.8 × 1.0 = **0.168**, almost twice as much. Greedy missed it
+because at step 2 "black" (0.4) beat "cat" (0.35), and it never looks back. A slightly worse word now can lead to much
+better words later.
+
+**Step 6: beam search.** <Term id="beam-search">Beam search</Term> keeps the k best partial outputs (the beam
+width) instead of one. At each step it extends every kept hypothesis by every possible next word, scores each by its
+total log-probability, and keeps the k best. With k = 2: after step 1, keep "the" (0.6) and "a" (0.4). After step 2
+the candidates are "the black" 0.24, "the cat" 0.21, "a black" 0.20, "a cat" 0.20 and "the dark" 0.15; keep the top
+two. After step 3, "the cat sleeps" (0.168) leads, and it finishes as the best output.
+
+Two things to keep separate. Beam search finds better sentences *according to the model*; it is still not an exact
+search. "the dark cat sleeps" has probability 0.108, higher than greedy's answer, yet no beam up to width 4 finds it,
+because "the dark" (0.15) is pruned at step 2. And a sentence the model scores higher is not always a better
+sentence; if the model is wrong, a better search just finds its mistakes more reliably.
+
+**Step 7: length normalization.** Every extra word multiplies in another probability below 1, so raw scores always
+favour stopping early. A model can even prefer an empty or one-word output. <Term id="length-normalization">Length
+normalization</Term> compares the score per token instead: ln P / length^α. With α = 1, "the cat sleeps `</s>`" (4
+tokens) gets ln 0.168 / 4 = −0.4459, and "the dark cat sleeps `</s>`" (5 tokens) gets ln 0.108 / 5 = −0.4451, so the
+longer sentence now (just) wins. α is a dial between "raw probability" (α = 0) and "average per token" (α = 1);
+translation systems use values around 0.6 to 1. Hugging Face calls it `length_penalty`.
+
+**When not to use beam search.** Beam search is the usual choice when there is roughly one right answer:
+translation, summarization, speech recognition, typically with width 4 to 5. For open-ended writing (stories, chat),
+the most probable text is bland and repetitive, so LLMs sample instead, with temperature, top-k or top-p; the
+[LLM lesson](#/learn/ai/llm/transformers-llms) covers those. Holtzman et al. (2020) showed that human text is
+usually *not* the most probable text under a language model, which is exactly why maximising probability fails for
+open-ended generation.
+
+</Section>
+
+<Section kind="visual" title="Try it: greedy versus beam search">
+
+The toy decoder below is a fixed table of next-word probabilities for translating "le chat noir dort" (in a real
+model these come from the decoder's softmax and depend on the whole prefix and the input). Change the beam width and
+follow each step: bold boxes were kept, the rest were dropped.
+
+<Experiment def={beam} title="Beam search, step by step">
+  <BeamView />
+  <Readout title="Result" />
+</Experiment>
+
+Things to try:
+
+- **Width 1 (greedy).** "the black cat sleeps", probability 0.096. At step 2 only "the black" survives, so the 0.35
+  "the cat" is lost forever.
+- **Width 2.** "the cat sleeps", 0.168. Keeping the second-best prefix is enough to find it. 18 hypotheses are
+  scored instead of 12.
+- **Widths 3 and 4.** The best output stays "the cat sleeps"; a wider beam only adds work here (25 and 29
+  hypotheses). In real systems, widths beyond about 5 often make outputs *worse*: shorter and blander, the
+  "beam search curse", because the model's preference for short, generic text is found more reliably.
+- **Look for "the dark".** It is pruned at step 2 under every width shown, so "the dark cat sleeps" (0.108) is never
+  found, although it beats greedy. Beam search is a heuristic, not an exhaustive search.
+
+<Callout kind="simplification">
+The table depends only on the previous word, like a bigram model; a real decoder conditions on the whole prefix and
+the input. The search algorithm is the real one: the same procedure runs over a transformer's softmax outputs.
+</Callout>
+
+</Section>
+
+<Section kind="code" title="Beam search by hand, and a seq2seq model in PyTorch">
+
+Beam search in plain Python over the same table, then the length-normalization comparison from Step 7:
+
+<PythonRunner example={beamCode} title="beam.py" />
+
+A complete encoder–decoder: two LSTMs trained with teacher forcing to write digit strings in reverse, then decoded
+greedily. It trained on lengths 3 to 10. Look at how accuracy depends on length:
+
+<Code example={seq2seqCode} title="seq2seq_reverse.py" />
+
+Length 14 is partly a generalisation failure (the model never saw it), but length 10 was in the training range and
+is still wrong a third of the time: that is the single-state bottleneck. With attention, the decoder can look at the
+exact input digit it needs at each step, and this task becomes easy at every length.
+
+</Section>
+
+<Section kind="experiment" title="Choosing a decoding strategy">
+
+| Strategy | What it does | Good for | Watch out for |
+| --- | --- | --- | --- |
+| Greedy | Most likely word each step | Fast, short, factual outputs | Misses better sentences; can loop |
+| Beam search (k = 4 to 5) | Keeps k best prefixes | Translation, summarization, ASR | Short, bland text without length normalization |
+| Sampling (temperature, top-p) | Draws the next word at random from the distribution | Open-ended writing, chat | Can drift off-topic at high temperature |
+| Constrained beam search | Beam search with required or banned words | Forcing terminology, safe outputs | Slower, can produce awkward text |
+
+Decoding settings are part of a model's evaluation. The same summarizer gives different ROUGE scores with greedy,
+beam 4 and sampling, so a fair comparison fixes the decoding settings (and reports them). Related controls you will
+see in Hugging Face `generate`: `num_beams`, `length_penalty`, `no_repeat_ngram_size` (forbid repeating any n-gram,
+a blunt but effective fix for loops) and `max_new_tokens`.
+
+</Section>
+
+<Section kind="mistakes" title="Mistakes with generation">
+
+<CommonMistake
+  title="Comparing beam hypotheses by raw probability"
+  wrong="best = max(finished, key=lambda h: h.log_prob)"
+  error="(no error) outputs get shorter as the beam widens"
+  cause="Each extra token adds a negative log-probability, so shorter hypotheses always score higher."
+  fix="Compare log_prob / len(tokens) ** alpha (alpha around 0.6 to 1), as length_penalty does in Hugging Face."
+/>
+
+<CommonMistake
+  title="Evaluating with teacher forcing"
+  wrong="Report token accuracy of the decoder fed with the reference words, and call it translation accuracy."
+  error="(no error) 98% “accuracy” for a model that writes garbage after its first mistake"
+  cause="With teacher forcing the model never sees its own errors; real generation does."
+  fix="Evaluate on fully generated outputs (generate, then score), with the decoding settings you will deploy."
+/>
+
+<CommonMistake
+  title="Using beam search for open-ended text"
+  wrong={'model.generate(prompt_ids, num_beams=8, max_new_tokens=300)  # a story'}
+  error="(no error) safe, repetitive text: “I don’t know. I don’t know. I don’t know.”"
+  cause="The most probable continuation is generic; beam search finds it reliably."
+  fix="Sample with do_sample=True, temperature and top_p for open-ended text; keep beams for tasks with one right answer."
+/>
+
+</Section>
+
+<Section kind="practice" title="Seq2seq and decoding in practice">
+
+- **Start from a pretrained encoder–decoder** (T5, BART, mBART, NLLB for translation) and fine-tune it; training one
+  from scratch needs millions of pairs.
+- **Tune decoding on the validation set:** beam width (try 1, 4, 8), length penalty and `no_repeat_ngram_size`,
+  measured with the task metric and by reading outputs.
+- **Set `max_new_tokens`** so a model that never emits `</s>` cannot run forever, and watch the share of outputs
+  that hit the limit.
+- **Log the decoding settings** with every reported score; they are as much a part of the system as the weights.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={decodeExercise}>
+  Score sequences, decode greedily and pick the best hypothesis with length normalization.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain: when the answer is text, a model must write it word by word. An encoder reads the input; a decoder, a
+language model conditioned on the input, predicts each next word from the words so far. Teacher forcing trains every
+position at once by feeding the true previous words, at the cost of exposure bias, because generation must feed back
+the model's own words. Squeezing the whole input into one encoder state limits long inputs, which is what attention
+and then transformers fixed.
+
+Generation then needs a search. Greedy takes the best word each step and can miss the best sentence; beam search keeps
+k prefixes alive and finds better ones, but is still a heuristic. Raw scores favour short outputs, so hypotheses are
+compared by length-normalized log-probability. Beams suit tasks with one right answer; sampling suits open-ended text.
+
+Next: [BERT and fine-tuning](#/learn/nlp/transformers/bert-fine-tuning), where a pretrained transformer encoder
+replaces the LSTM and a small head turns it into a classifier.
+
+</Section>
