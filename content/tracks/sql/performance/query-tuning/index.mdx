@@ -1,0 +1,203 @@
+import { aggregateThenJoin, correlatedSlow, indexFixesCorrelated, summaryTable, warehouseLab } from './code';
+import { exercise, questions } from './quiz';
+
+<Section kind="intuition" title="Slow queries are usually doing the same work many times">
+
+The last lesson gave you one lever for speed: an index, so the database can find rows without reading them all.
+This lesson is about the other two levers, and about the habit that ties all three together.
+
+The first lever is to **stop repeating work**. When a query is surprisingly slow, the cause is rarely that one step
+is expensive. Far more often, a step that is moderately expensive is being done again and again: a subquery that
+re-reads a big table for every row of the outer query, or a dashboard that re-adds the same two billion rows every
+hour. The fix is to do that work once and reuse the result.
+
+The second lever is to **read less data**, and it matters most in a cloud data warehouse, where you are often billed
+by the number of bytes a query reads. There, the way the data is stored (column by column, split into partitions
+by date) means that choosing columns and writing your date filter in the right shape can change a query's cost by
+a factor of a thousand, without changing its answer.
+
+The habit is a loop: **measure, read the plan, change one thing, measure again**. Guessing at speed is unreliable,
+because the database is free to rearrange your query. The plan tells you what it really does, and changing one
+thing at a time tells you which change helped. Every example below follows that loop.
+
+</Section>
+
+<Section kind="technical" title="Repeated work: the correlated subquery, three ways">
+
+The question: for each DE order placed on 30 or 31 December 2026, what share of that customer's lifetime spend
+was it? Each share needs one number about the order (its amount) and one about its customer (the total of all
+their orders). The subquery lesson gave us the most direct way to write that: a
+<Term id="correlated-subquery">correlated subquery</Term> that totals the customer's orders, once per outer row.
+
+**Step 1: measure and read the plan.** Run it. It answers correctly (109 orders), but takes noticeably long for 109
+rows. The plan says why. `SCAN b` reads the outer table, and indented under `CORRELATED SCALAR SUBQUERY 1` is
+`SCAN b2`: for every one of the 109 qualifying orders, SQLite reads all 200,000 rows of `big_orders` again to add
+up one customer. That is 109 × 200,000, about 22 million row reads, for a question about 109 orders. The subquery
+lesson said "think of it as running once per outer row, though optimizers often do better". Here the plan shows
+SQLite did not do better, and the plan is how you find out.
+
+This is the slowest example on the site, so it does not run by itself: press Run when you are ready.
+
+<SqlRunner example={correlatedSlow} title="correlated_slow.sql" autoRun={false} />
+
+**Step 2: change one thing.** There are two ways out, and they work on opposite halves of the problem.
+
+*Stop repeating the work.* Every customer's total is the same no matter which order asks for it, so compute all of
+them once with GROUP BY, then join. The plan now has `SCAN big_orders` inside a `CO-ROUTINE customer_total` (the
+CTE, computed once, 20,000 rows out), then one `SCAN b`, then a cheap lookup into the small result (SQLite even
+builds a temporary `AUTOMATIC COVERING INDEX` on it by itself). Two passes over the table instead of 109. Same 109
+rows, same total share.
+
+<SqlRunner example={aggregateThenJoin} title="aggregate_then_join.sql" />
+
+*Make each repetition cheap.* Keep the subquery, but give it an index to search. With an index on `(customer_id,
+amount)`, the inner step becomes `SEARCH b2 USING COVERING INDEX ... (customer_id=?)`: about 10 index entries per
+customer instead of 200,000 rows. The query still runs the subquery 109 times, but each run is tiny.
+
+<SqlRunner example={indexFixesCorrelated} title="index_fixes_correlated.sql" />
+
+**Step 3: measure again, and choose.** Both are fast; they cost different things. The index has to be stored and
+updated on every insert, but it also speeds up every other query that looks up a customer. The rewrite needs
+nothing new, but it always totals all 20,000 customers, even if you only wanted three of them. A third rewrite,
+with a window function, appears in the exercise. None of these is "the right one" in general. The plan and a
+measurement on your real data decide.
+
+</Section>
+
+<Section kind="visual" title="Try it: what a warehouse bills you for (simulation)">
+
+Cloud warehouses such as BigQuery, Snowflake and Redshift store tables very differently from SQLite. This explorer
+is a **simulation**: a made-up `orders_wh` table of 2 billion orders, with assumed sizes per column and an
+illustrative price of \$6 per TiB read, chosen to be in the range of published on-demand prices. The point is the
+proportions, not the exact dollars.
+
+<Experiment def={warehouseLab} title="Warehouse cost explorer">
+  <WarehouseLab />
+  <Readout title="This query" />
+</Experiment>
+
+Things to try:
+
+- **SELECT \*, no filter.** 278 GB, read in full. Each run costs about \$1.50, which sounds harmless until a dashboard
+  runs it every hour: over \$1,000 a month for one chart.
+- **Only order_date, country, amount.** 14 GB, a twentieth. The table is
+  <Term id="columnar-storage">columnar</Term>: each column is stored separately, so columns you do not name are
+  never read. Most of the 278 GB was the 120-byte `user_agent` text that the chart never used.
+- **Last 30 days.** 30 of 730 daily partitions, 575 MB. The table is
+  <Term id="file-partitioning">partitioned</Term> by `order_date`, so a filter on that column lets the warehouse
+  skip whole days without opening them: <Term id="partition-pruning">partition pruning</Term>.
+- **December via substr(order_date).** Back to all 730 partitions. It is the indexes lesson again: a function around
+  the column hides it, and the warehouse can no longer tell which files to skip.
+- **Read from the summary table.** A few tens of kilobytes, effectively free. The next section builds one.
+
+</Section>
+
+<Section kind="code" title="Summary tables, and the tuning checklist">
+
+**Pre-aggregate what many queries ask.** A revenue dashboard asks the same coarse question all day: revenue per
+day and country. Adding up 200,000 rows (or 2 billion) each time repeats identical work, exactly like the
+correlated subquery, only spread across time instead of across rows. A <Term id="summary-table">summary
+table</Term> does that work once: one row per day and country. Here 200,000 rows become 3,650, and every dashboard
+query reads those.
+
+The last statement is the part that makes a summary table trustworthy. It recomputes three months of monthly
+revenue from both tables and keeps the rows where they disagree. No rows means they reconcile. In a real pipeline
+that check runs after every refresh, because a summary that drifts from its source is worse than a slow query: it
+is fast and wrong.
+
+<SqlRunner example={summaryTable} title="summary_table.sql" />
+
+A summary table is a trade. It only answers questions at its grain or coarser (it knows nothing about individual
+customers), it must be refreshed when new orders arrive, and someone has to own it. Warehouses offer materialized
+views that refresh automatically; the reasoning is the same.
+
+**A checklist for a slow query**, in the order that usually pays off:
+
+1. **Read the plan.** Look for repeated work (a correlated subquery scanning a big table, a join inside a loop)
+   and full scans where you expected searches.
+2. **Is it reading data it does not need?** Name the columns. Filter early on partition and index columns, with
+   bare columns and ranges.
+3. **Is it repeating work?** Aggregate once and join, or use a window function, instead of a per-row subquery.
+4. **Is an index missing?** For the columns the query filters, joins and sorts on, in the right order.
+5. **Do many queries repeat the same aggregation?** A summary table, with a reconciliation check.
+6. **Measure after each change**, on realistic data, and keep the change only if it helped.
+
+</Section>
+
+<Section kind="mistakes" title="Tuning mistakes">
+
+<CommonMistake
+  title="A per-row subquery over a big table"
+  wrong={'SELECT b.amount / (SELECT SUM(amount) FROM big_orders b2 WHERE b2.customer_id = b.customer_id) ...'}
+  error="(no error) the query is correct but reads the table once per outer row"
+  cause="The plan shows SCAN b2 under CORRELATED SCALAR SUBQUERY: the inner work is repeated."
+  fix="Aggregate once (GROUP BY customer_id) and join, use SUM(...) OVER (PARTITION BY customer_id), or index the inner lookup."
+/>
+
+<CommonMistake
+  title="SELECT * in a warehouse"
+  wrong={'SELECT * FROM orders_wh WHERE order_date >= ...'}
+  error="(no error) the bill counts every column, including large text you never use"
+  cause="Columnar warehouses bill by the bytes of the columns read."
+  fix="Name only the columns the result needs."
+/>
+
+<CommonMistake
+  title="A function on the partition column"
+  wrong={"WHERE substr(CAST(order_date AS TEXT), 1, 7) = '2026-12'"}
+  error="(no error) every partition is read"
+  cause="The warehouse cannot work out which partitions the function's result rules out."
+  fix="WHERE order_date >= '2026-12-01' AND order_date < '2027-01-01'."
+/>
+
+<CommonMistake
+  title="Changing several things at once"
+  wrong={'-- added two indexes, rewrote the join and added a summary table; now it is fast'}
+  error="(no error) nobody knows which change helped, and the useless ones stay forever"
+  cause="Without one change per measurement, cause and effect are mixed up."
+  fix="Measure, change one thing, measure again; revert changes that did not help."
+/>
+
+</Section>
+
+<Section kind="practice" title="Habits for fast, cheap queries">
+
+- **Plan first, guess never**: read EXPLAIN QUERY PLAN (EXPLAIN ANALYZE in PostgreSQL) before changing anything.
+- **Look for repetition**: anything nested under a per-row step is multiplied by the outer row count.
+- **Read less**: name columns, and filter on partition and index columns with plain ranges.
+- **Pre-aggregate hot questions** into summary tables that reconcile with their source.
+- **One change per measurement**, on realistic data.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<SqlExercise exercise={exercise}>
+  Rewrite the share query so its plan has no `CORRELATED SCALAR SUBQUERY`, without creating an index, and end your
+  script with `EXPLAIN QUERY PLAN` of the rewrite so the plan can be checked. Try a window function. Be careful
+  where the country and date filter goes.
+</SqlExercise>
+
+</Section>
+
+<Section kind="summary">
+
+Slow queries usually repeat work. A correlated subquery that scans a big table runs that scan once per outer row,
+and the plan shows it as a SCAN nested under CORRELATED SCALAR SUBQUERY. You can stop the repetition (aggregate once
+and join, or a window function) or make each repetition cheap (an index on the inner lookup), and only a
+measurement says which is better for your data. In a columnar warehouse, cost follows bytes read, so naming columns
+and filtering partitions with plain ranges can cut a query's cost by orders of magnitude, and summary tables remove
+aggregation that many queries repeat, as long as they reconcile with their source. The loop that ties it together:
+measure, read the plan, change one thing, measure again.
+
+The last lesson puts the whole track together in one report.
+
+Next: [Capstone: a business review in SQL](#/learn/sql/capstone/weekly-report).
+
+</Section>

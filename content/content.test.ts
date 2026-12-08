@@ -29,9 +29,10 @@ describe('content validation', () => {
       count('deploy'),
       count('git'),
       count('automation'),
+      count('sql'),
       count('nlp'),
       count('cloud'),
       count('rl'),
-    ]).toEqual([55, 12, 13, 14, 9, 9, 14, 12, 12, 13, 13]);
+    ]).toEqual([55, 12, 13, 14, 9, 9, 14, 12, 15, 12, 13, 13]);
   });
 });

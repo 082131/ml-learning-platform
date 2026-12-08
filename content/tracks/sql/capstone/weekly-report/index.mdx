@@ -1,0 +1,162 @@
+import { brief, newVsReturning, reconcile, review } from './code';
+import { exercise, questions } from './quiz';
+
+<Section kind="intuition" title="The whole track in one report">
+
+Every lesson in this track solved one problem. SELECT and WHERE chose rows; NULLs taught that "unknown" is not
+"false"; GROUP BY changed the grain; joins rebuilt questions across tables and fan-out showed how they inflate sums;
+CTEs turned long queries into named steps; window functions kept the detail while seeing the group; the analytics
+chapter built funnels, cohorts, sessions and training tables; and the last chapter made it all fast. A real
+analytics request uses most of them at once, and it adds one thing no lesson could teach on its own: deciding what
+the numbers *mean* before computing them.
+
+Here is the request, as it usually arrives: "Can you put together the monthly business review? Revenue, orders,
+customers, how we're trending." Every noun in it hides a decision. *Revenue*: every order placed, or only what the
+shop kept? *Customers*: everyone who signed up, everyone who bought, or the guest checkout too? *Trending*: compared
+with what, and is the latest month complete?
+
+This capstone builds that review from the shop tables you know by heart. You will see that a single definition
+turns February from "revenue doubled" into "revenue grew 2.7 percent", which is exactly the kind of surprise a
+review exists to catch. Then you build the same report on a real dataset of your own.
+
+</Section>
+
+<Section kind="technical" title="Definitions first, then one facts step">
+
+**Write the definitions down before any SQL.** For this review:
+
+| Metric | Definition |
+| --- | --- |
+| Gross revenue | the value of every order placed in the month, whatever happened to it |
+| Net revenue | the value of shipped orders only; cancelled, returned and pending orders count 0 |
+| Known buyers | distinct customers with a shipped order in the month; the guest order has no customer and is not counted |
+| Average shipped order | net revenue / shipped orders (the same population on top and bottom) |
+| New buyer | a customer in the month of their first shipped order; returning in later months |
+
+Each line is a choice someone could make differently, and each one changes a number. That is why they go in the
+report, next to the numbers.
+
+**Then put the definition in exactly one place.** The first CTE step, `facts`, has one row per order and a
+`net_value` column that is the order's total if shipped and 0 otherwise. Every later step reads `net_value`. If the
+business later decides pending orders count, you change one line, and every metric follows. Compare that with a
+report where `status = 'shipped'` is repeated in eight queries, and one of them was forgotten.
+
+The second step, `monthly`, changes the grain to one row per month (the GROUP BY lesson's question: "what is one
+row now?"). The final step uses LAG to compare each month with the previous one, as in the frames lesson, and
+reports gross and net growth side by side. Step through it and look at the last two columns.
+
+<CteSteps example={review} title="Monthly business review" />
+
+There it is. Gross revenue says February grew 102.2 percent and March fell 28.4 percent. Net revenue says February
+grew 2.7 percent and March grew 19.7 percent. The two stories are opposite. February's orders included a cancelled
+desk lamp (32) and returned headphones (59): 91 of "revenue" that the shop never kept. March has one pending order
+(20) that may still ship. Neither column is wrong, but only one answers "how much money did we make?", and a review
+that showed only gross revenue would celebrate February and worry about March, the reverse of what happened.
+
+</Section>
+
+<Section kind="visual" title="New and returning buyers, and reconciling the total">
+
+**Who bought?** Splitting buyers into new and returning needs each customer's first shipped month (a small
+aggregate, one row per customer), joined back to their shipped orders. In March, one buyer was new and one
+returning. The new one is Chen, who signed up in January and ordered in February, but that order was cancelled,
+so his first *shipped* order is in March. Under our definition that is correct; under "new = signed up this month"
+he would be returning. This is why the definition table above matters: the person reading the report must know
+which question was answered.
+
+<SqlRunner example={newVsReturning} title="new_vs_returning.sql" />
+
+**Do the numbers reconcile?** Before anyone sees a report, the total should be computed from independent sources
+and checked to agree. Net revenue for the quarter from `order_totals`, from the order lines and from the payments
+are all 298: three paths through different tables, no fan-out, consistent status filters. The fourth column
+multiplies the lines by the *catalogue* price instead, and gets 302. The second query finds why: the headphones in
+order 110 sold for 55, not the list price of 59. Revenue is what was charged, which lives on the order line;
+the products table holds today's price, which can change after the sale.
+
+<SqlRunner example={reconcile} title="reconcile_revenue.sql" />
+
+If the sources had disagreed, the next step would be the routine from the fan-out lesson: aggregate each source to
+one row per order, FULL JOIN them, keep the orders where the values differ, and read those few rows by hand.
+
+</Section>
+
+<Section kind="code" title="Reading the review">
+
+Put together, the review for the first quarter says:
+
+- **Net revenue rose every month**: 91.50, 94, 112.50. February's gross figure looked like a doubling, but 91 of it
+  was cancelled or returned. The return rate deserves its own line in next month's report.
+- **March's growth came from bigger orders, not more of them**: the average shipped order more than doubled, from
+  23.50 to 56.25, driven by one 74.00 electronics order. With two shipped orders, one large order is the whole story,
+  so this is a reason to watch, not a trend.
+- **Buyers are few and mostly new**: two known buyers in March, one new. The cohort retention table from the
+  analytics chapter is the right tool to see whether January's buyers keep coming back.
+- **Caveats**: one March order is still pending; the guest order is in revenue but not in buyer counts; revenue
+  uses the prices charged, after discounts.
+
+Notice what a good review does. It states numbers with their definitions, says what changed and why, separates a
+real trend from one large order, and lists what it does not know. Every claim can be traced to one named CTE step.
+
+</Section>
+
+<Section kind="mistakes" title="Business review mistakes">
+
+<CommonMistake
+  title="Reporting gross as 'revenue'"
+  wrong={'SELECT month, SUM(total) AS revenue FROM order_totals GROUP BY month'}
+  error="(no error) February 'doubles' thanks to a cancelled and a returned order"
+  cause="Every status counts, including orders the shop did not keep."
+  fix="Define net revenue once in a facts step (shipped only) and label gross if you show it."
+/>
+
+<CommonMistake
+  title="Revenue from the catalogue price"
+  wrong={'SUM(oi.quantity * p.price)'}
+  error="(no error) 302 instead of 298; discounts and later price changes leak in"
+  cause="products.price is today's list price, not what the customer paid."
+  fix="SUM(oi.quantity * oi.unit_price), and reconcile against payments."
+/>
+
+<CommonMistake
+  title="Mixing populations in a ratio"
+  wrong={'net_revenue / orders_placed AS avg_order_value'}
+  error="(no error) 37.50 for March instead of 56.25"
+  cause="The numerator counts shipped orders, the denominator all placed orders."
+  fix="Divide by orders_shipped, the same population as the numerator."
+/>
+
+</Section>
+
+<Section kind="practice" title="Your project">
+
+<Project brief={brief} />
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<SqlExercise exercise={exercise}>
+  Break February 2026 down by category: `category`, net `revenue` from shipped orders, `share_pct` of February's
+  net revenue and `rnk`. The starter's window functions are right, but its totals do not match the review.
+</SqlExercise>
+
+</Section>
+
+<Section kind="summary">
+
+A business review is mostly decisions about meaning. Writing the definitions down first, and putting each one in a
+single facts step that every later step reads, keeps the whole report consistent. Gross and net revenue told
+opposite stories about the same quarter; "new buyer" depended on which first event counts; and the average order
+value depended on using the same population above and below the line. Reconciling the total across independent
+tables (order lines, payments) caught the catalogue-price mistake before anyone saw it. That is the track in one
+habit: say what one row is, say what each number means, and check it two ways.
+
+The [certification exam](#/exam/sql) tests all of it.
+
+</Section>

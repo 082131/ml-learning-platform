@@ -39,6 +39,7 @@ export default function ScreenPage() {
   if (!screen) return <NotFound />;
 
   const role = roles.find((r) => r.id === screen.role);
+  const isSql = screen.tasks.every((t) => t.language === 'sql');
   const score = scoreSitting(screen, sitting);
   const history = state.history[id] ?? [];
   const header = <PageHeader code="IV" label={`${role?.title ?? ''} · coding screen`} title={screen.title} />;
@@ -65,8 +66,10 @@ export default function ScreenPage() {
                   starts when you press Start and keeps running if you leave the page.
                 </li>
                 <li>
-                  Write Python and press <em>Run graded checks</em> as often as you like. Hidden asserts run
-                  in your browser (Pyodide); your best run on each task counts.
+                  {isSql
+                    ? 'Write SQL and press Run graded checks as often as you like. Your query runs in SQLite in your browser and hidden checks grade its last result; '
+                    : 'Write Python and press Run graded checks as often as you like. Hidden asserts run in your browser (Pyodide); '}
+                  your best run on each task counts.
                 </li>
                 <li>
                   When time runs out the editors lock and the screen submits itself. Reference solutions
