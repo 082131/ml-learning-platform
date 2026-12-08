@@ -17,6 +17,7 @@ const TRACK_CHIP: Record<string, string> = {
   git: 'Git',
   automation: 'Automation',
   finetune: 'Fine-tuning',
+  rl: 'RL',
 };
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
 

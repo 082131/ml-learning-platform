@@ -1,0 +1,270 @@
+import { llmPy, rlhf, yourSettings } from './code';
+import { llmExercise, questions } from './quiz';
+
+<Section kind="intuition" title="A language model is a policy, and people are the reward">
+
+A pretrained language model has read a large slice of the internet and learned to continue text. That makes it
+knowledgeable, but not necessarily *helpful*. Ask it a question and it might answer, or continue with three more
+questions, or ramble, because all of those happen on the internet. Fine-tuning on good example answers helps, but
+writing a perfect answer for every situation is expensive, and "good" is hard to write down as a rule.
+
+What people *can* do cheaply is compare. Shown two answers to the same question, most of us can say which one is better
+in a few seconds, even when we could not have written either. That is a feedback signal, and the previous eleven
+lessons were all about learning from feedback signals.
+
+So map the problem onto RL:
+
+- The **agent's policy** is the language model: given the text so far, it gives a probability for every next token.
+- An **action** is choosing the next token; the **state** is the prompt plus everything generated so far.
+- An **episode** is one complete answer.
+- The **reward** says how good the finished answer was, learned from people's comparisons.
+
+Then "make the model more helpful" becomes "maximise expected reward", and the tools from this track apply. This is
+**reinforcement learning from human feedback (RLHF)**, the technique that turned GPT-3 into the instruction-following
+InstructGPT and then ChatGPT.
+
+The catch, which this whole lesson circles around: the reward is not the truth. It is a *model* of what people liked,
+and any model has blind spots. An optimiser as strong as RL will find them.
+
+</Section>
+
+<Section kind="technical" title="From preferences to a reward model to a tuned policy">
+
+### The big picture
+
+People compare pairs of answers → a **reward model** learns a score per answer whose differences predict those choices
+(**Bradley–Terry**) → the language model is tuned with RL (classically **PPO**) to earn high scores → but pushing too hard
+exploits the reward model's mistakes (**reward hacking**), so the objective adds a **KL penalty** that keeps the tuned
+model close to where it started → **DPO** shows that this KL-penalised problem can be solved without an RL loop at all →
+and when answers can be **checked** automatically (maths, code), the learned reward is replaced by a verifier and
+algorithms like **GRPO**, the recipe behind recent reasoning models.
+
+### The language model as a policy
+
+In RL terms, a language model $\pi_\theta(y_t \mid x, y_{\lt t})$ is a policy over a vocabulary of tens of thousands of
+actions, conditioned on a state made of the prompt $x$ and the tokens generated so far. An answer $y$ is a trajectory,
+and its probability is the product of the token probabilities, so $\log \pi_\theta(y \mid x)$ is a sum of token
+log-probabilities. Everything from the policy-gradient lesson carries over: increase $\log \pi$ of answers that scored
+better than expected, decrease it for those that scored worse.
+
+Two features make this unusual RL. The reward usually arrives only once, after the last token, so credit assignment
+spans hundreds of steps. And the policy did not start from scratch: it starts from a capable pretrained (and usually
+instruction-tuned) model, the **reference model** $\pi_{\text{ref}}$, which we do not want to lose.
+
+### Step 1: a reward model from comparisons
+
+A <Term id="reward-model">reward model</Term> $r_\phi(x, y)$ is a network, usually a copy of a language model with a
+single number as output, that scores an answer. It is trained on comparisons: for a prompt $x$, a person saw answers
+$y_w$ and $y_l$ and preferred $y_w$.
+
+How do you turn "A beat B" into a score? The <Term id="bradley-terry-model">Bradley–Terry model</Term>, the same idea
+behind chess ratings, says the probability that A is preferred depends only on the difference of their scores:
+
+$$
+P(y_w \succ y_l) = \sigma\bigl(r(x, y_w) - r(x, y_l)\bigr) = \frac{1}{1 + e^{-(r_w - r_l)}}
+$$
+
+Equal scores give 50%; a difference of 1.1 gives 75%. The reward model is fitted by maximising the likelihood of the
+observed choices, which means minimising $-\log \sigma(r_w - r_l)$ over all pairs: logistic regression on score
+differences. Notice what it never needs: an absolute score. People only ever say "this one is better", and the scale
+emerges from the comparisons. In the Python example, 2,000 simulated comparisons recover the hidden scores
+(0, 1, 1.5, 2.4) as (0, 0.94, 1.39, 2.45).
+
+### Step 2: optimise the policy, but stay close
+
+With a reward model in hand, the naive goal would be "maximise $\mathbb{E}[r_\phi(x, y)]$". RLHF instead maximises
+
+$$
+\mathbb{E}_{y \sim \pi_\theta}\bigl[\, r_\phi(x, y) \,\bigr] \;-\; \beta \, \mathrm{KL}\bigl(\pi_\theta \,\|\, \pi_{\text{ref}}\bigr)
+$$
+
+The second term is the <Term id="kl-penalty">KL penalty</Term>. The KL divergence measures how differently the two
+models distribute probability over answers: 0 if they are identical, growing as the tuned model moves away. β sets the
+exchange rate: how much reward-model score is worth one unit of "being different from the starting model".
+
+Why pay to stay close? Because the reward model is only trustworthy near the kind of answers it was trained on. Far
+from them its scores are extrapolations, and some of those extrapolations are wrong in the policy's favour. Without the
+penalty, RL does what it always does, finds the highest-scoring behaviour, and that is often a blind spot: answers that
+are longer, more confident, more flattering, or full of phrases the raters happened to like, without being better. This
+is <Term id="reward-hacking">reward hacking</Term>, the same failure as lesson 1's cleaning robot that tips dirt out to
+pick it up again, now with a language model.
+
+The KL penalty also keeps the text fluent: the reference model knows how language works, and staying close to it stops
+the tuned model drifting into strange token sequences that the reward model happens to score highly.
+
+### The toy in the explorer: four answers, solved exactly
+
+To see the trade-off without training a real model, the explorer uses a prompt with only four possible answers, which
+makes the KL-penalised problem exactly solvable. Its optimal policy has a closed form:
+
+$$
+\pi^*(y) = \frac{1}{Z}\, \pi_{\text{ref}}(y)\, \exp\!\bigl(r(y) / \beta\bigr)
+$$
+
+Start from the reference probabilities and multiply each by $e^{r/\beta}$. The answers are a vague sentence, a clear
+paragraph, a correct and thorough one, and a long, flattering, subtly wrong one, which the reward model (trained on
+quick comparisons) rates highest at 2.4 while careful raters score it −0.8. The reference model gives the four 50%,
+30%, 15% and 5%, for an average true quality of 0.455.
+
+- **Small β (0.1)**: the exponent is huge, and the flattering answer takes essentially all the probability. The
+  reward-model score is at its maximum, 2.4, and true quality falls to −0.80, far *worse* than the untuned model.
+- **Large β (5)**: the policy barely moves (KL 0.011); quality 0.491, hardly better than before.
+- **In between (β ≈ 1.6)**: the policy shifts weight to the clear and thorough answers while the KL penalty keeps the
+  hack at about 14%; true quality peaks at about 0.53.
+
+In practice β is tuned by watching held-out quality, not the reward model's score, because the score keeps rising
+right through the region where things go wrong.
+
+### How it is optimised: PPO on tokens
+
+For a real model there is no closed form, so the objective is optimised with RL, classically
+<Term id="rlhf">RLHF</Term> with PPO as in InstructGPT (Ouyang et al., 2022): sample answers from the current model,
+score them with the reward model, subtract a per-token KL term against the reference, estimate advantages with a
+critic (a value head on the model), and take PPO's clipped steps. That means four large models in memory at once:
+policy, reference, reward model and critic, and a long list of hyperparameters. It works, but it is expensive and
+fiddly, which motivated two simplifications.
+
+### DPO: the same objective, no RL loop
+
+<Term id="dpo">Direct Preference Optimization</Term> (Rafailov et al., 2023) starts from the closed form above. If
+$\pi^* \propto \pi_{\text{ref}} \, e^{r/\beta}$, then turning it around, the reward is
+$r(y) = \beta \log \frac{\pi^*(y)}{\pi_{\text{ref}}(y)} + \text{constant}$. Plug that into the Bradley–Terry loss; the
+constant cancels in the difference, and you get a loss on the policy directly:
+
+$$
+L_{\text{DPO}} = -\log \sigma\Bigl(\beta \Bigl[\log \tfrac{\pi_\theta(y_w)}{\pi_{\text{ref}}(y_w)} - \log \tfrac{\pi_\theta(y_l)}{\pi_{\text{ref}}(y_l)}\Bigr]\Bigr)
+$$
+
+In words: raise the chosen answer's probability *relative to the reference*, and lower the rejected one's. No reward
+model to train, no sampling, no critic; only the policy, a frozen reference and the preference pairs, in what looks
+like a classification loss. It keeps the KL anchor (β and the reference are still there) but gives up something too:
+it only learns from the fixed pairs in the dataset, while online RL can explore new answers and get them scored.
+In the Python example the loss starts at $\log 2 = 0.693$ (the policy equals the reference, so it has no opinion) and
+falls to 0.313 once the chosen answer gains 5 nats and the rejected one loses 5.
+
+### When answers can be checked: GRPO and verifiable rewards
+
+For maths with a known answer, or code with unit tests, a learned reward model is unnecessary: a program can check the
+result. <Term id="rlvr">RL with verifiable rewards</Term> uses that check (1 for correct, 0 otherwise) as the reward,
+which removes most reward-model hacking, since a checker has far fewer blind spots (though a policy can still exploit a
+sloppy checker, for example tests that are too weak).
+
+<Term id="grpo">GRPO</Term> (Group Relative Policy Optimization, introduced in DeepSeekMath, 2024, and used for
+DeepSeek-R1) drops PPO's critic. For each prompt it samples a **group** of answers, scores them all, and uses the group
+as the baseline: an answer's advantage is its reward minus the group mean, divided by the group's standard deviation.
+It is the baseline idea from the policy-gradient lesson, with "the other attempts at this same problem" as the
+expectation. With 3 correct answers out of 8, each correct one gets +1.29 and each wrong one −0.77. If all eight are
+correct, or all wrong, every advantage is 0: problems that are too easy or too hard teach nothing, so training sets are
+chosen for problems the model solves sometimes. The policy is then updated with PPO-style clipped ratios, usually
+still with a KL term to the reference.
+
+The fine-tuning track walks through this pipeline in practice, with real libraries; this lesson's job is to show that
+each piece is an RL idea you already know.
+
+| | PPO-based RLHF | DPO | GRPO with verifiable rewards |
+| --- | --- | --- | --- |
+| Signal | learned reward model from comparisons | the comparisons themselves | a checker: correct or not |
+| Models in memory | policy, reference, reward model, critic | policy, reference | policy, reference |
+| Samples new answers during training? | yes (online) | no (fixed pairs) | yes, a group per prompt |
+| Baseline | learned critic | none needed | the group's mean reward |
+| Main risk | reward hacking, many hyperparameters | limited by the dataset's pairs | needs checkable tasks; weak checkers get gamed |
+
+</Section>
+
+<Section kind="visual" title="Try it: how hard to trust the reward model">
+
+The four-answer toy, solved exactly for each β. The bars compare the reference model (thin grey) with the tuned policy
+(thick); the chart shows the average reward-model score and the average true quality as β changes.
+
+<Experiment def={rlhf} title="KL penalty explorer">
+  <RlKlPolicy />
+  <Readout title="RLHF with a KL penalty" />
+</Experiment>
+
+Things to try:
+
+- **β = 1 (default)**: the clear and thorough answers gain probability; the flattering one rises from 5% to 22%. True
+  quality is 0.492, a little above the reference's 0.455.
+- **Slide β down to 0.1**: the reward-model score climbs to its maximum, 2.4, while true quality crashes to −0.80. The
+  dashed and solid lines in the chart move in opposite directions: that gap is reward hacking.
+- **β around 1.6**: true quality is at its peak, about 0.53, with the policy only 0.12 nats from the reference.
+- **β = 5**: almost no change from the reference (KL 0.011). Safe, but the useful signal is mostly ignored.
+- **Watch the KL readout** as you go: the dangerous region is where KL grows fast, which is why real training runs
+  monitor it closely.
+
+</Section>
+
+<Section kind="code" title="The pieces of RLHF in Python">
+
+Four parts, each a few lines: a Bradley–Terry reward model fitted to simulated comparisons, the KL-optimal policy for
+three values of β, GRPO advantages for a group of checked answers, and the DPO loss for one pair.
+
+<PythonRunner example={llmPy} title="rl_for_llms.py" />
+
+The explorer's β as code:
+
+<Experiment def={rlhf} title="your beta as code" controls={false}>
+  <Code example={yourSettings} title="settings.py" />
+</Experiment>
+
+</Section>
+
+<Section kind="mistakes" title="RLHF mistakes">
+
+<CommonMistake
+  title="Judging training by the reward model's score"
+  wrong="The average reward went from 0.6 to 2.4, so the model is four times better."
+  error="(misconception) the score being optimised is not the quality you care about"
+  cause="The policy is optimised against the reward model, so the reward model's score is the one number guaranteed to look good, including when the policy is exploiting it."
+  fix="Track quality on held-out prompts judged independently (people, or a different evaluator), and watch the KL to the reference."
+/>
+
+<CommonMistake
+  title="Dropping the reference model to save memory"
+  wrong={'loss = -(advantage * logprob).mean()   # no KL term, no reference'}
+  error="(no error) scores climb, then the text turns repetitive, overlong or strange"
+  cause="Without the anchor, nothing stops the policy from drifting into regions where the reward model's scores are meaningless."
+  fix="Keep a KL penalty against a frozen reference (or use DPO, which builds it into the loss), and tune β on held-out quality."
+/>
+
+<CommonMistake
+  title="Reading reward-model scores as absolute"
+  wrong="Answer A scored 5.2, so it is a good answer."
+  error="(misconception) Bradley–Terry scores are only defined up to a constant"
+  cause="The model was trained on differences; adding 100 to every score would fit the comparisons equally well."
+  fix="Compare scores between answers to the same prompt, or normalise them, rather than reading one score alone."
+/>
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={llmExercise}>
+  Write GRPO's group-relative advantages and the KL-optimal policy.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain of this lesson: a language model is a **policy** over tokens, an answer is an episode, and people's
+**comparisons** become the reward. A **reward model** learns scores whose differences predict those comparisons
+(**Bradley–Terry**). RL then tunes the model toward high scores, but the reward model has blind spots, so a strong
+optimiser **hacks** it; the **KL penalty** keeps the tuned model close to the reference, and β sets how far it may go,
+as the four-answer toy shows exactly. **PPO**-based RLHF optimises this with a critic and clipped steps; **DPO** solves
+the same objective as a classification loss on the pairs; **GRPO** with **verifiable rewards** replaces the reward model
+with a checker and the critic with the group's average.
+
+Every piece is something from earlier in the track: policies and rewards (lesson 1), baselines and policy gradients
+(lesson 10), PPO's clipped steps (lesson 11), and the oldest warning in RL: you get what you reward, not what you meant.
+The capstone puts the tabular half of the track to work on a grid world of your own.
+
+Next: [Capstone: plan it, then learn it](#/learn/rl/capstone/gridworld-agent).
+
+</Section>
