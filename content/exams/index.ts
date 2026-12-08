@@ -8,6 +8,7 @@ import { gitExam } from './git';
 import { dataExam } from './data';
 import { inferenceExam } from './inference';
 import { mlExam } from './ml';
+import { nlpExam } from './nlp';
 import { pythonExam } from './python';
 import { statsExam } from './stats';
 import { rlExam } from './rl';
@@ -24,6 +25,7 @@ export const exams: Partial<Record<TrackId, ExamDef>> = {
   git: gitExam,
   automation: automationExam,
   stats: statsExam,
+  nlp: nlpExam,
   rl: rlExam,
 };
 

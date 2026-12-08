@@ -8,6 +8,7 @@ import { deployQuestions } from './questions/deploy';
 import { gitQuestions } from './questions/git';
 import { inferenceQuestions } from './questions/inference';
 import { mlQuestions } from './questions/ml';
+import { nlpQuestions } from './questions/nlp';
 import { pythonQuestions } from './questions/python';
 import { statsQuestions } from './questions/stats';
 import { rlQuestions } from './questions/rl';
@@ -77,6 +78,12 @@ export const roles: RoleInfo[] = [
     loop: 'Asked in data science, ML engineer and product analytics loops: a probability warm-up, explaining a test result, and an experimentation design round.',
   },
   {
+    id: 'nlp',
+    chip: 'NLP',
+    title: 'NLP engineer',
+    loop: 'Asked in NLP engineer, applied scientist and ML engineer loops: representations, sequence models, fine-tuning, evaluation of classifiers, taggers and generated text, and a text-system design round.',
+  },
+  {
     id: 'rl',
     chip: 'RL',
     title: 'Reinforcement learning',
@@ -101,6 +108,7 @@ export const questions: InterviewQuestion[] = [
   ...gitQuestions,
   ...automationQuestions,
   ...statsQuestions,
+  ...nlpQuestions,
   ...rlQuestions,
   ...behavioralQuestions,
 ];

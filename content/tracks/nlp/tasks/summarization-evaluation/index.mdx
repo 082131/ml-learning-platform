@@ -1,0 +1,227 @@
+import { extractiveCode, libsCode, overlap, rougeCode } from './code';
+import { questions, rougeExercise } from './quiz';
+
+<Section kind="intuition" title="A good summary, and how would you know?">
+
+A support lead reads 200 escalated tickets a day. Each one is a long thread: the order, the delivery, three replies,
+a photo of a cracked jug. What the lead needs is two lines: "Customer wants a refund: the parcel was two days late and
+the jug arrived cracked." Producing those two lines is summarization.
+
+There are two ways to do it, and they mirror how people do it. You can **highlight**: pick the sentences from the
+thread that matter most and copy them. That is <Term id="extractive-summarization">extractive summarization</Term>.
+Or you can **rewrite**: read everything and write a short new text in your own words, like the line above. That is
+<Term id="abstractive-summarization">abstractive summarization</Term>, done by the sequence-to-sequence models of the
+[seq2seq lesson](#/learn/nlp/sequence/seq2seq-decoding) and by LLMs.
+
+The harder half of this lesson is the second question: how do you know a summary is good? You cannot check 200
+summaries by hand every time you change the model. The standard automatic scores, ROUGE and BLEU, compare the
+summary with a reference written by a person and count shared words. They are fast and useful, and the explorer
+below shows a summary with two **false facts** getting the best scores of all. Understanding why is what lets you use
+these scores without being fooled by them.
+
+</Section>
+
+<Section kind="technical" title="Extract or rewrite, then measure overlap, then check the facts">
+
+The big picture: extractive methods score and copy source sentences; abstractive models write new text and can
+invent facts; overlap metrics compare n-grams with a reference (ROUGE emphasises recall, BLEU precision); and since
+overlap measures wording rather than truth, a complete evaluation adds a factual-consistency check and human review.
+
+**Step 1: extractive summarization.** The oldest method (Luhn, 1958) is a counting trick you already know from
+[TF-IDF](#/learn/nlp/classic/bag-of-words-tfidf): words a writer repeats are probably what the text is about, so
+score each sentence by how important its words are and copy the best ones. In our ticket, "parcel", "late",
+"customer" and "jug" repeat, so the sentence "The customer asks for a refund because the parcel was late and the
+product is damaged" scores highest (1.43, against 1.33 and 1.20 for the others). A strong, embarrassingly simple
+baseline for news is "lead-3": the first three sentences, since journalists put the key facts first.
+
+Extractive summaries are **faithful by construction**: every sentence was in the source. But they cannot compress
+("delivered two days late" and "the jug was cracked" sit in different sentences), and copied sentences often refer
+to things the summary left out ("it arrived broken": what did?).
+
+**Step 2: abstractive summarization.** An encoder–decoder (BART, T5, PEGASUS) or an LLM reads the source and writes
+the summary token by token, usually with beam search. It can combine and compress, so the result reads like a person
+wrote it. The cost is a new failure mode: it can state things the source does not support, called
+[hallucination](#/learn/ai/llm/transformers-llms). Maynez et al. (2020) had people check summaries from several
+strong models on the XSum news dataset and found that over 70% of them contained at least one hallucinated piece of
+content. So for abstractive systems, "is it true to the source?" is a question you must measure, not assume.
+
+**Step 3: ROUGE, counting what the reference said.** <Term id="rouge">ROUGE</Term> (Lin, 2004) compares a candidate
+summary with a reference summary written by a person.
+
+- **ROUGE-1** counts shared words. Recall = shared words / words in the reference ("how much of the reference did
+  you cover?"); precision = shared words / words in the candidate; usually reported as their F1. Counts are
+  **clipped**: a word matches at most as often as it appears in the reference.
+- **ROUGE-2** does the same with pairs of adjacent words (bigrams), so it also rewards local word order and phrasing.
+- **ROUGE-L** uses the longest common subsequence: the longest list of words that appear in both texts in the same
+  order, with gaps allowed. It rewards overall order without requiring adjacent pairs.
+
+Worked example. The reference has 16 words: "the customer asks for a refund because the parcel was late and the jug
+was cracked". The candidate "customer wants a refund for the late parcel and the cracked jug" has 12 words, of which
+11 appear in the reference (all but "wants"). ROUGE-1 precision = 11/12 = 0.917, recall = 11/16 = 0.688, F1 = 0.786.
+But only 2 of its 11 bigrams appear in the reference ("a refund" and "and the"), so ROUGE-2 F1 is just 0.154. The
+summary is good, yet it is phrased differently, and ROUGE-2 punishes that.
+
+**Step 4: BLEU, precision with a length penalty.** <Term id="bleu">BLEU</Term> (Papineni et al., 2002) was made for
+translation. It computes the clipped precision of 1-, 2-, 3- and 4-grams, takes their geometric mean, and multiplies
+by a **brevity penalty**:
+
+$$\text{BLEU} = \text{BP} \cdot \exp\Big(\tfrac{1}{4}\sum_{n=1}^{4} \ln p_n\Big), \qquad \text{BP} = \min\big(1, e^{\,1 - r/c}\big)$$
+
+where c is the candidate's length and r the reference's. Why the penalty? Precision alone rewards saying very little:
+the one-word candidate "refund" has perfect 1-gram precision. With r = 16 and c = 1, BP = e^(1 − 16) ≈ 3 × 10^−7, so
+its BLEU is about 0. And why the geometric mean? It is 0 as soon as one p_n is 0, which is why a single sentence
+often scores 0 or near it and needs smoothing. BLEU is meant for whole test sets: corpus BLEU pools all n-gram counts
+first, then computes one score.
+
+**Step 5: what overlap cannot see.** Now the key point. Take the candidate "the customer asks for a refund because
+the parcel was **early** and the jug was **fine**". It copies the reference's wording and changes two facts, both of
+which reverse the meaning. It shares 14 of 16 words and long n-grams, so it gets ROUGE-1 0.875 and BLEU 74.5: the
+best scores of all the candidates, far above the correct paraphrase (0.786 and 8.8). Overlap metrics measure **how
+much the wording agrees with the reference**, not whether the summary is true, and not whether a differently worded
+summary is just as good. SummEval (Fabbri et al., 2021) confirmed it at scale: ROUGE correlates only weakly with
+human judgments of factual consistency.
+
+So treat the metrics as a pair of things that are easy to confuse:
+
+- **Similarity to a reference** (ROUGE, BLEU, and embedding-based BERTScore, which matches words by their contextual
+  vectors so paraphrases count): fast, reproducible, good for comparing systems on the same test set.
+- **Faithfulness to the source**: does the source support every claim? Measured with NLI-based checkers
+  (does the source entail each summary sentence?), with [an LLM as a judge](#/learn/ai/reliability/evals-guardrails),
+  or by people on a sample.
+
+A trustworthy evaluation reports both, plus a small human review.
+
+</Section>
+
+<Section kind="visual" title="Try it: score candidate summaries">
+
+The source ticket and the reference summary are fixed; choose a candidate or type your own. Highlighted words also
+appear in the reference.
+
+<Experiment def={overlap} title="ROUGE and BLEU calculator">
+  <OverlapView />
+  <Readout title="Scores" />
+</Experiment>
+
+Things to try:
+
+- **good** ("customer wants a refund for the late parcel and the cracked jug"): ROUGE-1 0.786, but ROUGE-2 0.154
+  and BLEU 8.8, because it is phrased differently. A correct paraphrase looks mediocre to overlap metrics.
+- **wrong** (late → early, cracked → fine): the top scores of the list (ROUGE-1 0.875, ROUGE-2 0.8, BLEU 74.5) for a
+  summary that reverses both facts.
+- **copy** (the reference's first 11 words): ROUGE-2 0.8 and BLEU 63.5, but it leaves out the cracked jug
+  entirely. Its recall (11/16) is the same as "good"'s; precision 1.0 lifts the F1.
+- **shuffled** (the same words as "copy", scrambled): ROUGE-1 is identical to "copy" (0.815), because ROUGE-1 ignores
+  order. ROUGE-2 drops to 0.24 and ROUGE-L to 0.296. Each metric sees a different aspect of the text.
+- **short** ("refund"): perfect precision, recall 1/16, and BLEU near 0 from the brevity penalty.
+- **Type your own** correct summary in different words, and see how low it can score while being right.
+
+</Section>
+
+<Section kind="code" title="An extractive summarizer, ROUGE by hand, and the standard libraries">
+
+The frequency-based extractive summarizer on the ticket. It prints each sentence's score and picks the best:
+
+<PythonRunner example={extractiveCode} title="extractive.py" />
+
+ROUGE-1, ROUGE-2 and ROUGE-L from scratch, with clipping and the longest common subsequence. Compare with the
+explorer:
+
+<PythonRunner example={rougeCode} title="rouge.py" />
+
+In practice, use Google's `rouge-score` (the package behind most published ROUGE numbers) and `sacrebleu`, which
+fixes BLEU's tokenization so scores are comparable across papers:
+
+<Code example={libsCode} title="rouge_bleu.py" />
+
+</Section>
+
+<Section kind="experiment" title="Designing a summarization evaluation">
+
+| Question | Measure | Cost | Catches |
+| --- | --- | --- | --- |
+| Does it say what the reference says? | ROUGE-1/2/L, BERTScore | Seconds | Missing content, very different wording |
+| Is every claim supported by the source? | NLI checker, LLM judge with the source | Minutes, some money | Hallucinated or reversed facts |
+| Is it useful to the reader? | Human ratings on a sample (50 to 100) | Hours | Everything, including what matters to users |
+| Does it break in production? | Length, refusal and copy rate; user feedback | Ongoing | Drift, empty or copied outputs |
+
+For translation the picture is similar. BLEU and its character-level cousin chrF are still reported, but learned
+metrics such as COMET correlate much better with human judgments and are now preferred in research.
+
+Two rules make any of these numbers meaningful: compare systems on **the same test set with the same settings**
+(including decoding: beam width, length penalty), and keep a fixed **human-reviewed sample** that you re-check after
+every model change.
+
+</Section>
+
+<Section kind="mistakes" title="Mistakes with generated-text metrics">
+
+<CommonMistake
+  title="Trusting ROUGE as a quality score"
+  wrong="ROUGE-L went from 0.41 to 0.44, so the new summarizer is better. Ship it."
+  error="(no error) the new model copies more of the source's wording and invents a date in 1 summary of 10"
+  cause="ROUGE rewards word overlap with the reference; it cannot see unsupported facts or good paraphrases."
+  fix="Pair ROUGE with a faithfulness check (NLI or an LLM judge given the source) and a human-reviewed sample."
+/>
+
+<CommonMistake
+  title="Averaging sentence BLEU"
+  wrong={'score = mean(sacrebleu.sentence_bleu(h, [r]).score for h, r in zip(hyps, refs))'}
+  error="(no error) a number that matches no published BLEU and swings with a few short sentences"
+  cause="Sentence BLEU is unstable (often 0 without smoothing); BLEU is defined over pooled corpus counts."
+  fix="Use sacrebleu.corpus_bleu(hyps, [refs]) and report its signature string."
+/>
+
+<CommonMistake
+  title="Swapping prediction and reference"
+  wrong={'scorer.score(prediction, reference)'}
+  error="(no error) ROUGE precision and recall trade places"
+  cause="rouge-score's signature is score(target, prediction); the F1 is symmetric but recall figures are not."
+  fix="Call scorer.score(reference, prediction), and check the order in every library you use."
+/>
+
+</Section>
+
+<Section kind="practice" title="Summarization in practice">
+
+- **Start with baselines:** lead-k (the first sentences) and a frequency-based extractive summary. An abstractive
+  model must beat them on ROUGE *and* on human-rated usefulness.
+- **Ground the summary in the source.** For support tickets, a structured template (request, cause, order id)
+  filled by a model is easier to check than free text, and NER (previous lesson) can verify that ids and names in the
+  summary exist in the source.
+- **Measure faithfulness on every release**, not only once: hallucination rates change with the model, the prompt and
+  the decoding settings.
+- **Write several references** if you rely on overlap metrics: there are many good summaries, and one reference
+  punishes all but one wording.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={rougeExercise}>
+  Implement ROUGE-N with clipping and BLEU's brevity penalty, and show a wrong summary outscoring a right one.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain: summaries are either extracted (copied source sentences, faithful but rigid) or abstracted (newly written
+by a seq2seq model or LLM, fluent but able to hallucinate). To evaluate at scale we compare with a human reference:
+ROUGE counts shared words, word pairs and the longest common subsequence, with recall at its core; BLEU multiplies
+clipped 1- to 4-gram precisions by a brevity penalty so that saying little is not rewarded.
+
+Both measure agreement in wording, not truth: a summary that copies the reference and flips two facts can top the
+scores while a correct paraphrase scores low. So similarity metrics are paired with faithfulness checks against the
+source and a human-reviewed sample, all on a fixed test set with fixed decoding settings.
+
+Next: the [capstone](#/learn/nlp/capstone/support-ticket-nlp), where you combine classification, entity extraction
+and summary checks into one support-ticket pipeline and evaluate it end to end.
+
+</Section>

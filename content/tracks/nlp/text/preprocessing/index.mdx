@@ -1,0 +1,221 @@
+import { nltkStemCode, pipelineCode, pre, preprocessCode } from './code';
+import { questions, tokenizeExercise } from './quiz';
+
+<Section kind="intuition" title="Same meaning, different characters">
+
+Imagine counting how often customers mention refunds. You search your tickets for "refund" and find 40. But other
+tickets say "Refund", "REFUND", "refunds", "refunded" and "refund!" Each one is a different string of characters,
+so a plain count treats them as five unrelated words, and your total of 40 is badly wrong.
+
+Preprocessing fixes that by rewriting text into a consistent form before anything counts it. The goal is simple to
+state: **things that mean the same should look the same.** Lowercasing merges "Refund" and "refund". Splitting off
+punctuation merges "refund!" and "refund". Reducing words to a base form merges "refunds" and "refunded".
+
+But every merge throws something away, and that is the real lesson here. "US" (the country) and "us" become the
+same word when you lowercase. "not happy" becomes "happy" if you delete "not" as an unimportant word. So
+preprocessing is not a fixed recipe you always apply; it is a set of trades, and you choose them by asking what your
+task needs to keep.
+
+</Section>
+
+<Section kind="technical" title="The steps, in the order they run, and what each one costs">
+
+Here is the big picture before the details. Raw text goes in. We first make the characters consistent, then cut the
+text into pieces, then make the pieces consistent, then optionally drop or shrink pieces:
+
+raw text → **normalize characters** → **split into tokens** → **lowercase** → **drop punctuation** → (drop stop
+words) → (stem or lemmatize) → tokens
+
+Each step depends on the one before it, which is why the order matters.
+
+**1. Normalize characters (Unicode NFKC).** Text from PDFs, phones and web pages contains characters that look
+normal but are stored differently: the ligature "ﬁ" (one character) instead of "f" + "i", full-width letters like
+"Ａ", the single "…" character instead of three dots, non-breaking spaces. <Term id="unicode-normalization">Unicode
+normalization</Term> in the NFKC form rewrites all of these into their plain versions. We do this first because it
+changes what the next step sees: if we split first, "ﬁrst" and "first" become two different words, and nothing
+later can merge them back.
+
+**2. Split into tokens.** A <Term id="token">token</Term> is one unit the rest of the pipeline counts. Splitting on
+spaces sounds enough, but it glues punctuation to words ("delivered…" vs "delivered"). A
+<Term id="regular-expression">regular expression</Term> does better. The pattern in this lesson,
+`\w+(?:'\w+)?|[^\w\s]`, reads as: "a run of letters or digits, optionally followed by one apostrophe part (so
+"don't" stays one token), **or** any single character that is neither a letter nor a space (so "!" and "," become
+their own tokens)". Production systems use subword tokenizers instead, which split rare words into known pieces; the
+[tokenization lesson](#/learn/ml/deep/tokenization) builds one with byte-pair encoding. This lesson stays at the
+word level because the classic methods in the next three lessons count whole words.
+
+**3. Lowercase.** <Term id="case-folding">Case folding</Term> makes "NOT", "Not" and "not" one token. Without it,
+every word's count is split across up to three spellings. The cost: case sometimes carries meaning. "Apple" the
+company vs "apple" the fruit, "US" vs "us", and all-caps shouting in a review are all lost. For named-entity
+recognition, where capital letters are one of the strongest clues that a word is a name, you usually keep case.
+
+**4. Drop punctuation.** For counting topics, "!" and "," are noise. For sentiment, "!!!" or ":(" can be the most
+informative tokens in the review. Again: decide from the task.
+
+**5. Remove <Term id="stop-words">stop words</Term> (optional).** Stop words are very common words like "the",
+"is" and "of". Why remove them? In a word count they dominate every document equally, so they say nothing about
+what makes one document different from another, and removing them shrinks the vocabulary. The catch is hidden in
+the standard lists: NLTK's English stop-word list contains "not", "no" and "nor". Remove stop words from "the parcel
+was NOT delivered" and you get "parcel delivered", which means the opposite. For classification with a learned
+model, you usually keep them and let the model decide (the TF-IDF weighting in the next lesson down-weights common
+words automatically, without deleting anything).
+
+**6. Reduce words to a base form (optional).** This is the step that merges "refunds" and "refunded". There are
+two ways to do it, and they are easy to confuse:
+
+- <Term id="stemming">Stemming</Term> chops suffixes off with fixed rules, without knowing any words. The Porter
+  stemmer (1980) runs five rounds of rules like "replace *-ies* with *-i*" or "remove *-ing* if what remains contains
+  a vowel". It is fast and needs no dictionary. The cost: stems are often not real words ("studies" → "studi"), and
+  unrelated words can collide ("universe" and "university" both become "univers").
+- <Term id="lemmatization">Lemmatization</Term> looks each word up in a dictionary and returns its dictionary
+  form, the lemma: "mice" → "mouse", "was" → "be", "better" → "good". The result is always a real word and irregular
+  forms work. The cost: it needs a full dictionary such as WordNet, and usually the part of speech ("meeting" the
+  noun stays "meeting"; "meeting" the verb becomes "meet"), so it is slower and specific to one language.
+
+In short: stemming is a fast, rough cut by spelling; lemmatization is a slower, correct lookup by meaning. Both
+shrink the vocabulary, which is the number of distinct tokens the model has to learn something about.
+
+**Why a smaller vocabulary helps, and when it stops helping.** Every distinct token needs its own count or weight,
+learned from the examples where it appears. If "refund", "refunds" and "refunded" are three tokens, each gets only a
+third of the evidence. Merging them gives one well-estimated weight instead of three noisy ones. That matters most
+when data is small. With millions of examples, a model can learn that the three forms behave alike on its own, so
+modern transformer pipelines skip most of these steps and keep the text nearly raw.
+
+</Section>
+
+<Section kind="visual" title="Try it: switch each step on and off">
+
+Type any text and switch the steps. Each row shows the tokens after one step, so you can see exactly what that step
+did. The readout also tracks the vocabulary size of four example reviews under the same settings:
+
+<Experiment def={pre} title="Preprocessing explorer">
+  <PreprocessSteps />
+  <Readout title="Result" />
+</Experiment>
+
+Things to try:
+
+- **Switch off Unicode NFKC.** "ﬁrst" stays one strange token and "…" is a single symbol. With NFKC on, it becomes
+  "first" and three separate dots.
+- **Remove stop words.** "were NOT delivered" loses both "were" and "not". The review corpus drops from 21 to 16
+  distinct tokens, but the sentence now claims the parcels were delivered.
+- **Porter stemming.** "studying" → "studi", "refunds" → "refund", "delivered" → "deliv". The corpus vocabulary
+  drops from 21 to 18, because "arrived"/"arrive", "parcel"/"parcels" and "box"/"boxes" merge.
+- **Lemmatize.** The small dictionary in this explorer maps "studying" → "study" and "were" → "be": real words,
+  but only for the words in the dictionary.
+- **Everything off.** The four reviews have 29 distinct tokens; the default settings bring that to 21 without
+  deleting any meaning.
+
+</Section>
+
+<Section kind="code" title="The pipeline in Python">
+
+The explorer's current settings, written as a function call (the literals follow the controls above):
+
+<Experiment def={pre} title="Settings as code" controls={false}>
+  <Code example={pipelineCode} title="call.py" />
+</Experiment>
+
+And the function itself, using only the standard library. Run it and compare the three printed lines: the raw
+split, the cleaned tokens, and the version with stop words removed (watch "not" disappear).
+
+<PythonRunner example={preprocessCode} title="preprocess.py" />
+
+For stemming, NLTK provides the Porter stemmer. This output was printed with NLTK 3.10.4; the explorer's stemmer is
+checked against NLTK word by word in this site's tests:
+
+<Code example={nltkStemCode} title="stem.py" />
+
+Lemmatization needs a dictionary. NLTK's `WordNetLemmatizer` uses WordNet and takes the part of speech:
+its documentation shows `lemmatize("better", pos="a")` returning "good". spaCy lemmatizes as part of its pipeline,
+using the part of speech it predicts for each word.
+
+</Section>
+
+<Section kind="experiment" title="Which recipe for which task?">
+
+The same text needs different preprocessing for different jobs. Using the explorer, try each recipe on "The parcel
+was NOT delivered and I want a refund!!!":
+
+| Task | Recipe | Why |
+| --- | --- | --- |
+| Keyword search over tickets | NFKC, lowercase, drop punctuation, stem | Users type "refunded", tickets say "refund": stemming makes them match |
+| Sentiment or intent classification | NFKC, lowercase, keep stop words, no stemming | "not" must survive; a learned model handles word forms |
+| Named-entity recognition | NFKC only, keep case and punctuation | Capital letters and "Mr." are clues that a word is a name |
+| Fine-tuning a transformer | Almost nothing (NFKC at most) | The model's own tokenizer expects raw text; extra cleaning makes your input unlike its training data |
+
+The last row surprises people. A pretrained transformer was trained on text processed by its own tokenizer. If you
+lowercase and strip punctuation before passing text in, you feed it something it rarely saw during training, and
+it usually does worse. Preprocessing is most valuable for the counting methods of the next three lessons.
+
+</Section>
+
+<Section kind="mistakes" title="Preprocessing mistakes that silently change meaning">
+
+<CommonMistake
+  title="Removing stop words before sentiment analysis"
+  wrong={'tokens = [t for t in tokens if t not in stopwords.words("english")]'}
+  error="(no error) “not happy” and “happy” become the same input; the classifier cannot tell them apart"
+  cause="NLTK's English stop-word list includes “not”, “no”, “nor” and contractions like “don't”."
+  fix="Keep stop words for sentiment and intent tasks, or remove a custom list that excludes negations."
+/>
+
+<CommonMistake
+  title="Different preprocessing at training and at prediction time"
+  wrong="Train on lowercased, stemmed text; at prediction time pass the raw user message to the model."
+  error="(no error) “Refunded!” is an unknown token, so the model ignores the most important word"
+  cause="The model only knows the vocabulary it was trained on. Raw text produces different tokens."
+  fix="Put preprocessing inside the model pipeline (for example one function, or a scikit-learn Pipeline) so the same code runs in both places."
+/>
+
+<CommonMistake
+  title="Trusting a stemmer to group meanings"
+  wrong={'stem("university") == stem("universe")  # True, both "univers"'}
+  error="(no error) search for “university” returns astronomy tickets"
+  cause="Stemming works on spelling, not meaning: unrelated words with similar endings collide."
+  fix="Spot-check the merged groups on your own vocabulary; use lemmatization or no reduction if collisions hurt."
+/>
+
+</Section>
+
+<Section kind="practice" title="Preprocessing in real projects">
+
+- **Write it once, call it everywhere.** One `preprocess` function used for training, evaluation and serving.
+- **Log what the tokens look like.** Print 20 preprocessed examples before training. Most preprocessing bugs are
+  obvious when you look ("n't" as its own token, emoji turned into nothing).
+- **Measure, do not assume.** Train with and without a step (stop words, stemming) and keep it only if the
+  validation score improves.
+- **Keep the raw text.** Store the original next to the processed version, so you can change the recipe later
+  without re-collecting data.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={tokenizeExercise}>
+  Build the normalizer and tokenizer from this lesson and count the vocabulary it produces.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain: we want things that mean the same to look the same, so counts are not split across spellings. We first
+normalize characters (NFKC), because splitting depends on what characters are there. We then split into tokens,
+because every later step works on tokens. Lowercasing and dropping punctuation merge spellings; stop-word removal and
+stemming or lemmatization shrink the vocabulary further so each remaining token gets more evidence.
+
+Every merge also deletes information: case marks names, punctuation marks emotion, and "not" marks negation. So the
+recipe depends on the task: aggressive for keyword search, gentle for sentiment, almost none for transformers.
+Stemming is a fast spelling rule that can collide; lemmatization is a dictionary lookup that returns real words.
+
+Next: [Bag of words and TF-IDF](#/learn/nlp/classic/bag-of-words-tfidf), where these tokens become the numbers a
+model can use.
+
+</Section>
