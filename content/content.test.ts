@@ -30,6 +30,7 @@ describe('content validation', () => {
       count('git'),
       count('automation'),
       count('sql'),
-    ]).toEqual([55, 12, 13, 14, 9, 9, 14, 12, 15]);
+      count('rl'),
+    ]).toEqual([55, 12, 13, 14, 9, 9, 14, 12, 15, 13]);
   });
 });

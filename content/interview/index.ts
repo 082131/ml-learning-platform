@@ -10,6 +10,7 @@ import { inferenceQuestions } from './questions/inference';
 import { mlQuestions } from './questions/ml';
 import { pythonQuestions } from './questions/python';
 import { sqlQuestions } from './questions/sql';
+import { rlQuestions } from './questions/rl';
 
 export { getScreen, screens } from './screens';
 
@@ -76,6 +77,12 @@ export const roles: RoleInfo[] = [
     loop: 'Asked as live SQL rounds in data analyst, analytics engineer, data scientist and ML engineer loops, plus "why do these numbers disagree" and metric design questions.',
   },
   {
+    id: 'rl',
+    chip: 'RL',
+    title: 'Reinforcement learning',
+    loop: 'Asked in RL research engineer, recommender and LLM post-training loops: RL fundamentals, implementing an algorithm from scratch (DQN, PPO, GAE), off-policy evaluation, RLHF and DPO, and an applied design round.',
+  },
+  {
     id: 'behavioral',
     chip: 'Behavioral',
     title: 'Behavioral round',
@@ -94,6 +101,7 @@ export const questions: InterviewQuestion[] = [
   ...gitQuestions,
   ...automationQuestions,
   ...sqlQuestions,
+  ...rlQuestions,
   ...behavioralQuestions,
 ];
 
