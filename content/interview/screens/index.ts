@@ -5,12 +5,14 @@ import { cloudScreen } from './cloud';
 import { dataScreen } from './data';
 import { dataopsScreen } from './dataops';
 import { deployScreen } from './deploy';
+import { finetuneScreen } from './finetune';
 import { gitScreen } from './git';
 import { inferenceScreen } from './inference';
 import { mlScreen } from './ml';
 import { nlpScreen } from './nlp';
 import { pythonScreen } from './python';
 import { sqlScreen } from './sql';
+import { statsScreen } from './stats';
 import { rlScreen } from './rl';
 
 /** One timed coding screen per role, in curriculum order. */
@@ -24,7 +26,9 @@ export const screens: ScreenDef[] = [
   deployScreen,
   gitScreen,
   automationScreen,
+  finetuneScreen,
   sqlScreen,
+  statsScreen,
   nlpScreen,
   cloudScreen,
   rlScreen,

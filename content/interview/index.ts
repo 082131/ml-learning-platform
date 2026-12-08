@@ -1,6 +1,7 @@
 import type { InterviewQuestion, InterviewSource, RoleInfo } from '@/lib/interview/types';
 import { aiQuestions } from './questions/ai';
 import { automationQuestions } from './questions/automation';
+import { finetuneQuestions } from './questions/finetune';
 import { behavioralQuestions } from './questions/behavioral';
 import { cloudQuestions } from './questions/cloud';
 import { dataQuestions } from './questions/data';
@@ -12,6 +13,7 @@ import { mlQuestions } from './questions/ml';
 import { nlpQuestions } from './questions/nlp';
 import { pythonQuestions } from './questions/python';
 import { sqlQuestions } from './questions/sql';
+import { statsQuestions } from './questions/stats';
 import { rlQuestions } from './questions/rl';
 
 export { getScreen, screens } from './screens';
@@ -73,10 +75,22 @@ export const roles: RoleInfo[] = [
     loop: 'Asked in MLOps, ML platform and data engineering loops: scheduling, retries and idempotency, CI/CD for models, orchestration, webhooks and agent safety.',
   },
   {
+    id: 'finetune',
+    chip: 'Fine-tuning',
+    title: 'LLM fine-tuning and training',
+    loop: 'Asked in applied scientist, LLM engineer and GenAI platform loops: when to fine-tune, data and masking bugs, LoRA and memory, RLHF and DPO, evaluation, and a fine-tuning pipeline design round.',
+  },
+  {
     id: 'sql',
     chip: 'SQL',
     title: 'SQL and analytics',
     loop: 'Asked as live SQL rounds in data analyst, analytics engineer, data scientist and ML engineer loops, plus "why do these numbers disagree" and metric design questions.',
+  },
+  {
+    id: 'stats',
+    chip: 'Stats',
+    title: 'Statistics and probability',
+    loop: 'Asked in data science, ML engineer and product analytics loops: a probability warm-up, explaining a test result, and an experimentation design round.',
   },
   {
     id: 'nlp',
@@ -114,7 +128,9 @@ export const questions: InterviewQuestion[] = [
   ...deployQuestions,
   ...gitQuestions,
   ...automationQuestions,
+  ...finetuneQuestions,
   ...sqlQuestions,
+  ...statsQuestions,
   ...nlpQuestions,
   ...cloudQuestions,
   ...rlQuestions,

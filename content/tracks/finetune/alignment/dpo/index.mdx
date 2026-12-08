@@ -1,0 +1,216 @@
+import { dpoDef, dpoPy, dpoTrain, dpoTrainCode } from './code';
+import { dpoExercise, questions } from './quiz';
+
+<Section kind="intuition" title="Skip the judge, train on the comparisons directly">
+
+RLHF from the last lesson has three moving parts: a reward model trained on preference pairs, a policy that generates
+answers, and an RL loop that scores those answers and updates the policy under a KL leash. Each part has its own
+settings and its own ways to fail, and the loop needs four models in memory. It works, but it is a lot of machinery
+for "make preferred answers more likely than rejected ones".
+
+<Term id="dpo">DPO</Term> (direct preference optimization, Rafailov et al. 2023) asks: do we need the middleman? Its
+answer is no. It shows that the RLHF objective can be optimized with a simple loss computed directly on the
+preference pairs, the way SFT is computed directly on demonstrations. No reward model, no sampling, no RL.
+
+The idea in one sentence: **for each pair, raise how much the model likes the chosen answer compared with how much the
+reference model liked it, and lower the same for the rejected answer.** The "compared with the reference" part is what
+keeps the leash from RLHF, and it is the one idea to hold on to through the math.
+
+An analogy: in RLHF you train a food critic, then cook dish after dish and let the critic score them. In DPO you skip
+the critic. You take the tasting notes ("this dish beat that one") and adjust the recipes directly, measuring each
+adjustment against the recipe you started from so you do not drift into something unrecognisable.
+
+The subtitle of the DPO paper, *your language model is secretly a reward model*, summarizes the trick, and the next
+section unpacks it in three steps.
+
+</Section>
+
+<Section kind="technical" title="From the RLHF optimum to a classification loss">
+
+**1. Start from what we already have.** The last lesson ended with the best policy for the RLHF objective "expected
+reward minus $\beta$ times KL from the reference":
+
+$$
+\pi^*(y \mid x) = \frac{1}{Z(x)} \, \pi_{\text{ref}}(y \mid x) \, \exp\!\big(r(x, y) / \beta\big)
+$$
+
+$Z(x)$ is just the number that makes the probabilities sum to 1. It sums over every possible answer, so nobody can
+compute it for a real language model. Hold that thought.
+
+**2. Turn it around: a policy defines a reward.** Take logarithms and solve for the reward:
+
+$$
+r(x, y) = \beta \ln \frac{\pi^*(y \mid x)}{\pi_{\text{ref}}(y \mid x)} + \beta \ln Z(x)
+$$
+
+Read it as: if a policy is the optimum for some reward, that reward can be read off the policy. It is $\beta$ times how
+much more likely the policy makes an answer than the reference does (plus a term that depends only on the prompt).
+This quantity, $\beta \ln (\pi / \pi_{\text{ref}})$, is DPO's <Term id="implicit-reward">implicit reward</Term>. Any
+model we train defines one: that is the "secretly a reward model" part.
+
+**3. Plug it into Bradley-Terry.** A reward model is trained with $-\ln \sigma(r(x, y_w) - r(x, y_l))$. Substitute the
+implicit rewards. Both answers share the prompt $x$, so the $\beta \ln Z(x)$ terms are identical and cancel in the
+difference. The impossible quantity disappears, and what remains is the DPO loss:
+
+$$
+\mathcal{L}_{\text{DPO}} = -\ln \sigma\!\left(\beta \ln \frac{\pi_\theta(y_w \mid x)}{\pi_{\text{ref}}(y_w \mid x)} - \beta \ln \frac{\pi_\theta(y_l \mid x)}{\pi_{\text{ref}}(y_l \mid x)}\right)
+$$
+
+So we did "rearrange the RLHF optimum", which gave "a reward expressed through the policy", and now use that reward
+inside the reward-model loss, because then training the policy *is* training the reward model, and the optimum of
+this loss is the optimum of RLHF.
+
+**4. What the loss needs, in practice.** Four numbers per pair:
+
+- $\ln \pi_\theta(y_w \mid x)$ and $\ln \pi_\theta(y_l \mid x)$: the log-probabilities of the chosen and rejected
+  answers under the model being trained. A whole answer's log-probability is the sum of its tokens'
+  log-probabilities, exactly the per-token numbers from the first lesson, added up over the answer (prompt tokens
+  masked, as in SFT).
+- The same two numbers under the frozen <Term id="reference-model">reference model</Term>, usually the SFT model.
+  They never change, so they can be computed once in advance.
+
+A worked pair with $\beta = 0.1$: the policy has moved the chosen answer from −42 to −40 and the rejected one from −44
+to −46. Implicit rewards: $0.1 \times 2 = 0.2$ and $0.1 \times (-2) = -0.2$. Margin 0.4. Loss
+$-\ln \sigma(0.4) = 0.513$, down from 0.693 at the start. Every DPO run starts at exactly 0.693 ($\ln 2$), because
+the policy starts equal to the reference and every margin is 0; that makes a useful sanity check.
+
+**5. How the gradient behaves.** The gradient of the loss for one pair is weighted by $\sigma(-\text{margin})$: 0.5
+at the start, and near 0 once the pair is ranked firmly the right way. So DPO focuses on pairs it still gets wrong or
+only weakly right, the same self-weighting as reward-model training.
+
+**6. What β does here.** $\beta$ multiplies the log-ratios inside the sigmoid. A larger $\beta$ turns a small change in
+log-probabilities into a large margin, so the loss is satisfied after a modest change and the gradient fades: the
+policy stays close to the reference. A smaller $\beta$ lets the policy move further. It is the same leash as the KL
+penalty in RLHF, implemented through the ratio to the reference. TRL's default is 0.1.
+
+**7. Why the reference model matters.** Without it, the loss would reward any widening of the log-probability gap,
+however far the model drifts, and would judge pairs by absolute likelihood rather than by change. The reference turns
+"make the chosen answer likely" into "make the chosen answer *more* likely than before, relative to the rejected one".
+
+**8. Known failure modes.**
+
+- **Both probabilities can fall.** The loss only rewards the *gap*. The model can make the chosen answer less likely,
+  as long as the rejected one falls faster (in the code below, −42 to −50 versus −44 to −58 still lowers the loss).
+  Probability flows to other answers, which may be worse. Monitor the chosen answers' log-probabilities, keep the
+  learning rate small, and some recipes add an SFT loss on the chosen answers.
+- **Over-optimizing the pairs.** Many epochs push margins high on these specific pairs; outputs can become longer or
+  stranger. One epoch is the usual choice.
+- **Offline data.** DPO learns only from the fixed pairs. RLHF samples fresh answers from the current model and can
+  correct behaviours the dataset never showed. Pairs generated by the SFT model itself (on-policy) work better than
+  pairs from a very different model, and iterative DPO (collect new pairs, retrain) recovers some of RLHF's advantage.
+
+Variants such as IPO (Azar et al.) change the loss shape to avoid over-fitting the pairs; they plug into the same
+recipe, and TRL exposes them through `loss_type`.
+
+</Section>
+
+<Section kind="visual" title="Try it: one pair, then a whole training run">
+
+First, the loss for a single pair, from its four log-probabilities:
+
+<Experiment def={dpoDef} title="DPO on one pair">
+  <FtDpoMarginView />
+  <Readout title="This pair" />
+</Experiment>
+
+- The default is the worked example: rewards +0.2 and −0.2, margin 0.4, loss 0.513, gradient weight 0.401.
+- Set the policy values equal to the reference values (−42 and −44): margin 0, loss 0.693. That is step 0 of every run.
+- Lower **both** policy log-probabilities, the rejected one more (for example −50 and −58): the loss still falls. This is
+  the failure mode from point 8.
+- Switch β to 0.5 at the default values: the same change now gives a margin of 2.0 and a gradient weight of 0.119. The
+  pair is nearly "done".
+
+Now a toy training run: one prompt, the four answers from the RLHF lesson, and five human preference pairs (A beats B,
+C and D; B beats C and D). People can see that C is padded, so unlike the reward model, the pairs rank it low.
+
+<Experiment def={dpoTrain} title="Answer probabilities during DPO">
+  <FtDpoTrainView />
+  <Readout title="After training" />
+</Experiment>
+
+- **β = 0.5, 60 steps**: A rises from 0.30 to 0.91, the padded answer C falls to 0.001, and all five pairs are ranked
+  correctly. Mean loss 0.127.
+- **β = 0.1**: A reaches 0.99 and B, a correct answer people liked, almost vanishes (0.01). A small β lets the policy
+  move far from the reference.
+- **β = 2**: A only reaches 0.68 and B keeps 0.27: the policy stays close to the SFT model, though the loss is already
+  low (0.039).
+
+</Section>
+
+<Section kind="code" title="The DPO loss by hand, then with TRL">
+
+<PythonRunner example={dpoPy} title="dpo.py" />
+
+The DPO stage with TRL, as LoRA on top of the SFT model:
+
+<Code example={dpoTrainCode} title="dpo_train.py (not run here)" />
+
+</Section>
+
+<Section kind="mistakes" title="DPO runs that look fine and are not">
+
+<CommonMistake
+  title="Using the SFT learning rate"
+  wrong={'DPOConfig(learning_rate=2e-5, num_train_epochs=3)'}
+  error="(no error) the loss collapses toward 0 within a few hundred steps and the model's answers become repetitive or strange"
+  cause="DPO can lower its loss quickly by pushing log-probabilities apart; large steps and repeated epochs distort the model."
+  fix="Start around 5e-7 to 1e-6 for full fine-tuning (higher for LoRA), one epoch, and inspect samples during training."
+/>
+
+<CommonMistake
+  title="A reference that is not the starting model"
+  wrong={'DPOTrainer(model="runs/support-sft/best", ref_model="Qwen/Qwen2.5-1.5B-Instruct", ...)'}
+  error="(no error) the loss does not start at 0.693 and the model drifts in odd directions"
+  cause="The log-ratios measure change from a different model, so the leash pulls toward the wrong place."
+  fix="Use the model you start from as the reference (TRL does this when ref_model is left out); check that step 0's loss is ln 2."
+/>
+
+<CommonMistake
+  title="Judging the run by the loss and reward accuracy alone"
+  wrong={'# rewards/accuracies = 1.0, loss = 0.02: done'}
+  error="(no error) every pair is ranked correctly, yet the chosen answers have become less likely and outputs are worse"
+  cause="DPO's metrics measure the gap between chosen and rejected, not whether the model produces good answers."
+  fix="Track the chosen answers' log-probabilities and evaluate generated answers on held-out prompts (next lesson)."
+/>
+
+</Section>
+
+<Section kind="practice" title="A DPO checklist">
+
+- **Start from a good SFT model**, and use it as the reference.
+- **Prefer on-policy pairs**: answers sampled from your SFT model, then labelled.
+- **Hold out pairs** to measure reward accuracy and margins on data the model did not train on.
+- **Conservative settings**: β = 0.1, a learning rate around 5e-7 to 1e-6 (full) or a few times 1e-6 (LoRA), one epoch.
+- **Sanity checks**: loss 0.693 at step 0; chosen log-probabilities not collapsing; sample outputs every evaluation.
+- **Judge the result by generated answers**, with win rates and regression checks, not by the training loss.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={dpoExercise}>
+  Compute the DPO margin and loss from four log-probabilities, without overflow.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+DPO keeps RLHF's goal and drops its machinery. The RLHF optimum, rearranged, says that any policy defines an implicit
+reward, β times its log-probability ratio to the reference. Plugging that reward into the Bradley-Terry loss cancels
+the uncomputable normalizer, because both answers share a prompt, and leaves a loss that needs only four
+log-probabilities per pair. Training the policy with it is training a reward model and solving the RLHF objective in
+one step, and the ratio to the frozen reference plays the role of the KL leash, with β setting its length. The price
+is learning only from fixed pairs, and a loss that rewards the gap rather than good answers, so both chosen and
+rejected probabilities can fall. That is why neither the training loss nor reward accuracy tells you whether the
+fine-tune is better. Measuring that honestly is the subject of the next lesson.
+
+Next: [Evaluating a fine-tune: win rates, judges and regressions](#/learn/finetune/evaluation/evaluating-fine-tunes).
+
+</Section>

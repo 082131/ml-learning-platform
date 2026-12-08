@@ -1,0 +1,222 @@
+import { analyseCode, analyseRunner, bayesAb, compareRunner } from './code';
+import { decideExercise, questions } from './quiz';
+
+<Section kind="intuition" title="The question the decision-maker actually asks">
+
+Picture the meeting after an A/B test. You present the frequentist summary: "B converted 6.0% against A's 5.0%, the
+95% confidence interval for the difference runs from −0.4 to +2.4 points, p = 0.17, not significant." Someone asks
+the obvious question: **"So what's the chance B is actually better?"** And the honest frequentist answer is: "that is
+not a question this method can answer." The p-value is the chance of data this extreme **if there were no effect**,
+not the chance there is an effect.
+
+The previous lesson gave us the tool to answer it directly. A posterior is a curve of belief about one conversion rate.
+In an A/B test there are two unknown rates, so we build **two posteriors**, one per group, and compare them. "What is
+the chance B is better?" becomes "how much of our belief puts B's rate above A's?", a question about two curves
+we can answer by sampling.
+
+Then comes a second question that matters even more for the decision: **if we ship B and we are wrong, how much do we
+lose?** A 92% chance of being right sounds good, but it depends on what the other 8% looks like: a whisker worse, or a
+disaster? The quantity that weighs each way of being wrong by its cost is the expected loss, and it is what turns the
+analysis into a decision rule.
+
+</Section>
+
+<Section kind="technical" title="Two posteriors, many worlds">
+
+### Posteriors for both groups
+
+Take a smaller test than in the frequentist lesson: 2,000 visitors per group, 100 conversions for A (5.0%) and 120 for
+B (6.0%). Start each group from a flat Beta(1, 1) prior (no opinion), and update with the counts, as in the previous
+lesson:
+
+$$
+p_A \sim \text{Beta}(1 + 100,\; 1 + 1{,}900) = \text{Beta}(101, 1901), \qquad
+p_B \sim \text{Beta}(121, 1881)
+$$
+
+The groups are independent (the coin made them so), so the two posteriors are independent too. Each is a curve
+centred near its observed rate, about a point wide on each side at this sample size.
+
+### Questions about two curves, answered by sampling
+
+Any question comparing A and B is a question about **pairs** of rates. There is an exact integral for
+$P(p_B > p_A)$, and the explorer computes it, but the most flexible method is to simulate. Draw a plausible rate for
+A and one for B, many times. Each pair is one **world** consistent with the data: in one, A is really 4.9% and B 6.2%;
+in another, A is 5.4% and B 5.3%. Over 200,000 worlds, plausible combinations come up often and implausible ones
+rarely, in exactly the proportions the posteriors say. Then:
+
+- **P(B beats A)** is the share of worlds where B's rate is higher: **0.92**.
+- **The relative lift** $(p_B - p_A) / p_A$ can be computed in every world, giving a whole distribution of lifts. Its
+  middle 95% is a credible interval: **−7% to +55%**, median +20%.
+
+Notice that the lift interval contains zero, just as the frequentist interval did, yet P(B beats A) is 92%. Both are
+true: most of the belief is on "B is better", but "B is somewhat worse" has not been ruled out.
+
+### Expected loss: pricing the mistake
+
+A probability of being right does not say what being wrong costs. So in every world, ask: if we ship B, how much
+conversion do we give up?
+
+$$
+\text{loss}(\text{ship B}) = \max(p_A - p_B,\; 0)
+$$
+
+In worlds where B is better, the loss is zero. In worlds where A is better, the loss is the gap. Averaging over all
+the worlds gives the <Term id="expected-loss">expected loss</Term> of shipping B: **0.027 percentage points**. The
+mirror image, the expected loss of keeping A (giving up B's advantage in worlds where B is better), is **1.03
+points**, about 37 times larger.
+
+This is the number to make a decision with. Before the test, the team agrees on a **threshold of caring**: "we accept
+any choice whose expected loss is under 0.05 points", because a loss that small is below what anyone would notice or
+pay for. Then:
+
+- If the expected loss of shipping B is below the threshold, ship B.
+- If the expected loss of keeping A is below it, keep A.
+- If neither is, the data are not yet enough: keep the test running, or decide that more data are too expensive.
+
+Here, shipping B risks 0.027 points against a threshold of 0.05: ship. The interval still included zero, and that is
+fine. The rule does not demand certainty that B is better; it demands that being wrong would be cheap.
+
+### How this relates to the p-value
+
+With a flat prior and a decent sample, the posterior for each rate is centred on the observed rate with almost the
+same spread as the frequentist sampling distribution. As a result, $1 - P(B \text{ beats } A)$ comes out very close to
+the **one-sided** p-value: 0.084 against 0.083 here, 0.029 against 0.029 for the 10,000-per-group test of the last
+lesson. The numbers agree, but the statements differ:
+
+- One-sided p-value: **if B were no better**, data this favourable to B would occur 8.3% of the time.
+- $1 - P(B \text{ beats } A)$: **given the data** (and a flat prior), there is an 8.4% chance B is not better.
+
+The second is what people usually mean when they misread the first. With an informative prior the two would no longer
+agree, and the Bayesian number would move towards the prior.
+
+### What the Bayesian view does not fix
+
+Two honest caveats, because Bayesian A/B testing is sometimes sold as a cure-all:
+
+- **Peeking still matters.** The posterior is a correct summary of belief at every look, and it does not depend on
+  how often you looked. But a **decision rule** checked many times is a different matter: if you stop A/A tests the
+  first day P(B beats A) exceeds 95%, far more than 5% of them end with a "winner", for the same reason as in the
+  frequentist peeking simulation. And the winners you stop on early tend to overstate their lift, because you stopped
+  on a lucky high. Expected-loss rules are more forgiving (they stop when mistakes are cheap, not when the data look
+  exciting), but plan the stopping rule and a minimum duration in advance all the same.
+- **The prior must be stated.** A flat prior is a reasonable default for conversion rates; an informative prior (for
+  example from hundreds of past tests, where most lifts are small) makes the analysis more skeptical of big early
+  lifts, which is often wise. Either way, say what you used, and show that the decision does not hinge on it.
+
+</Section>
+
+<Section kind="visual" title="Try it: the Bayesian A/B explorer">
+
+Left: the two posterior curves. Right: the distribution of the relative lift across 20,000 seeded worlds, with draws
+where B is worse shown in red.
+
+<Experiment def={bayesAb} title="Bayesian A/B explorer">
+  <BayesAbView />
+  <Readout title="Bayesian analysis" />
+</Experiment>
+
+Things to try:
+
+- **The defaults** (100 of 2,000 vs 120 of 2,000): P(B beats A) = 91.7%, expected loss of shipping B 0.027 points,
+  lift −7% to +54%, and the frequentist p = 0.165 for the same data.
+- **The last lesson's test** (500 of 10,000 vs 560 of 10,000): P(B beats A) = 97%, shipping B risks just 0.004 points,
+  while p = 0.058 was "not significant". Same data, a far more useful summary.
+- **No difference** (100 of 2,000 in both): P = 50%, and the expected loss is about 0.27 points **either way**. Neither
+  choice is safe yet; this is what "keep testing" looks like.
+- **A tiny test** (10 of 200 vs 12 of 200): P(B beats A) = 67%, and the lift could be anything from −46% to +165%.
+  The posteriors overlap almost completely.
+- **Change the seed**: P(B beats A) does not move (it is computed exactly), while the loss and the lift interval wobble
+  slightly (0.027 to 0.029 points; −7.5% to −7.2% at the low end), a reminder that they come from simulation.
+
+</Section>
+
+<Section kind="code" title="The analysis in code">
+
+The explorer's analysis in NumPy, linked to its inputs:
+
+<Experiment def={bayesAb} title="bayes_ab.py, linked to the explorer" controls={false}>
+  <Code example={analyseCode} title="bayes_ab.py" />
+  <Readout title="Bayesian analysis" />
+</Experiment>
+
+Run it for the default data:
+
+<PythonRunner example={analyseRunner} title="bayes_ab.py" />
+
+And the comparison with the one-sided p-value across three test sizes. The numbers track each other closely with a
+flat prior, while meaning different things:
+
+<PythonRunner example={compareRunner} title="bayes_vs_p.py" />
+
+</Section>
+
+<Section kind="mistakes" title="Bayesian results, misused">
+
+<CommonMistake
+  title="Shipping on P(B beats A) alone"
+  wrong={'if prob_b > 0.95: ship("B")'}
+  error="(no error) a 96% chance of a tiny gain can hide a 4% chance of a large loss, and 60% can be a perfectly safe bet"
+  cause="A probability of being right says nothing about the size of the gain or of the mistake."
+  fix="Decide on expected loss against a threshold agreed before the test; report P(B beats A) and the lift interval alongside it."
+/>
+
+<CommonMistake
+  title="Believing Bayesian tests can be stopped any time"
+  wrong={'while prob_b < 0.95: wait_one_day()   # A/A test'}
+  error="(no error) many A/A tests end with a 'winner', and early winners overstate their lift"
+  cause="The posterior is valid at every look, but a threshold checked repeatedly gives noise many chances to cross it."
+  fix="Use an expected-loss rule, set a minimum duration (whole weeks), and decide the stopping rule before launch."
+/>
+
+<CommonMistake
+  title="Comparing the two posterior means and nothing else"
+  wrong={'print("B wins" if mean_b > mean_a else "A wins")'}
+  error="(no error) 'B wins' after 10 of 200 vs 12 of 200, where B is better in only 67% of plausible worlds"
+  cause="The means ignore how much the posteriors overlap."
+  fix="Report the probability to beat, the lift interval and the expected loss, which all account for the spread."
+/>
+
+</Section>
+
+<Section kind="practice" title="Where you will use this">
+
+- **Experimentation platforms**: several commercial tools report "chance to beat control" and "expected loss" (or
+  "risk") as their headline numbers. You now know how they are computed and what they leave out.
+- **Many variants**: with A, B, C and D, draw from four posteriors and count how often each is the best. The same
+  worlds answer "which is best?" and "what do we lose by picking it?".
+- **Bandits**: Thompson sampling draws one rate from each posterior and shows the variant with the highest draw, so
+  traffic drifts to the winner while the test runs. It is the bridge between A/B testing and reinforcement learning.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={decideExercise}>
+  Turn posterior draws into a probability to beat, two expected losses and a decision.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+An A/B test has two unknown rates, so the Bayesian analysis builds two posteriors, each a Beta updated with its
+group's counts. Drawing pairs of rates from them produces many plausible worlds, and every question becomes a count
+over those worlds: the share where B is higher is P(B beats A), the lifts across worlds give a credible interval, and
+averaging what we would give up in each world gives the expected loss of each choice. Expected loss is the decision
+quantity because it weighs each way of being wrong by its cost, so the rule "ship when the loss is below a threshold
+agreed in advance" can act before the interval clears zero, and can also say "not enough data yet". With a flat prior,
+1 − P(B beats A) is close to the one-sided p-value, but it answers the question people actually ask. What it does not
+do is make repeated looks free or priors invisible.
+
+You now have every piece of an experiment: design, frequentist analysis, Bayesian analysis, and the traps in between.
+The capstone puts them together in one report, including the checks that come before any metric is read:
+[Capstone: write an experiment report](#/learn/stats/capstone/experiment-report).
+
+</Section>

@@ -133,7 +133,7 @@ test('searches with the keyboard', async ({ page }) => {
   await page.keyboard.press('ControlOrMeta+k');
   const dialog = page.getByRole('dialog', { name: 'Search' });
   await expect(dialog).toBeVisible();
-  await page.keyboard.type('gradient');
+  await page.keyboard.type('chain rule');
   await expect(dialog.getByRole('option').first()).toBeVisible();
   await expect(
     dialog.getByRole('option', { name: /Partial derivatives, gradients and the chain rule/ }),

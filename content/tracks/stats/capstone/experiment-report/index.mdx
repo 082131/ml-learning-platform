@@ -1,0 +1,168 @@
+import { brief, report, reportRunner, template } from './code';
+import { questions, srmExercise } from './quiz';
+
+<Section kind="intuition" title="From numbers to a decision someone can trust">
+
+Every lesson in this track built one piece of a single skill: looking at data from an experiment and saying, honestly,
+what it means. Probability rules and conditional probability taught how evidence changes belief. Distributions and
+the central limit theorem explained why averages and differences behave predictably. Intervals and tests turned that
+into statements about uncertainty, power told us how much data we need, the A/B lessons showed how to design and
+analyse a real experiment, and the Bayesian lessons turned the result into a risk you can weigh.
+
+In practice, those pieces meet in one document: the **experiment report**. Its reader is usually not a statistician.
+It is a product manager, an engineer or a director who needs to know what to do, why, and how sure we are. Writing it
+well means two things at once: getting every number right, and putting the numbers in an order that prevents the
+reader (and you) from being fooled.
+
+That order is the main lesson of this capstone: **trust, then harm, then benefit**. First check that the experiment
+itself is sound, because a broken experiment makes every later number meaningless. Then check that nothing important
+got worse, because a harm overrides a win. Only then read the primary metric and decide.
+
+</Section>
+
+<Section kind="technical" title="The four checks, in order">
+
+### 1. Trust: is the experiment sound?
+
+The design said 50/50. If the coin was fair, the groups should come out close to 50/50, with differences only as
+large as chance allows. A <Term id="sample-ratio-mismatch">sample ratio mismatch</Term> (SRM) is a split that is
+**too far** from the design to be chance, and it almost always means a bug: a redirect that fails for some users in
+B, a tracking script that loads later on the new page, bots filtered from one group only.
+
+Why does a small imbalance matter so much? Because users who go missing are rarely a random sample. If B's redirect
+fails on slow phones, B loses slow-phone users, who may also buy less often; B's conversion rate then rises because
+of **who is left**, not because of the page. Randomization, the thing that made the comparison causal, has been
+quietly undone.
+
+The check is a chi-square test of observed counts against expected ones. With $N$ users in total and a 50/50 design,
+each group expects $N/2$:
+
+$$
+\chi^2 = \frac{(n_A - N/2)^2}{N/2} + \frac{(n_B - N/2)^2}{N/2}
+$$
+
+Each term is a squared gap measured relative to the expected count, the same "how many standard units away" idea as a
+z-score (with one degree of freedom, $\chi^2$ is a squared z). For 20,000 vs 20,100, $\chi^2 = 0.25$ and $p = 0.62$:
+perfectly ordinary. For 20,000 vs 18,700, $\chi^2 = 43.7$ and $p \approx 4 \times 10^{-11}$: no fair coin does that.
+Teams use a strict threshold such as $p < 0.001$, because the check runs on every experiment and a false alarm halts a
+valid test. Along with SRM, confirm the test ran its planned duration and that no days of data are missing.
+
+### 2. Harm: did a guardrail get worse?
+
+Next, the guardrail metrics from the design. Here only one direction matters (getting worse), so a **one-sided**
+test is the honest choice: fail the guardrail if $z > 1.645$. A pushier upsell might raise orders per visitor and also
+raise refunds per order from 4.0% to 7.0% ($z = 3.02$). That is not a win with a footnote. Orders that come back are
+not orders, and annoyed customers are a cost that the primary metric does not see. A guardrail failure means **stop**,
+whatever the primary metric says.
+
+### 3. Benefit: what did the primary metric do?
+
+Only now read the primary metric, with everything from the analysis lessons:
+
+- the difference in percentage points **and** the relative lift, labelled;
+- its 95% confidence interval;
+- the p-value, as a secondary check;
+- P(B beats A) and the expected loss of shipping B from the Bayesian lesson.
+
+For the new checkout: +0.57 points (5.00% to 5.57%, +11.4% relative), interval +0.13 to +1.01, $p = 0.011$, P(B beats
+A) = 99.5%, expected loss of shipping B 0.0003 points. Everything points the same way.
+
+### 4. Decide, and say why
+
+Four outcomes cover nearly every experiment:
+
+- **Investigate**: the trust check failed. No metric is reported as a result until the bug is found.
+- **Stop**: a guardrail got significantly worse.
+- **Ship**: the interval is above zero (or the expected loss of shipping is below the agreed threshold) and the
+  guardrails held.
+- **Keep A**: the data cannot tell B from A. Report the interval, so readers see which effects are still possible,
+  and say whether a bigger test would be worth it.
+
+The reason matters as much as the decision. "Keep A: any effect is likely between −0.38 and +0.48 points, smaller
+than the 10% lift we designed for" tells the reader what was learned. "Not significant" tells them nothing.
+
+### Things a careful report also says
+
+- **What was decided in advance**: the primary metric, guardrails, sample size, duration, stopping rule and loss
+  threshold, with a link to the pre-registration. This is what protects against peeking and against picking the metric
+  that happened to win.
+- **Which extra cuts were explored**: segments and secondary metrics are fine to show, labelled as exploratory, because
+  with 20 of them one will look significant by chance (multiple comparisons).
+- **Caveats**: novelty effects (users click a new design because it is new, and the effect fades), a test that ran
+  over a holiday, or a population that differs from the one you will launch to.
+
+</Section>
+
+<Section kind="visual" title="Four experiments, four decisions">
+
+Choose a week. Each one is a test against the same control group, and each needs a different decision. The steps run
+in the report's order: sample ratio, primary metric, risk, guardrail, then the decision.
+
+<Experiment def={report} title="Experiment report">
+  <ReportView />
+  <Readout title="Report" />
+</Experiment>
+
+What to notice:
+
+- **Week 1, the new checkout**: every check passes. Ship.
+- **Week 2, a redirect bug**: B's primary metric looks even better than week 1 (+0.67 points, $p = 0.003$), and that
+  is exactly the danger. 1,300 users are missing from B. Investigate, and report nothing until the cause is known.
+- **Week 3, a pushier upsell**: the primary metric is a clear win, and the refund guardrail fails badly. Stop.
+- **Week 4, a new button colour**: no trust or harm problem, and no detectable benefit. Keep A, and report the
+  interval.
+
+</Section>
+
+<Section kind="code" title="The checks as one function">
+
+The whole decision procedure in about 30 lines of standard-library Python, run on all four weeks. (The explorer also
+requires the expected loss of shipping B to be below 0.05 points before it says "ship"; every week that ships here
+passes that too.)
+
+<PythonRunner example={reportRunner} title="report.py" />
+
+A one-page template for the written report. Decision first, trust checks before results, every number with its
+interval:
+
+<Code example={template} title="report.md" />
+
+</Section>
+
+<Section kind="practice" title="The brief">
+
+<Project brief={brief} />
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={srmExercise}>
+  Write the sample ratio check that every experiment report starts with.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+An experiment report turns the whole track into one decision, and its order is what keeps it honest. Trust comes
+first: the sample ratio check (a chi-square test of the split against the design) catches bugs that remove a
+non-random set of users from one group, which would quietly undo the randomization that made the comparison causal.
+Harm comes second: a one-sided test on each guardrail, because a win that causes damage elsewhere is not a win.
+Benefit comes last: the primary metric with its lift (absolute and relative), interval, p-value, probability to beat
+and expected loss. The decision (investigate, stop, ship or keep) is written first in the report, with the reason and
+the remaining uncertainty, and everything decided in advance is linked so that no one has to wonder whether the
+stopping rule or the metric was chosen after the fact.
+
+That completes the Statistics and probability track. The same habits (state the uncertainty, check the assumptions,
+decide in advance what would change your mind) are what make offline model evaluation, monitoring and every other
+data-driven decision trustworthy. To test yourself on the whole track, take the
+[certification exam](#/exam/stats).
+
+</Section>

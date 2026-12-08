@@ -1,0 +1,152 @@
+import { brief, capstoneDecide, capstoneGate, capstoneMemory, layout, pipelinePy } from './code';
+import { questions, releaseExercise } from './quiz';
+
+<Section kind="intuition" title="One project, every lesson, one decision at the end">
+
+Each lesson in this track answered one question. How does a model learn, and what does its loss mean? When is
+fine-tuning the right tool at all? How do conversations become training rows, and which rows deserve to be there? How
+do we train without memorizing or forgetting, and how do LoRA and QLoRA make that affordable? How do preferences
+improve on imitation, through RLHF or DPO? And how do we know, honestly, that the result is better?
+
+A real fine-tuning project needs every answer at once, in the right order. The order matters because most of the
+expensive mistakes in this field are silent: a missing end token, a duplicated cluster, a leaked test question, a
+hacked reward, a win rate without an interval. None of them crash anything. They only show up later, as a model that
+looked great in the notebook and disappoints in production.
+
+So this capstone is organized around a single deliverable that forces the order: **a written release decision**. You
+will fine-tune a small open model into a support assistant, but the thing you hand in is the evidence that it should
+(or should not) replace a well-prompted base model. "We tried, and prompting was enough" is a successful outcome if
+the numbers say so.
+
+</Section>
+
+<Section kind="technical" title="The pipeline, in the order that prevents silent errors">
+
+| Step | What you do | Why this step is here | Lesson |
+| --- | --- | --- | --- |
+| 1. Decide | Measure a prompted (and, for facts, retrieval) baseline | Fine-tuning must beat the cheap option, not nothing | [When to fine-tune](#/learn/finetune/foundations/when-to-fine-tune) |
+| 2. Plan the evaluation | Task set, regression suite, safety set, gate, sample size | Written before results, so results cannot shape it | [Evaluating fine-tunes](#/learn/finetune/evaluation/evaluating-fine-tunes) |
+| 3. Format | Messages with roles, the model's chat template, loss mask on answers and end tokens | The model learns exactly the tokens it is graded on | [Chat templates and masking](#/learn/finetune/data/chat-templates-masking) |
+| 4. Clean | Normalize, deduplicate, split by cluster, decontaminate | Hidden weights and leaked test items corrupt both training and measurement | [Dataset quality](#/learn/finetune/data/dataset-quality) |
+| 5. Budget | Estimate memory; choose LoRA or QLoRA and the GPU | Know it fits before paying for it | [QLoRA and memory](#/learn/finetune/peft/qlora-memory) |
+| 6. SFT | LoRA, frequent evaluation, best checkpoint | Learn the task without memorizing or forgetting | [SFT](#/learn/finetune/sft/supervised-fine-tuning), [LoRA](#/learn/finetune/peft/lora) |
+| 7. Preferences | On-policy pairs, DPO with β = 0.1, one epoch | Improve beyond imitation, held near the SFT model | [RLHF](#/learn/finetune/alignment/rlhf-reward-models), [DPO](#/learn/finetune/alignment/dpo) |
+| 8. Evaluate | Win rates with intervals, both orders, regressions, fresh questions | The only numbers not optimized directly | [Evaluating fine-tunes](#/learn/finetune/evaluation/evaluating-fine-tunes) |
+| 9. Decide again | DECISION.md: ship or not, and why | Turns the work into a decision someone can check | all of the above |
+
+**How the steps feed each other.** The baseline from step 1 is what step 8's win rate is measured against. The cluster
+split in step 4 is what makes step 8's task set trustworthy. The memory estimate in step 5 decides whether step 6
+uses LoRA or QLoRA. The SFT checkpoint from step 6 is both the starting point and the reference model for step 7. And
+the gate from step 2 is applied, unchanged, in step 9.
+
+**What to expect from each stage, roughly.** On a narrow support task with a few thousand clean examples, SFT usually
+delivers most of the gain in format, tone and policy-following. DPO adds a smaller improvement on top, often in
+helpfulness and in avoiding specific bad behaviours present in the rejected answers. If SFT alone does not beat the
+prompted baseline, DPO rarely rescues the project; look at the data first.
+
+</Section>
+
+<Section kind="visual" title="Rehearse the three decisions">
+
+**Decision 1: should this be a fine-tune at all?** Describe your problem honestly. If the recommendation is retrieval
+or better prompting, that is your first milestone's answer.
+
+<Experiment def={capstoneDecide} title="Prompt, retrieval or fine-tune?">
+  <FtDecisionView />
+  <Readout title="Recommendation" />
+</Experiment>
+
+**Decision 2: which method fits your hardware?** Set the model size and GPU you actually have.
+
+<Experiment def={capstoneMemory} title="Training memory for your setup">
+  <FtMemoryView />
+  <Readout title="Totals" />
+</Experiment>
+
+**Decision 3: does the candidate pass the gate?** The same gate as the evaluation lesson. Before you look at your real
+results, decide what each row's tolerance should be for your product.
+
+<Experiment def={capstoneGate} title="Release gate">
+  <FtGateView />
+  <Readout title="Decision" />
+</Experiment>
+
+</Section>
+
+<Section kind="code" title="The pipeline in miniature, and a project layout">
+
+One step from each lesson, chained on toy data: deduplicate, decontaminate, check the memory budget, then evaluate
+and gate.
+
+<PythonRunner example={pipelinePy} title="capstone.py" />
+
+Notice the order in the output. Deduplication removed the punctuation-only copy before anything else; decontamination
+then removed the export question that also appears in the test set. Only after the data was trustworthy did the
+evaluation numbers mean anything.
+
+A suggested layout for your project:
+
+<Code example={layout} title="support-finetune/" />
+
+</Section>
+
+<Section kind="mistakes" title="Project-level mistakes">
+
+<CommonMistake
+  title="Skipping the baseline"
+  wrong={'# week 1: collect data; week 2: fine-tune; week 3: "it scores 84%!"'}
+  error="(no error) a fine-tune that is no better than the base model with a good prompt, and now costs a deployment"
+  cause="Nobody measured the cheap alternative on the same evaluation set before training."
+  fix="Measure the prompted (and retrieval) baseline first, with the evaluation you will use for the fine-tune."
+/>
+
+<CommonMistake
+  title="Tuning against the test set"
+  wrong={'for run in range(20): train(...); print(score(eval_task))   # pick the best run'}
+  error="(no error) a score that drops on fresh questions"
+  cause="Choosing among many runs by their test score fits the test set itself."
+  fix="Select runs on a validation split; touch the task set rarely, and confirm the final choice on fresh questions."
+/>
+
+<CommonMistake
+  title="Writing the decision before the numbers"
+  wrong={'DECISION.md: "Ship it." (gate, intervals and costs to be added later)'}
+  error="(no error) a launch that the evidence does not support"
+  cause="The conclusion was decided first and the evidence arranged around it."
+  fix="Fill in the gate and intervals first, and let the rule written in step 2 make the call."
+/>
+
+</Section>
+
+<Section kind="practice" title="The brief">
+
+<Project brief={brief} />
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={releaseExercise}>
+  Encode the release decision: contamination, regressions, then the win.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+A fine-tuning project is a chain of decisions where each step protects the next: a measured baseline gives the win
+rate something to beat; an evaluation plan written in advance keeps the results from shaping the rules; the chat
+template and loss mask make the model learn exactly what it is graded on; deduplication before the split and
+decontamination before training keep the measurement honest; a memory estimate picks LoRA or QLoRA before money is
+spent; SFT with best-checkpoint selection learns the task without memorizing; DPO from on-policy pairs refines it
+while the reference model holds it in place; and win rates with intervals, a regression gate and fresh questions decide
+whether any of it was worth shipping. The written decision is the real output, and "the prompted model was enough"
+counts as a good one. The track's [certification exam](#/exam/finetune) tests all of it.
+
+</Section>

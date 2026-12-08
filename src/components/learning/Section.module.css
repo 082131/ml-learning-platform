@@ -38,6 +38,8 @@
   font-weight: 500;
 }
 .body :global(.katex-display) {
+  /* Positioned so KaTeX's absolutely placed MathML copy is clipped too, not only the visible math. */
+  position: relative;
   overflow-x: auto;
   overflow-y: hidden;
 }
