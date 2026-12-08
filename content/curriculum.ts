@@ -681,6 +681,83 @@ export const tracks: Track[] = [
     ],
   },
   {
+    id: 'sql',
+    title: 'SQL and Analytics',
+    code: 'T.10',
+    summary:
+      'Ask questions of data in SQL, with a real SQLite database running in your browser: SELECT and NULL logic, GROUP BY, every join type and its traps, subqueries and CTEs, window functions, analytics patterns (funnels, cohorts, sessions, point-in-time ML features), and how indexes and query plans make queries fast.',
+    chapters: [
+      {
+        id: 'foundations',
+        title: 'Reading data with SELECT',
+        level: 'beginner',
+        lessons: [
+          { id: 'sql/foundations/select-basics', status: 'written' },
+          { id: 'sql/foundations/nulls-logic', status: 'written' },
+        ],
+      },
+      {
+        id: 'aggregation',
+        title: 'Summarising with GROUP BY',
+        level: 'beginner',
+        lessons: [{ id: 'sql/aggregation/group-by', status: 'written' }],
+      },
+      {
+        id: 'joins',
+        title: 'Combining tables with joins',
+        level: 'intermediate',
+        lessons: [
+          { id: 'sql/joins/join-types', status: 'written' },
+          { id: 'sql/joins/fanout-semi-anti', status: 'written' },
+        ],
+      },
+      {
+        id: 'ctes',
+        title: 'Subqueries and CTEs',
+        level: 'intermediate',
+        lessons: [
+          { id: 'sql/ctes/subqueries-ctes', status: 'written' },
+          { id: 'sql/ctes/recursive-ctes', status: 'written' },
+        ],
+      },
+      {
+        id: 'windows',
+        title: 'Window functions',
+        level: 'intermediate',
+        lessons: [
+          { id: 'sql/windows/ranking', status: 'written' },
+          { id: 'sql/windows/frames-lag-lead', status: 'written' },
+        ],
+      },
+      {
+        id: 'analytics',
+        title: 'Analytics patterns',
+        level: 'advanced',
+        lessons: [
+          { id: 'sql/analytics/funnels-cohorts', status: 'written' },
+          { id: 'sql/analytics/sessions-dedup', status: 'written' },
+          { id: 'sql/analytics/ml-features', status: 'written' },
+        ],
+      },
+      {
+        id: 'performance',
+        title: 'Performance',
+        level: 'advanced',
+        lessons: [
+          { id: 'sql/performance/indexes-plans', status: 'written' },
+          { id: 'sql/performance/query-tuning', status: 'written' },
+        ],
+      },
+      {
+        id: 'capstone',
+        title: 'Capstone',
+        level: 'advanced',
+        project: 'sql/capstone/weekly-report',
+        lessons: [{ id: 'sql/capstone/weekly-report', status: 'written' }],
+      },
+    ],
+  },
+  {
     id: 'stats',
     title: 'Statistics and probability',
     code: 'T.11',

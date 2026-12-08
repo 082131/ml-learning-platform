@@ -10,6 +10,7 @@ import { inferenceExam } from './inference';
 import { mlExam } from './ml';
 import { nlpExam } from './nlp';
 import { pythonExam } from './python';
+import { sqlExam } from './sql';
 import { statsExam } from './stats';
 import { rlExam } from './rl';
 
@@ -24,6 +25,7 @@ export const exams: Partial<Record<TrackId, ExamDef>> = {
   deploy: deployExam,
   git: gitExam,
   automation: automationExam,
+  sql: sqlExam,
   stats: statsExam,
   nlp: nlpExam,
   rl: rlExam,
