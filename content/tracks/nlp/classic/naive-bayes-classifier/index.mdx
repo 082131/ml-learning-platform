@@ -1,0 +1,239 @@
+import { nb, nbCode, sklearnNbCode } from './code';
+import { nbExercise, questions } from './quiz';
+
+<Section kind="intuition" title="Which class would have written this?">
+
+A support team receives tickets and wants each one routed to the right queue: billing, delivery or account. You
+have a few hundred old tickets that someone already sorted. How could a program learn from them?
+
+Here is a natural way to think about it. Each queue has its own "style" of words. Billing tickets talk about
+refunds, charges and cards. Delivery tickets talk about parcels, couriers and being late. Account tickets talk about
+passwords and emails. When a new ticket arrives, ask: **if each class were writing tickets, which class would be
+most likely to have written this one?** A ticket saying "parcel arrived late" is a very typical delivery ticket and
+a very unusual billing ticket, so delivery wins.
+
+<Term id="naive-bayes">Naive Bayes</Term> turns exactly that question into arithmetic, using only counts. It is one
+of the oldest text classifiers, it trains in one pass over the data, it works with very few examples, and its
+decisions can be explained word by word. That last point makes it the perfect first classifier to study, because you
+can see every number behind every prediction.
+
+</Section>
+
+<Section kind="technical" title="From word counts to a decision, then to an honest score">
+
+The flow of the lesson: count words per class (training), combine those counts into a score per class for a new
+ticket (prediction), turn scores into probabilities, then measure on tickets the model never saw (evaluation), using
+metrics that show which classes fail.
+
+**Step 1: what we want to compute.** For a ticket, we want the probability of each class given its words,
+P(class | words), and we pick the largest. Bayes' rule rewrites that as something we can count:
+
+$$P(\text{class} \mid \text{words}) \propto P(\text{class}) \times P(\text{words} \mid \text{class})$$
+
+The "∝" means "proportional to": we can drop the part that is the same for every class (P(words)), because we only
+compare classes against each other. In words: a class is likely if it is common in general (the **prior**,
+P(class)) and if this kind of text is typical for it (the **likelihood**, P(words | class)).
+
+**Step 2: the naive simplification.** P(words | class) is the probability of this exact sequence of words, and we
+will never have enough data to count whole tickets. So Naive Bayes makes a bold
+<Term id="conditional-independence">independence assumption</Term>: once you know the class, each word is drawn
+independently of the others. Then the probability of the words is just the product of the probability of each word:
+
+$$P(\text{words} \mid \text{class}) = P(w_1 \mid \text{class}) \times P(w_2 \mid \text{class}) \times \dots$$
+
+This is the "naive" part, and it is clearly false: in a delivery ticket, "tracking" makes "delivered" much more
+likely. We will come back to why it works anyway.
+
+**Step 3: training is counting.** Each piece is a count from the training tickets:
+
+- **Prior**: the share of training tickets in the class. With 5 billing, 4 delivery and 3 account tickets out of
+  12: P(billing) = 5/12, P(delivery) = 4/12, P(account) = 3/12.
+- **Word likelihood**: how often the word appears among all words of that class's tickets, with add-alpha smoothing
+  (the same fix for zero counts as in the [n-gram lesson](#/learn/nlp/classic/ngram-language-models)):
+
+$$P(w \mid c) = \frac{\text{count}(w \text{ in } c) + \alpha}{\text{total words in } c + \alpha \cdot V}$$
+
+Our billing tickets contain 33 words in total, and the vocabulary has V = 51 words. "refund" appears 3 times in
+billing, so with α = 1: P(refund | billing) = (3 + 1)/(33 + 51) = 4/84 = 0.048. In delivery tickets (23 words) it
+never appears: P(refund | delivery) = (0 + 1)/(23 + 51) = 1/74 = 0.0135. Without α, that would be 0, and a single
+"refund" would make delivery impossible no matter what else the ticket said.
+
+**Step 4: add logs instead of multiplying.** A ticket's score multiplies many small numbers, which quickly underflows
+to 0 in floating point. Taking logs turns the product into a sum, and the class with the highest sum also has the
+highest product:
+
+$$\text{score}(c) = \ln P(c) + \sum_{\text{words}} \ln P(w \mid c)$$
+
+Each word now "votes": its log-likelihood is closer to 0 in classes where it is typical and more negative where it
+is rare. Words never seen in training have no count in any class and are simply skipped.
+
+**Step 5: worked prediction.** For "my parcel never arrived":
+
+| | account | billing | delivery |
+| --- | --- | --- | --- |
+| ln P(class) | −1.386 | −0.875 | −1.099 |
+| my | −3.526 | −3.045 | −3.611 |
+| parcel | −4.220 | −4.431 | **−3.205** |
+| never | −3.526 | −4.431 | −4.304 |
+| arrived | −3.526 | −3.738 | −3.611 |
+| **total** | −16.185 | −16.519 | **−15.830** |
+
+"parcel" is the decisive word: it appeared twice in delivery tickets and never elsewhere. Delivery wins. To turn
+scores into probabilities, exponentiate them and divide by their sum (a softmax), which gives delivery 0.454, account
+0.318, billing 0.228.
+
+**Why does a false assumption still work?** For classification we only need the right class to have the highest
+score, not correct probabilities. Correlated words get counted as if they were separate evidence, which pushes the
+probabilities towards 0 and 1 (overconfidence), but usually pushes them in the right direction. So treat Naive Bayes
+probabilities as rankings, not as calibrated confidences.
+
+**Step 6: evaluation on held-out tickets.** A score on the training tickets would only measure memory, so we keep 6
+tickets aside and never train on them. The model gets 4 of 6 right: accuracy 0.667. But accuracy hides **which**
+classes fail, so we build a <Term id="confusion-matrix">confusion matrix</Term>: true classes as rows, predicted
+classes as columns. Every cell off the diagonal is one kind of mistake.
+
+From it, for each class:
+
+- **Precision**: of the tickets the model put in this class, how many belonged there? (Is the queue clean?)
+- **Recall**: of the tickets that belong to this class, how many did the model find? (Is anything missed?)
+- **F1**: the harmonic mean, 2 × precision × recall / (precision + recall), high only when both are high.
+
+Here "account" has precision 1.0 (everything sent there was right) but recall 0.5 ("locked out of my account" went to
+billing). Finally, two ways to summarize several classes, which are easy to mix up:
+<Term id="macro-f1">macro F1</Term> averages the per-class F1 scores equally (0.667, 0.5 and 0.8 give **0.656**), so a
+rare class counts as much as a common one; micro F1 pools every individual decision first, and for single-label
+classification it always equals accuracy (**0.667**). If a rare class matters (fraud, urgent safety tickets), report
+macro F1, because micro F1 and accuracy can look fine while the rare class is never found.
+
+</Section>
+
+<Section kind="visual" title="Try it: explain every prediction">
+
+Pick a held-out ticket or type your own. The table shows each word's vote in each class; the bars show the
+resulting probabilities, and the confusion matrix shows all six test tickets with the current smoothing.
+
+<Experiment def={nb} title="Naive Bayes explainer">
+  <NbExplain />
+  <Readout title="Model" />
+</Experiment>
+
+Things to try:
+
+- **Test 4, "locked out of my account"** is predicted billing. Three of its five words are unknown and skipped, "my"
+  is most common in billing tickets, and the billing prior is the largest. The one strong word, "account", is not
+  enough. Small training data shows up as exactly this kind of mistake.
+- **Test 1, "refund for the late parcel"**, labeled billing, goes to delivery: "late" and "parcel" outvote "refund".
+  A person might hesitate too; the ticket is about both. Ambiguous labels cap the score of any model.
+- **Lower alpha to 0.5**: accuracy rises to 5 of 6 (macro F1 0.822), because rare but telling words keep more of
+  their weight. Raise it to 2 or 3 and the words count for less, so the priors matter more: billing (the biggest
+  class) absorbs "locked out of my account" and "courier lost my order"; accuracy is back to 4 of 6.
+- **Type "my card was charged twice"**: billing, with "charged", "card" and "twice" all pointing the same way.
+
+Tuning alpha on these 6 test tickets, as you just did, is useful for learning, but in a real project it would make
+the test score optimistic. Tune on a separate validation set, and touch the test set once at the end.
+
+</Section>
+
+<Section kind="code" title="Naive Bayes from scratch, then with scikit-learn">
+
+The explainer in plain Python. It prints the score table for two of the test tickets; compare it with the totals in
+the explorer above:
+
+<PythonRunner example={nbCode} title="nb.py" />
+
+In practice: a pipeline of `CountVectorizer` and `MultinomialNB`, and `classification_report` for the per-class
+metrics. These are the exact numbers of the confusion matrix above:
+
+<Code example={sklearnNbCode} title="nb_sklearn.py" />
+
+</Section>
+
+<Section kind="experiment" title="Naive Bayes vs logistic regression">
+
+The other classic text classifier is [logistic regression](#/learn/ml/classical/logistic-regression) on TF-IDF
+features. Both give each word a weight, but they learn those weights differently, and the difference is worth
+understanding:
+
+| | Naive Bayes | Logistic regression |
+| --- | --- | --- |
+| How weights are found | Counted per class, independently for each word | Optimized together, to predict the labels well |
+| Correlated words ("tracking", "delivered") | Both counted in full, so double evidence | Weights adjust so the pair is not double-counted |
+| Training data needed | Works with tens of examples | Needs more data to beat Naive Bayes |
+| Probabilities | Overconfident | Usually better calibrated |
+
+A well-known result (Ng and Jordan, 2002) is that Naive Bayes reaches its best accuracy with fewer examples, while
+logistic regression ends higher with enough data. So with 12 tickets, Naive Bayes is the sensible choice; with 12,000,
+try logistic regression on TF-IDF too, and keep whichever validates better.
+
+</Section>
+
+<Section kind="mistakes" title="Mistakes that inflate or hide classifier quality">
+
+<CommonMistake
+  title="Reporting accuracy on an imbalanced dataset"
+  wrong="98% accuracy on fraud detection, where 98% of tickets are not fraud."
+  error="(no error) the model predicts “not fraud” for everything and catches zero fraud"
+  cause="Accuracy and micro F1 are dominated by the common class."
+  fix="Report per-class recall and macro F1, and look at the confusion matrix row of the rare class."
+/>
+
+<CommonMistake
+  title="Zero smoothing"
+  wrong={'MultinomialNB(alpha=0)'}
+  error="RuntimeWarning: divide by zero encountered in log (scikit-learn 1.9.1 keeps alpha = 0 because force_alpha=True is the default)"
+  cause="A word never seen in a class gets probability 0, so ln P = −∞ and one word can veto a class."
+  fix="Keep alpha > 0 and tune it on a validation set (values between 0.1 and 1 are common)."
+/>
+
+<CommonMistake
+  title="Trusting the probabilities as confidence"
+  wrong={'if model.predict_proba(x).max() > 0.99: auto_close_ticket()'}
+  error="(no error) confidently wrong tickets get closed automatically"
+  cause="The independence assumption counts correlated words twice, which pushes Naive Bayes probabilities to the extremes."
+  fix="Use the ranking, or calibrate the probabilities (for example with CalibratedClassifierCV) before thresholding."
+/>
+
+</Section>
+
+<Section kind="practice" title="Text classification in practice">
+
+- **Start with a baseline table.** Most-frequent-class, Naive Bayes, and logistic regression on TF-IDF. Anything
+  fancier must beat all three on the validation set.
+- **Read the errors.** Sort the misclassified validation tickets by confidence and read them. Most "model" errors
+  turn out to be ambiguous labels, missing classes or preprocessing bugs.
+- **Fix data before models.** Twenty more labeled "account" tickets will likely do more than any model change here.
+  The [DataOps track](#/learn/dataops/foundations/data-centric-ml) covers this approach in depth.
+- **Watch the vocabulary at serving time.** Log the share of unknown words per ticket; a rising share means users
+  write differently from your training data.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={nbExercise}>
+  Write the counting, the scoring and the macro F1 yourself.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain: to classify a text we ask which class would most likely have produced it. Bayes' rule splits that into
+how common the class is (the prior) and how typical the words are for it (the likelihood). The naive assumption
+treats words as independent given the class, so the likelihood becomes a product of per-word probabilities, each a
+smoothed count. Logs turn the product into a sum of word votes, so every prediction can be explained word by word.
+
+Evaluation happens on held-out text. Accuracy says how often the model is right overall; the confusion matrix,
+per-class precision and recall, and macro F1 say which classes it fails, which is what you need to decide what to
+fix. Naive Bayes is fast and strong with little data; logistic regression catches up with more data.
+
+Next: [word2vec](#/learn/nlp/embeddings/word2vec), where words stop being separate columns and get vectors that
+place similar words near each other.
+
+</Section>

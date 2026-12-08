@@ -1,0 +1,232 @@
+import { align, alignCode, bioCode, ner, seqevalCode } from './code';
+import { bioExercise, questions } from './quiz';
+
+<Section kind="intuition" title="Highlight the names, not the sentence">
+
+A support ticket says: "Ada Lovelace from Acme ordered order 4417 in London and it never arrived". A classifier can
+tell you it is a delivery ticket. But to act on it, a system needs the pieces: who the customer is, which company,
+which order, which city. Picture someone going over the ticket with highlighters: yellow for people, green for
+companies, blue for places. That is <Term id="named-entity-recognition">named-entity recognition</Term> (NER).
+
+The difference from classification is the shape of the answer. Classification gives one label per text. NER gives
+a label to every token, which is why it is called <Term id="sequence-labeling">sequence labeling</Term>. The same
+setup covers part-of-speech tagging, finding product codes, or marking personal data to redact before logs are
+stored.
+
+This lesson covers three things that trip people up in practice. How to turn multi-word names into per-token labels
+(BIO tags). How to score the result honestly, because the obvious score, token accuracy, can look excellent for a
+model that finds nothing. And how to line labels up with subword tokens, because a BERT tokenizer splits "Lovelace"
+into pieces while your labels are per word.
+
+</Section>
+
+<Section kind="technical" title="From spans to tags, from tags to scores, from words to subwords">
+
+The big picture: entities are spans of words; BIO tags encode spans as one tag per word so a token classifier can
+predict them; predicted tags are decoded back into spans and scored on exact span matches; and to train a subword
+model, word labels are moved onto the first piece of each word, with the rest ignored.
+
+**Step 1: BIO tags.** A span like "Ada Lovelace" covers two tokens. If we tagged both simply as PER, two people next
+to each other ("… introduced Ada Lovelace Charles Babbage") would merge into one. <Term id="bio-tagging">BIO
+tagging</Term> fixes that with a prefix: **B-** begins an entity, **I-** continues it (inside), **O** is outside any
+entity.
+
+| token | Ada | Lovelace | joined | Acme | in | London |
+| --- | --- | --- | --- | --- | --- | --- |
+| tag | B-PER | I-PER | O | B-ORG | O | B-LOC |
+
+With 3 entity types there are 7 tags (B and I for each, plus O), so NER becomes a 7-class classification **per
+token**: exactly the head of the [previous lesson](#/learn/nlp/transformers/bert-fine-tuning), applied to every
+token's output vector instead of only [CLS]. BERT's contextual vectors are what make this work: the vector for
+"Acme" reflects "joined", which signals an organisation.
+
+**Step 2: reading spans back.** To evaluate, predicted tags are decoded into spans: start an entity at a B- tag,
+extend it over following I- tags of the same type, close it at anything else. Decoders differ on one edge case: an
+I- tag right after O ("O I-ORG"). seqeval's default, following the CoNLL evaluation script, treats it as the start of
+an entity; its strict mode rejects it. Use the same decoder for every model you compare.
+
+**Step 3: why token accuracy misleads.** In real text most tokens are O: in the CoNLL-2003 news data, about 83% of
+tokens are outside any entity. A model that predicts O for everything gets about 83% token accuracy and finds
+nothing. Even in our six-token sentence, two tokens are O, so "all O" already gets 33%.
+
+So NER is scored with <Term id="entity-level-f1">entity-level F1</Term>, using
+[precision and recall](#/learn/nlp/classic/naive-bayes-classifier) over whole entities:
+
+- **Precision**: of the entities the model predicted, how many are exactly right (same type, same start, same end)?
+- **Recall**: of the true entities, how many did the model find exactly?
+- **F1**: their harmonic mean.
+
+Work through "missed the surname": the model tags Ada as B-PER but Lovelace as O. It predicts three entities (Ada as
+PER, Acme, London) and two match exactly, so precision is 2/3. Of the three true entities it found two, so recall is
+2/3, and F1 = 0.667. Token accuracy is 5/6 = 0.833. Notice the double penalty: the partial "Ada" is a false
+positive (a predicted entity that does not exist) **and** "Ada Lovelace" is a false negative (a true entity not
+found). Exact matching is strict on purpose: a downstream system that looks up the customer "Ada" gets the wrong
+person.
+
+A subtle consequence: two very different mistakes can get the same scores. Tagging Acme as a location (right span,
+wrong type) also gives token accuracy 0.833 and F1 0.667, the same as cutting the name short. The aggregate score
+cannot tell you which kind of error dominates; the per-type report and reading errors can.
+
+**Step 4: subwords.** BERT does not see words; it sees [WordPiece](#/learn/ml/deep/tokenization) tokens, plus
+[CLS] and [SEP]. A tokenizer might turn our six words into ten tokens: `[CLS] Ada Love ##lace joined Ac ##me in
+London [SEP]`. Your labels are per word, so they must be moved onto tokens; this is
+<Term id="subword-label-alignment">subword label alignment</Term>. Fast tokenizers give `word_ids()`, the word each
+token came from (`None` for special tokens): `[None, 0, 1, 1, 2, 3, 3, 4, 5, None]`.
+
+The standard recipe (the one in the Hugging Face token-classification guide):
+
+- Special tokens get **−100**, PyTorch's `ignore_index`: the loss skips them.
+- The **first** piece of each word gets the word's label.
+- Later pieces of the same word get −100 too.
+
+Result: `[-100, B-PER, I-PER, -100, O, B-ORG, -100, O, B-LOC, -100]`, so 6 of 10 positions take part in the loss,
+one per word. At prediction time you do the reverse: read the predicted tag of each word's first piece. The
+alternative, labeling every piece, is allowed but has a trap: copying B-ORG onto "##me" gives "B-ORG B-ORG", which
+decodes as **two** organisations. Implementations that label all pieces change B- to I- on continuation pieces.
+
+**How well does this work?** On CoNLL-2003 (English news, 4 types: person, organisation, location, miscellaneous),
+fine-tuned BERT-base reaches about 92.4 entity F1 (Devlin et al., 2018); a BiLSTM with a CRF layer reached about 90.9
+(Lample et al., 2016). On your own domain (product codes, medication names), expect much lower numbers until you
+label in-domain data.
+
+</Section>
+
+<Section kind="visual" title="Try it: two scores for the same tags">
+
+Choose a set of predicted tags, or edit any token's tag yourself, and compare token accuracy with entity F1.
+
+<Experiment def={ner} title="NER scorer">
+  <NerView />
+  <Readout title="Scores" />
+</Experiment>
+
+Things to try:
+
+- **"missed the surname"** and **"Acme tagged as a place"**: two different errors, identical scores (token accuracy
+  83.3%, entity F1 0.667). The aggregate numbers hide which mistake you are making.
+- **"everything O"**: token accuracy 33.3%, entity F1 0. On real text, where most tokens are O, the same model would
+  have a token accuracy above 80%.
+- **"Acme and London merged"**: tagging "in" and "London" as I-ORG turns two entities into one long organisation.
+  Only the person is still right: precision 1/2, recall 1/3, F1 0.4.
+- **Edit tags, starting from "perfect".** Set token 5 (London) to I-LOC: token accuracy drops to 83.3%, but entity
+  F1 stays 1, because the lenient decoder lets an I-LOC after O start a location. Then set token 2 (joined) to I-PER:
+  the person now spans three tokens, no longer matches, and F1 falls to 0.667. One tag changed the entity score; the
+  other changed only the token score.
+
+Now the alignment. Labels live on words; the model predicts on subword tokens:
+
+<Experiment def={align} title="Label alignment">
+  <AlignView />
+  <Readout title="Loss positions" />
+</Experiment>
+
+- **Label every subword: no.** 6 of 10 positions are used, one per word.
+- **Yes.** 8 of 10: "##lace" and "##me" get copies of their word's label. "##lace" gets I-PER, which is fine, but
+  "##me" gets B-ORG, so the decoded tags read "B-ORG B-ORG": two organisations, unless you rewrite the copy to
+  I-ORG.
+
+</Section>
+
+<Section kind="code" title="Decoding and scoring BIO tags, aligning labels, and seqeval">
+
+The span reader and the two scores, in plain Python, on the explorer's scenarios:
+
+<PythonRunner example={bioCode} title="bio.py" />
+
+The alignment recipe on the same illustrative subword split (a real tokenizer's `word_ids()` gives the same kind
+of list; its exact pieces may differ):
+
+<PythonRunner example={alignCode} title="align.py" />
+
+In practice, score with seqeval, which the Hugging Face examples use. Two sentences: one with a cut-off name, one
+with a person tagged as a place:
+
+<Code example={seqevalCode} title="ner_report.py" />
+
+</Section>
+
+<Section kind="experiment" title="Rules, gazetteers or a model?">
+
+| Approach | Example | Strong when | Weak when |
+| --- | --- | --- | --- |
+| Regular expressions | `ORD-\d{4}` for order ids | The format is fixed (ids, emails, dates) | Names, anything without a pattern |
+| Gazetteer (list lookup) | A list of all your customers or cities | The list is complete and names are unambiguous | New names, ambiguity (“Jordan”: a person or a country?) |
+| Fine-tuned token classifier | BERT + per-token head | Names in context, unseen names | Needs labeled data; can be confidently wrong on new domains |
+| LLM extraction | “Return the people and companies as JSON” | No labels yet; flexible types | Cost, latency, invented or reworded spans |
+
+Production systems usually combine them: regular expressions for structured ids, a model for names, and a
+gazetteer to link names to records (entity linking). Whatever finds the entities, evaluate with the same
+entity-level metric on the same test set.
+
+</Section>
+
+<Section kind="mistakes" title="Mistakes with NER">
+
+<CommonMistake
+  title="Reporting token accuracy"
+  wrong="Our NER model is 96% accurate (per token)."
+  error="(no error) a model that finds a fraction of the entities looks excellent"
+  cause="Most tokens are O, and predicting O is easy, so token accuracy is dominated by non-entities."
+  fix="Report entity-level precision, recall and F1 (seqeval), overall and per type."
+/>
+
+<CommonMistake
+  title="Labels shifted by special tokens"
+  wrong={'labels = word_labels + [-100] * (len(input_ids) - len(word_labels))'}
+  error="(no error) every label lands one token to the right, starting with [CLS] getting the first word’s tag"
+  cause="The tokenizer adds [CLS] at the start and splits words into pieces, so word i is not token i."
+  fix="Align with word_ids(): −100 for special tokens and continuation pieces, the word label on each first piece."
+/>
+
+<CommonMistake
+  title="Copying B- tags onto continuation pieces"
+  wrong={'label_all_tokens = True   # and copy the word label unchanged'}
+  error="(no error) one company split into several entities: Ac / ##me → B-ORG B-ORG"
+  cause="Each B- starts a new entity, so a copied B- tag splits the word."
+  fix="Label only the first piece (the default), or convert B-X to I-X on continuation pieces."
+/>
+
+</Section>
+
+<Section kind="practice" title="NER in practice">
+
+- **Write a labeling guide first.** Is "London Bridge" a location or a facility? Is "Acme support team" an
+  organisation? Disagreement between annotators caps the F1 you can reach; measure it on a shared sample.
+- **Start with what exists:** a pretrained NER model for common types (people, places, organisations), regular
+  expressions for structured ids, and fine-tune only for your custom types.
+- **Evaluate per type** and read the errors: boundary errors (cut-off names) and type errors (organisation vs place)
+  need different fixes.
+- **Watch for personal data.** NER is often used to redact names before logs or training data are stored; there,
+  recall matters more than precision, because a missed name leaks.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={bioExercise}>
+  Convert spans to BIO tags and back, and compute entity-level F1.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain: NER labels every token, so it is sequence labeling. BIO tags encode multi-word entities as per-token
+tags (B begins, I continues, O is outside), which turns NER into per-token classification with a head on every BERT
+output vector. Predicted tags are decoded back into spans, and spans are scored by exact match on type, start and
+end. Because most tokens are O, token accuracy is inflated; entity-level precision, recall and F1 are the honest
+numbers, and a partial entity counts as both a false positive and a false negative.
+
+Subword tokenizers break the word-token correspondence, so word labels are aligned with word_ids(): the first piece
+of each word carries the label and everything else gets −100, which the loss ignores.
+
+Next: [Summarization and evaluation](#/learn/nlp/tasks/summarization-evaluation), where the output is free text and
+measuring quality becomes much harder.
+
+</Section>

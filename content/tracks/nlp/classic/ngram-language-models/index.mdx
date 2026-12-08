@@ -1,0 +1,220 @@
+import { bigramCode, ngram } from './code';
+import { perplexityExercise, questions } from './quiz';
+
+<Section kind="intuition" title="Guess the next word from the last one">
+
+Finish this sentence: "I would like a cup of ...". You probably thought "tea" or "coffee", not "elephant". You did
+not need grammar rules to do that; you have simply seen "cup of tea" many times and "cup of elephant" never. A
+<Term id="language-model">language model</Term> is a program that makes the same kind of guess: given the words so
+far, how likely is each possible next word?
+
+Why would we want that? Because a model that knows which word sequences are likely can do many jobs. It can rank
+the suggestions on your phone keyboard, prefer "recognize speech" over "wreck a nice beach" in speech recognition,
+spot that "their going home" is probably a typo, and, scaled up enormously, generate text. Every large language
+model is, at its core, a next-word predictor; this lesson builds the smallest possible one.
+
+The smallest version only looks at the last word. To estimate how likely "mat" is after "the", count how often
+"the" was followed by "mat" in some training text, and divide by how often "the" appeared at all. That is it:
+counting pairs of neighbouring words. The rest of the lesson is about the two problems this simple idea runs into
+(word pairs it has never seen, and how to tell whether the model is any good) and how to solve them.
+
+</Section>
+
+<Section kind="technical" title="Counts → probabilities → sentence scores → perplexity">
+
+The big picture: we count word pairs in training text, turn those counts into probabilities of the next word, use
+those to score whole sentences, notice that unseen pairs break everything, fix that with smoothing, and finally
+measure the model with perplexity.
+
+**N-grams.** An <Term id="n-gram">n-gram</Term> is a run of n consecutive tokens. "mat" is a unigram (n = 1), "the
+mat" a bigram (n = 2), "on the mat" a trigram (n = 3). A bigram model predicts each word from the one word before
+it; a trigram model from the two before it. This lesson uses bigrams because they are small enough to trace by hand.
+
+**Start and end markers.** Before counting, every sentence is wrapped in markers: `<s> the cat sat on the mat </s>`.
+The `<s>` lets the model learn which words start sentences ("the" starts 3 of our 4). The `</s>` makes the model
+predict the end of the sentence too. Without it, a model would never "pay" for stopping, and the one-word sentence
+"the" would score higher than any full sentence.
+
+**From counts to a probability.** With the four training sentences of this lesson, "the" is followed by: cat, mat,
+dog, rug, cat, dog. That is 6 times in total, and "cat" twice. So:
+
+$$P(\text{cat} \mid \text{the}) = \frac{\text{count}(\text{the, cat})}{\text{count}(\text{the})} = \frac{2}{6} = 0.333$$
+
+The vertical bar reads "given": the probability of "cat" given that the previous word is "the". This estimate (the
+share of times it happened) is called the maximum-likelihood estimate, because no other choice of probabilities
+makes the training text more likely.
+
+**Scoring a sentence.** To score a whole sentence, the model predicts each word from the one before and multiplies
+the probabilities. It multiplies because each word is a new prediction that also has to come true, like rolling
+several dice in a row. For "the cat sat on the mat":
+
+| prediction | count(pair) / count(previous) | probability |
+| --- | --- | --- |
+| `<s>` → the | 3 / 4 | 0.75 |
+| the → cat | 2 / 6 | 0.333 |
+| cat → sat | 1 / 2 | 0.5 |
+| sat → on | 3 / 3 | 1 |
+| on → the | 2 / 3 | 0.667 |
+| the → mat | 1 / 6 | 0.167 |
+| mat → `</s>` | 2 / 2 | 1 |
+
+The product is 0.75 × 0.333 × 0.5 × 1 × 0.667 × 0.167 × 1 = **1/72 ≈ 0.0139**.
+
+**The zero problem.** Now score "the mat sat on the cat". The training text never contains "mat sat", so
+P(sat | mat) = 0/2 = 0, and because we multiply, the whole sentence gets probability 0. The model calls a perfectly
+grammatical sentence impossible because of one pair it happened not to see. With a real vocabulary of 50,000
+words there are 2.5 billion possible pairs, so almost every new sentence contains some unseen pair.
+
+**Smoothing.** <Term id="add-k-smoothing">Add-k smoothing</Term> fixes this by pretending every possible pair was
+seen k extra times. With V possible next words (here V = 10: the nine words plus `</s>`):
+
+$$P(\text{next} \mid \text{prev}) = \frac{\text{count}(\text{prev, next}) + k}{\text{count}(\text{prev}) + k \cdot V}$$
+
+The top adds k to this one pair. The bottom adds k for each of the V possible next words, so the probabilities
+after "prev" still sum to 1. With k = 1 (Laplace smoothing), the unseen P(sat | mat) becomes (0 + 1)/(2 + 10) = 1/12.
+The price: probability mass moves away from pairs we actually saw. P(cat | the) drops from 2/6 = 0.333 to
+(2 + 1)/(6 + 10) = 0.1875. With a large vocabulary, k = 1 takes far too much from the seen pairs, which is why
+practical models use a small k (like 0.01) or better methods such as Kneser-Ney smoothing.
+
+**Measuring the model: cross-entropy and perplexity.** How do we know whether a language model is good? We give it
+text it has not trained on and ask how surprised it is. The surprise at one word is −ln P(word): 0 if the model was
+certain (P = 1), large if it thought the word unlikely. The average surprise per prediction is the
+<Term id="cross-entropy-loss">cross-entropy</Term>, in nats when using the natural log. For "the cat sat on the
+mat", 7 predictions with product 1/72:
+
+$$H = -\frac{1}{7} \ln \frac{1}{72} = \frac{4.277}{7} = 0.611 \text{ nats}$$
+
+Cross-entropy is hard to picture, so it is usually reported as <Term id="perplexity">perplexity</Term>, which is
+e raised to the cross-entropy: e^0.611 = **1.84**. Here is the meaning: a perplexity of 1.84 means the model was,
+on average, as unsure as if it had to choose uniformly between 1.84 equally likely words at each step. A model that
+picked uniformly among all 10 words would have perplexity exactly 10. Lower is better, and 1 is perfect certainty.
+
+One caution: perplexities can only be compared on the same test text with the same tokenizer. A model that splits
+text into more, smaller tokens has an easier job per token, so its perplexity looks lower even if it is not better.
+
+</Section>
+
+<Section kind="visual" title="Try it: score sentences and change the smoothing">
+
+The model below is trained on four sentences: "the cat sat on the mat", "the dog sat on the rug", "the cat saw the
+dog" and "a dog sat on a mat". Type a sentence using those words (or others) and watch every prediction. The panel on
+the right lists the likely words after a chosen word.
+
+<Experiment def={ngram} title="Bigram language model">
+  <BigramView />
+  <Readout title="Sentence score" />
+</Experiment>
+
+Things to try:
+
+- **The default sentence with k = 0**: perplexity 1.84, the hand calculation above.
+- **"the dog sat on the mat"**: P = 1/54, perplexity 1.77. Slightly better, because "the dog" and "the cat" are
+  equally likely (2/6) but "dog sat" is more likely than "cat sat" (2/3 vs 1/2).
+- **"the mat sat on the cat" with k = 0**: P = 0 and perplexity ∞. One unseen pair ("mat sat") kills the sentence.
+  Now raise k to 1: the sentence gets a small probability and perplexity 6.07.
+- **Raise k for the training sentence.** Perplexity rises from 1.84 to 4.70 at k = 1. Smoothing makes the model
+  less confident about what it actually saw. That is the trade-off: robustness to the unseen for sharpness on the seen.
+- **Next words after "the"** with k = 0: cat and dog 0.333 each, mat and rug 0.167. Move k up and watch the
+  never-seen words appear with small probabilities.
+
+</Section>
+
+<Section kind="code" title="A bigram model in 30 lines">
+
+The whole model is a few counters. Run it to reproduce the numbers above:
+
+<PythonRunner example={bigramCode} title="bigram.py" />
+
+For real work, NLTK's `nltk.lm` module provides maximum-likelihood, Laplace and Lidstone (add-k) models over n-grams
+of any order, and KenLM builds large smoothed n-gram models efficiently.
+
+</Section>
+
+<Section kind="experiment" title="Why bigger n is not simply better">
+
+If one previous word helps, why not use five? A 5-gram model would know that "I would like a cup of" is followed
+by "tea". The problem is data. The number of possible n-grams grows as V^n: with 50,000 words there are
+2.5 billion possible word pairs for a bigram model, and 1.25 × 10^14 possible word triples for a trigram model. Most
+long n-grams are seen zero times, even in billions of words of text, so a high-order model spends most of its time
+in the zero problem.
+
+So there is a trade-off between **context** (longer n sees more) and **evidence** (shorter n has more counts per
+context). Classic systems combined orders: back off to a shorter n-gram when the long one was not seen. Neural
+language models broke the trade-off differently: instead of counting exact word sequences, they learn a vector for
+the context, so similar contexts share evidence. That idea starts with word vectors in
+[word2vec](#/learn/nlp/embeddings/word2vec) and ends in the transformer models of the
+[AI Engineer track](#/learn/ai/llm/transformers-llms), which predict the next token from thousands of previous ones.
+
+</Section>
+
+<Section kind="mistakes" title="Common language-model mistakes">
+
+<CommonMistake
+  title="Multiplying probabilities directly"
+  wrong={'p = 1.0\nfor prev, nxt in pairs:\n    p *= prob(prev, nxt)'}
+  error="(no error) p becomes 0.0 for any long document, so every document scores the same"
+  cause="Floating-point numbers underflow: a product of 500 values around 0.01 is 10^-1000, far below the smallest float."
+  fix="Add log-probabilities (sum of math.log(p)) and compare those, or report cross-entropy and perplexity."
+/>
+
+<CommonMistake
+  title="Forgetting the end marker"
+  wrong={'words = ["<s>"] + sentence.split()   # no "</s>"'}
+  error="(no error) shorter sentences always score better, and “the” alone is the most likely sentence"
+  cause="Without </s> the model never predicts stopping, so every extra word only multiplies in another number below 1."
+  fix="Pad with both markers and count the </s> prediction in the perplexity."
+/>
+
+<CommonMistake
+  title="Comparing perplexities across tokenizers"
+  wrong="Model A (word tokens) has perplexity 120, model B (subword tokens) 25, so B is better."
+  error="(no error) a misleading comparison"
+  cause="Perplexity is per token. Subword models make more, easier predictions for the same text."
+  fix="Compare on the same tokenization, or convert to a per-character or per-byte measure (bits per byte)."
+/>
+
+</Section>
+
+<Section kind="practice" title="Where n-gram models still appear">
+
+- **Baselines and data filtering.** Small n-gram models (KenLM) are used to score and filter web text before training
+  large models: pages with very high perplexity are often garbage.
+- **Speech recognition and keyboards.** Decoders combine an acoustic model with an n-gram language model on devices
+  where a large neural model is too slow.
+- **Features.** Bigram counts are useful classifier features (next lesson), even when nobody calls them a language
+  model.
+- **Understanding LLM metrics.** Cross-entropy loss and perplexity are exactly the training and evaluation numbers of
+  large language models: the loss curve you watch while fine-tuning an LLM is this same average −ln P per token.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={perplexityExercise}>
+  Build a smoothed bigram model and compute perplexity yourself.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain: a language model predicts the next word from the words before it. A bigram model does this by counting
+neighbouring word pairs and dividing by how often the first word appears. A sentence's probability is the product
+of its word probabilities (with `<s>` and `</s>` so starting and stopping are predicted too). Because one unseen pair
+makes that product 0, we smooth: add k pretend counts to every pair, which moves a little probability from seen to
+unseen pairs.
+
+To judge the model we measure its average surprise on new text (cross-entropy, −ln P per word) and turn it into
+perplexity, the effective number of equally likely choices per word. Longer n-grams see more context but have less
+evidence per context, which is the limit that neural language models overcome.
+
+Next: [Naive Bayes text classification](#/learn/nlp/classic/naive-bayes-classifier), which uses the same counting
+idea to sort texts into classes.
+
+</Section>

@@ -1,0 +1,206 @@
+import { rules, rulesCode } from './code';
+import { questions, negationExercise } from './quiz';
+
+<Section kind="intuition" title="Teaching a computer to read, starting from zero">
+
+A computer does not see words. It sees a string: a list of characters, each stored as a number. To a computer,
+"refund" and "refnud" are just two different lists of numbers, about as related as any other two. Nothing in the
+bytes says that "refund" is about money, or that "not bad" is a compliment.
+
+<Term id="natural-language-processing">Natural language processing (NLP)</Term> is the set of methods that get
+from those raw strings to something useful: a label ("this ticket is about billing"), a set of highlighted words
+("Ada Lovelace" is a person), or new text (a summary, a translation, an answer). Every method in this track is a
+different way to bridge that gap between characters and meaning.
+
+So the first question is not "which model?" but "what exactly do I want out of the text?" Once you know the shape
+of the answer you need, the rest of the design follows from it. This lesson gives you that map, then shows, with a
+small experiment, why the obvious first idea (write down rules about words) runs out of steam so quickly.
+
+</Section>
+
+<Section kind="technical" title="Four task families, sorted by the shape of the answer">
+
+The easiest way to tell NLP tasks apart is to ask two questions: what goes in, and what comes out? Almost every
+task falls into one of four families.
+
+**1. One label for the whole text.** This is <Term id="text-classification">text classification</Term>. A
+support ticket goes in, one of "billing / delivery / account" comes out. Spam filtering, sentiment analysis and
+topic tagging all have this shape. The output does not depend on how long the text is: a one-line ticket and a
+two-page complaint both get exactly one label.
+
+**2. One label per word.** This is <Term id="sequence-labeling">sequence labeling</Term>. "Ada Lovelace joined Acme
+in London" goes in; six tags come out, one per word: person, person, nothing, organization, nothing, place. The
+output is as long as the input. Named-entity recognition, which you will build later in this track, is the classic
+example.
+
+**3. New text out.** This is <Term id="sequence-to-sequence">sequence-to-sequence</Term> (seq2seq) generation. An
+English sentence goes in and a French one comes out; a long article goes in and a three-sentence summary comes out.
+Now the output has its own length, and it is written one word at a time, each word depending on the input and on
+the words already written. This is the hardest family to build and the hardest to evaluate, because many different
+outputs can be equally good.
+
+**4. Find the matching text.** This is retrieval, or search: a query goes in, and a ranked list of existing
+documents comes out. Nothing new is written; the system decides which stored texts are closest in meaning. Search
+engines, the "R" in retrieval-augmented generation, and duplicate-ticket detection all work this way.
+
+Why sort tasks like this? Because the family decides almost everything downstream: which model architecture fits,
+how the training data must be labeled, and which metric tells you whether it works. A classification metric like
+accuracy makes no sense for a summary, and a summary metric makes no sense for spam filtering. Getting the family
+right first saves you from building the wrong thing well.
+
+**The pipeline every family shares.** Whatever the family, an NLP system goes through the same stages. Each stage
+answers a question the next one depends on:
+
+1. **Text → tokens.** Where does one word end and the next begin? ("doesn't" is one word or two?) Lesson 2.
+2. **Tokens → numbers.** A model can only do arithmetic, so each token or text becomes a vector of numbers. Counting
+   words (lessons 3 to 5) and learned embeddings (lesson 6) are the two big answers.
+3. **Numbers → model.** Something learns the pattern from labeled examples: a counting model like Naive Bayes, a
+   sequence model like an LSTM (lesson 7), or a pretrained transformer you fine-tune (lesson 9).
+4. **Model → output.** For generation, even this is a search problem: which of the many possible sentences do we
+   actually write? (Lesson 8.)
+5. **Output → evaluation.** How do we know it is any good? Each family has its own answer (lessons 5, 10 and 11).
+
+Read that list as a chain: we split text into tokens so that we have units to count or embed; we turn those units
+into numbers so that a model can learn from them; we train a model so that it can produce an output for text it has
+never seen; and we evaluate that output so we know whether the whole chain is worth using.
+
+**Where the rest of the site fits.** This track is the deep dive on the language side. Some building blocks are
+already taught elsewhere on the site, and the lessons here link to them instead of repeating them:
+[subword tokenization with BPE](#/learn/ml/deep/tokenization), [embedding tables and cosine
+similarity](#/learn/ml/deep/embeddings), [attention](#/learn/ml/deep/attention) and [the transformer
+block](#/learn/ml/deep/transformers) in the ML Engineer track, and [sentence embeddings for
+search](#/learn/ai/representations/tokens-embeddings) in the AI Engineer track.
+
+</Section>
+
+<Section kind="visual" title="Try it: the rule-based approach and where it breaks">
+
+Before machine learning, the natural first attempt at sentiment analysis was a <Term id="rule-based-system">rule-based
+system</Term>: a person writes down lists of positive and negative words and adds up the score. It is worth trying,
+because it shows you exactly what problem the rest of this track solves.
+
+The rule below gives every positive word +1 and every negative word −1. A total above 0 means "positive". Run it
+against twelve real-looking reviews, then switch on the negation patch, which flips a word's sign when "not",
+"never", "no" or "n't" appears in the two words before it.
+
+<Experiment def={rules} title="Rule explorer">
+  <RulesTable />
+  <Readout title="This rule" />
+</Experiment>
+
+What to notice:
+
+- **Without the patch, 8 of 12 are right.** The four mistakes are "Not bad at all", "It is not good" (both
+  negation), "Oh perfect, it died in a day" (sarcasm) and "Superb quality, flawless" (words not on the lists).
+- **With the patch, 10 of 12.** The negation cases are fixed. But the patch is itself a new rule, and it has its own
+  failures: "not only good but cheap" would now count "good" as negative.
+- **Sarcasm survives every patch.** "Oh perfect" uses a positive word to say something negative. The meaning is in
+  the situation (it died in a day), not in any single word. No word list can see that.
+- **Unknown words count as zero.** "Superb" and "flawless" are clearly positive, but nobody put them on the list.
+  A rule only knows what someone typed into it.
+
+</Section>
+
+<Section kind="code" title="The same rule in Python">
+
+This is the rule from the explorer, written out. Run it, then try your own sentences.
+
+<PythonRunner example={rulesCode} title="rules.py" />
+
+Look at what the code needed before it could make any decision: it had to lowercase the text and split it into
+words (`tokens`), and it had to know which words matter (the two sets). Those are exactly the first two pipeline
+stages. A learned model needs the same two stages; the difference is that it learns the word weights from
+examples instead of having a person guess them.
+
+</Section>
+
+<Section kind="experiment" title="Why learning beats writing rules">
+
+The experiment showed three kinds of failure. Each one points to a capability the later lessons add:
+
+| Failure in the explorer | What is missing | Where this track adds it |
+| --- | --- | --- |
+| "superb", "flawless" score 0 | Weights for every word, learned from data | Naive Bayes (lesson 5) learns a weight for every word it has seen |
+| "not good" needs a hand-made patch | Word order and context | n-grams (lesson 4) see word pairs; RNNs and transformers (lessons 7, 9) read the whole sentence |
+| "superb" vs "excellent" are unrelated | A notion of similar words | word2vec (lesson 6) gives similar words similar vectors |
+| sarcasm | Understanding of the situation | Large pretrained models get further, but still not all the way |
+
+The pattern: instead of a person writing down what each word means, we show the computer many labeled examples and
+let it find the weights. That changes the bottleneck from "can someone write the rules?" to "do we have enough good
+examples?", which is a much better problem to have.
+
+A rule system is still useful as a <Term id="baseline-model">baseline</Term>: a simple reference score. If a
+trained model cannot beat 10 of 12 on these reviews, something is wrong with the model or the data.
+
+</Section>
+
+<Section kind="mistakes" title="Mistakes when framing an NLP problem">
+
+<CommonMistake
+  title="Choosing the model before the task family"
+  wrong="Fine-tune a large text generator to route support tickets."
+  error="(no error) a slow, expensive system that sometimes invents a queue name that does not exist"
+  cause="Routing has a fixed set of answers, so it is classification. A generator can write anything, including answers outside the list."
+  fix="Name the input and output first. A fixed set of labels means a classifier; the output then cannot be anything else."
+/>
+
+<CommonMistake
+  title="Judging a rule (or a model) on the examples you wrote it from"
+  wrong="Add words to the lists until every review in the file is right, then report 100% accuracy."
+  error="(no error) the score drops sharply on next week's reviews"
+  cause="The lists were tuned to those exact sentences. That measures memory, not the ability to handle new text."
+  fix="Keep some examples aside that you never look at while building, and report the score on those. Lesson 5 does this with a held-out test set."
+/>
+
+<CommonMistake
+  title="Treating the text as already clean"
+  wrong={'"Not bad".split()  # ["Not", "bad"], so "Not" never matches "not"'}
+  error="(no error) negation handling silently does nothing on capitalized sentences"
+  cause="String matching is exact: uppercase and lowercase letters are different characters."
+  fix="Normalize first (lowercase, split punctuation). The next lesson covers each step and what it costs."
+/>
+
+</Section>
+
+<Section kind="practice" title="How teams start an NLP project">
+
+- **Write the input and output as types.** "str → one of 3 labels" or "str → list of (start, end, type)". This
+  names the family before anyone argues about models.
+- **Collect 50 to 100 real examples and label them by hand.** You will learn more about the task (and how ambiguous
+  it is) in an afternoon of labeling than in a week of reading.
+- **Build the dumbest baseline first.** A word-list rule, or "always predict the most common label". Every later
+  model must beat it.
+- **Pick the metric from the family.** Accuracy and F1 for classification, entity-level F1 for sequence labeling,
+  human review plus overlap scores for generation, ranking metrics for retrieval.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={negationExercise}>
+  Write the negation-aware rule yourself, then see which reviews it still gets wrong.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The flow of this lesson: computers see characters, not meaning, so NLP is about building a bridge from text to a
+useful output. The shape of that output (one label, one label per word, new text, or a ranked list) decides the task
+family, and the family decides the model and the metric. Every system follows the same pipeline: split text into
+tokens, turn tokens into numbers, learn a model, produce an output, evaluate it.
+
+The rule experiment showed why we learn instead of writing rules: hand-made word lists miss unseen words, need a
+patch for every pattern (negation), and cannot see situations (sarcasm). Learned models fix the first two by taking
+weights and context from data.
+
+Next: [Preparing text: normalization, tokens, stop words and stemming](#/learn/nlp/text/preprocessing), the first
+stage of the pipeline.
+
+</Section>
