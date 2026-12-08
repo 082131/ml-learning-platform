@@ -11,6 +11,7 @@ const TRACK_CHIP: Record<string, string> = {
   git: 'Git',
   automation: 'Automation',
   sql: 'SQL',
+  stats: 'Stats',
   nlp: 'NLP',
   rl: 'RL',
 };

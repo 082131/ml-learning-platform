@@ -1,0 +1,297 @@
+import { ab, analyseCode, analyseRunner, peek, peekRunner } from './code';
+import { abExercise, questions } from './quiz';
+
+<Section kind="intuition" title="Two questions about one number">
+
+The test from the last lesson has finished. Group A, the old checkout, had 10,000 visitors and 500 orders: 5.0%.
+Group B, the new checkout, had 10,000 visitors and 560 orders: 5.6%. B is ahead by 0.6 percentage points. The whole
+analysis of an A/B test is about one question: **is that 0.6 the page, or the coin?**
+
+You already know that the coin alone produces differences. Even if both pages were identical, splitting 20,000 people
+at random would almost never give exactly the same conversion rate in both halves, in the same way that two handfuls
+of the same bag of marbles rarely hold the same share of red ones. So the analysis asks two connected questions, and
+it helps to keep them apart from the start:
+
+- **How big is the effect, give or take?** That is a confidence interval for the difference: a range of true lifts
+  that are consistent with what we saw.
+- **Could it plausibly be zero?** That is a hypothesis test: how surprising would a 0.6-point gap be if B did nothing
+  at all?
+
+Both are built from the same ingredient, the standard error of a difference in proportions, and both rest on the
+central limit theorem making that difference roughly normal. The interval is the more useful of the two, because it
+answers the question the business actually has ("how much better, and how sure are we?"). The test is a quick check
+that the interval stays clear of zero.
+
+Then comes the part that has nothing to do with formulas and ruins more experiments than any formula: **when** you look
+at the data, and **how many things** you look at. Both can turn an honest 5% false alarm rate into 25% or more, while
+every individual calculation is correct.
+
+</Section>
+
+<Section kind="technical" title="From counts to a decision">
+
+### The effect, in absolute and relative terms
+
+Each group's conversion rate is a sample mean of zeros and ones: $\hat p_A = 500 / 10{,}000 = 0.050$ and
+$\hat p_B = 560 / 10{,}000 = 0.056$. The effect estimate is the difference
+
+$$
+\hat d = \hat p_B - \hat p_A = 0.006
+$$
+
+that is, **+0.6 percentage points**. Dividing by the baseline gives the **relative lift**, $0.006 / 0.050 = 12\%$. Both
+describe the same result, and confusing them is one of the most common reporting errors: "a 12% lift" sounds like
+conversion went from 5% to 17%, when it went from 5.0% to 5.6%. When you report, say which one you mean, and prefer
+giving both.
+
+### How uncertain is the difference?
+
+From the distributions chapter, a Bernoulli rate measured on $n$ people has variance $p(1-p)/n$. The two groups are
+independent (the coin made them so), and from the random variables lesson, the variance of a difference of independent
+quantities is the **sum** of their variances. So
+
+$$
+\mathrm{SE}(\hat d) = \sqrt{\frac{\hat p_A(1-\hat p_A)}{n_A} + \frac{\hat p_B(1-\hat p_B)}{n_B}}
+= \sqrt{\frac{0.05 \times 0.95}{10{,}000} + \frac{0.056 \times 0.944}{10{,}000}} \approx 0.00317
+$$
+
+Notice why the variances add even though we subtract the rates: subtracting does not cancel noise. If A happened to be
+lucky and B unlucky, the gap is too small; if the reverse, it is too big. Either group's noise moves the gap, so the
+uncertainties pile up.
+
+### The interval: plausible effects
+
+By the central limit theorem, $\hat d$ is roughly normal around the true difference, with that standard error. The 95%
+interval reaches 1.96 standard errors each side:
+
+$$
+0.006 \pm 1.96 \times 0.00317 = -0.0002 \text{ to } +0.0122
+$$
+
+or **−0.02 to +1.22 percentage points**. Read it as: "the data are consistent with B being anything from very slightly
+worse to about 1.2 points better". That one line says how big the effect might be and how sure we are, which a single
+p-value never does.
+
+### The test: is zero plausible?
+
+The hypothesis test starts from $H_0$: B has no effect, so both groups share one true rate. In that world, the best
+estimate of the shared rate uses everybody: the **pooled** rate $\hat p = (500 + 560) / 20{,}000 = 0.053$. The standard
+error **under the null** is then
+
+$$
+\mathrm{SE}_0 = \sqrt{\hat p(1-\hat p)\left(\frac{1}{n_A} + \frac{1}{n_B}\right)} \approx 0.00317, \qquad
+z = \frac{\hat d}{\mathrm{SE}_0} = 1.89
+$$
+
+and the two-sided p-value is the chance that a standard normal lands more than 1.89 from zero: $p = 0.058$.
+
+Why does the test pool, and the interval not? Because they answer different questions. A p-value is always computed
+**inside the world where $H_0$ is true**, and in that world there is only one rate to estimate. The interval describes
+plausible **differences**, so it must not assume the difference is zero; it uses each group's own rate. With large,
+equal groups the two standard errors are nearly the same (here both round to 0.00317), which is why the interval and
+the test agree: the 95% interval includes 0 exactly when $p > 0.05$, give or take that small difference.
+
+### Reading "not significant" correctly
+
+So: $p = 0.058$, interval includes 0. The tempting summary is "B did nothing". That is wrong, and the interval shows
+why: it runs up to +1.22 points, a lift of about 24%. What the data say is that this test **could not distinguish**
+"no effect" from "a worthwhile effect". Absence of evidence is not evidence of absence.
+
+What you do next depends on the plan made before the test. If the test was sized for this MDE and has reached its
+planned length, the honest summary is "inconclusive at our planned sensitivity", and the decision is a business
+judgment about the cost of shipping a change that might do nothing. You may not quietly extend the test until it
+crosses 0.05; that is the peeking trap below, in slow motion.
+
+### More data changes the certainty, not the effect
+
+Suppose the same rates had held over twice the visitors: 20,000 per group with 1,000 and 1,120 orders. The estimate is
+still +0.6 points. The standard error shrinks by $\sqrt{2}$ (because $n$ sits under a square root), the interval
+becomes **+0.16 to +1.04**, and $p = 0.0074$. Nothing about the page changed; we just measured it more precisely. This
+is the most important intuition about p-values: they mix the **size** of an effect with the **amount of data**. A tiny,
+useless effect becomes "highly significant" with enough users, which is one more reason to lead with the interval.
+
+### The peeking trap
+
+The test's promise, "at most 5% false alarms when there is no effect", is a promise about **one look at a sample size
+fixed in advance**. Now imagine checking the dashboard every morning and stopping the first time $p < 0.05$.
+
+On any single day, the chance of a false alarm is 5%. But you are giving noise twenty chances. The running difference
+between two identical groups wanders up and down as data arrive, like a random walk, and the p-value wanders with it.
+Over twenty looks, the chance that it dips below 0.05 **at least once** is far larger than 5%, and the stopping rule
+guarantees you stop exactly at that dip and declare a winner. The looks are correlated (day 12's data include day 11's),
+so it is not as bad as $1 - 0.95^{20} = 64\%$, but in the simulation below it is about 24%: almost five times the
+promised rate, with no real effect anywhere.
+
+This is <Term id="peeking">peeking</Term>, also called optional stopping. Notice what it is not: none of the daily
+p-values is computed wrongly. The error is in the procedure, choosing **when to stop based on the result**.
+
+The fixes, from simplest to most flexible:
+
+- **Fixed horizon.** Compute the sample size in advance, run whole weeks, analyse once. You may watch guardrails
+  daily (to stop a broken test), but not decide "win" early.
+- **Sequential tests** (group sequential designs, alpha spending, always-valid p-values). These spend the 5% across a
+  planned set of looks, demanding a much smaller p-value at early looks, so the overall false alarm rate stays at 5%.
+  Most experimentation platforms offer one; use it if you need to stop early.
+- **Bayesian monitoring** with a decision rule based on expected loss, which the next chapter builds.
+
+### Many metrics, many segments
+
+The same arithmetic hits when you look at many things at once. Testing 20 metrics, or 20 segments (countries, devices,
+new versus returning), each at α = 0.05, gives a 64% chance of at least one "significant" result when nothing is real:
+$1 - 0.95^{20} = 0.64$, the complement rule from the first chapter. These are
+<Term id="multiple-comparisons">multiple comparisons</Term>.
+
+Three habits keep you honest:
+
+- **One primary metric** decides the test, as written in the design. Others are supporting evidence or guardrails.
+- **Correct when you must test many.** The Bonferroni correction tests each of $m$ hypotheses at $\alpha / m$ (0.05 / 20
+  = 0.0025), which keeps the chance of any false alarm at 5% or less. It is conservative; the Benjamini–Hochberg
+  procedure controls the share of false discoveries instead and loses less power.
+- **Treat a surprising segment as a new hypothesis**, not a conclusion: "B wins for Android users in Brazil" earns a
+  new test, not a launch.
+
+</Section>
+
+<Section kind="visual" title="Try it: the result explorer and the peeking machine">
+
+The first explorer analyses any A/B result. The chart shows the interval for the difference in percentage points,
+with zero marked: if the bar crosses zero, the test is not significant at that confidence level.
+
+<Experiment def={ab} title="A/B result explorer">
+  <AbIntervalView />
+  <Readout title="Analysis" />
+</Experiment>
+
+Things to try:
+
+- **The defaults** (500 of 10,000 vs 560 of 10,000): +0.60 points, interval −0.02 to +1.22, p = 0.0583.
+- **Double everything** (1,000 and 1,120 of 20,000): the same +0.60, but the interval is +0.16 to +1.04 and p = 0.0074.
+  Same effect, more certainty.
+- **A huge test with a tiny effect**: 5,000 of 100,000 vs 5,050 of 100,000. A +1% relative lift, interval −0.14 to
+  +0.24 points, p = 0.61. Even 200,000 visitors cannot see a lift that small; it was never going to be worth testing
+  at this traffic.
+- **Switch the defaults to 90% confidence**: the interval becomes +0.08 to +1.12 and no longer crosses zero. Nothing
+  about the data changed. That is why the confidence level must be chosen before the test, not after.
+
+The second explorer runs 200 **A/A tests**: both groups convert at exactly 10%, so every "winner" is a false positive.
+The chart draws the first eight of them: each line is one experiment's p-value on all data so far, day by day. Lines
+that ever dip into the shaded p < 0.05 zone are drawn in red, because a daily peeker would have stopped there and
+declared a winner.
+
+<Experiment def={peek} title="The peeking machine">
+  <PeekingView />
+  <Readout title="False positives" />
+</Experiment>
+
+Things to try:
+
+- **Peek daily for 20 days** (the default): 48 of 200 tests, 24%, are declared winners at some point. Switch to
+  **look once on the last day**: 10 of 200, 5%, just as promised. Same data, different stopping rule.
+- **Move the planned days**: with 2 days, peeking gives 12%; with 10 days, 19%; with 30 days, about 27%. More looks,
+  more chances for noise to cross the line. Looking once stays near 5% throughout.
+- **Change the traffic**: more visitors per day does not help. The inflation comes from the number of looks, not the
+  sample size.
+
+</Section>
+
+<Section kind="code" title="The analysis in code">
+
+The explorer's calculation, linked to its inputs. Change the counts above and the code updates.
+
+<Experiment def={ab} title="analyse.py, linked to the explorer" controls={false}>
+  <Code example={analyseCode} title="analyse.py" />
+  <Readout title="Analysis" />
+</Experiment>
+
+The same function applied to one and two weeks of data with identical rates. Watch the estimate stay put while the
+interval tightens:
+
+<PythonRunner example={analyseRunner} title="two_weeks.py" />
+
+And the peeking simulation with 2,000 A/A tests in NumPy. Each row of `a` and `b` holds running totals of conversions,
+so column $d$ is everything known on day $d$; `.any(axis=1)` asks whether the test ever looked significant.
+
+<PythonRunner example={peekRunner} title="peeking.py" />
+
+</Section>
+
+<Section kind="mistakes" title="Correct calculations, wrong conclusions">
+
+<CommonMistake
+  title="Stopping as soon as it is significant"
+  wrong={'if p_value < 0.05: stop_test_and_ship()   # checked every morning'}
+  error="(no error) about 24% false positives over 20 daily looks instead of 5%"
+  cause="The 5% guarantee assumes one look at a sample size fixed in advance. Each extra look is another chance for noise to cross the threshold, and the rule stops on that chance."
+  fix="Analyse once at the planned end, or use a sequential method that spends α across the looks. Daily checks are fine for guardrails, not for declaring a win."
+/>
+
+<CommonMistake
+  title="Reading 'not significant' as 'no effect'"
+  wrong={'p = 0.058  # => "the new checkout does nothing"'}
+  error="(no error) a possibly valuable change is discarded; the interval ran up to +1.22 points"
+  cause="A large p-value means the data cannot rule out zero, not that zero is the answer."
+  fix="Report the interval. Say 'inconclusive at this sample size' when it spans both zero and worthwhile lifts."
+/>
+
+<CommonMistake
+  title="Hunting through segments for a winner"
+  wrong={'for seg in segments: if test(seg).p < 0.05: print("B wins in", seg)'}
+  error="(no error) with 20 segments and no real effect, at least one 'win' 64% of the time"
+  cause="Every segment is another test with its own 5% false alarm chance."
+  fix="Decide on the primary metric beforehand; correct for the number of tests (Bonferroni: α/m) or treat a segment result as a hypothesis for a new experiment."
+/>
+
+<CommonMistake
+  title="Relative and absolute lifts mixed up"
+  wrong={'print(f"lift: {(pb - pa) * 100:.1f}%")   # prints "lift: 0.6%"'}
+  error="(no error) a 12% relative lift reported as 0.6%, or 0.6 points reported as 12 points"
+  cause="(pb − pa) is in percentage points; (pb − pa) / pa is a relative change. Both are called 'lift'."
+  fix="Label units: '+0.6 percentage points (+12% relative)'."
+/>
+
+</Section>
+
+<Section kind="practice" title="Where you will use this">
+
+- **Experiment dashboards** show exactly this table: rates, difference, relative lift, interval, p-value. You now know
+  what every column means and which one to read first.
+- **Reviewing someone else's result**: ask when the test was planned to stop, whether it stopped then, how many
+  metrics and segments were examined, and whether the lift is absolute or relative. Those four questions catch most
+  bad conclusions.
+- **ML model launches**: offline metrics improve all the time by small amounts; the online test with its interval is
+  what tells you whether users noticed.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={abExercise}>
+  Write the summary an A/B dashboard shows: difference, relative lift, interval and p-value.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The analysis asks two connected questions about one difference. Each group's rate is a Bernoulli mean with variance
+$p(1-p)/n$, the independent groups' variances add, and the central limit theorem makes the difference roughly normal;
+so the interval (estimate ± 1.96 SE, using each group's own rate) says how big the effect plausibly is, and the test
+(using the pooled rate, because it lives in the world where $H_0$ is true) says whether zero is plausible. "Not
+significant" means the interval still includes zero, not that the effect is zero, and more data narrows the interval
+without moving the estimate, which is why p-values mix effect size with sample size. The guarantees all assume one
+look and one test: peeking every day gives noise many chances to cross the line and turns 5% into about 24%, and
+checking 20 segments turns it into 64%. Fixed horizons, sequential designs and corrections like Bonferroni restore
+the promise.
+
+The interval answers "which effects are consistent with the data", but what a decision-maker usually wants is "how
+likely is it that B is better, and how much do we risk by shipping it?". Answering that directly needs a different
+way of thinking about probability:
+[Bayesian updating: from prior to posterior](#/learn/stats/bayesian/bayesian-updating).
+
+</Section>
