@@ -1,0 +1,248 @@
+import { bt, klDef, rewardPy, rlhfTrain } from './code';
+import { policyExercise, questions } from './quiz';
+
+<Section kind="intuition" title="When there is no single right answer to copy">
+
+Supervised fine-tuning needs a target: for every prompt, the answer to imitate. That works for format and procedure,
+but for many prompts there is no single correct answer. "Explain this error to a beginner" has a hundred good answers
+and a thousand bad ones. What we really want is not "copy this answer" but "produce answers people like more". SFT
+cannot express that, because it only ever says "more like this", never "this one is better than that one".
+
+Preference tuning fills the gap. It uses a different kind of data: a prompt, two answers, and a label saying which
+one people preferred. That is a <Term id="preference-pair">preference pair</Term>. The classic recipe,
+<Term id="rlhf">RLHF</Term> (reinforcement learning from human feedback), turns such pairs into better behaviour in
+two steps:
+
+1. **Learn a judge.** Train a <Term id="reward-model">reward model</Term> that reads an answer and outputs a score, so
+   that preferred answers score higher. We did "collect preferences", which gave us comparisons; now we compress those
+   comparisons into a function we can call on any new answer.
+2. **Practise against the judge.** Let the SFT model generate answers, score them with the reward model, and nudge
+   the model toward higher-scoring answers. Because the judge is only an approximation of people, we also stop the
+   model from drifting too far from where it started.
+
+An analogy: a cooking apprentice. SFT is copying the head chef's recipes. RLHF is cooking dishes, having a taster
+compare pairs ("this one is better"), training a taster's assistant who can score any dish, and then cooking toward
+higher scores. The risk is obvious: if the assistant taster loves salt, the apprentice learns to oversalt. That risk,
+<Term id="reward-hacking">reward hacking</Term>, is half of this lesson.
+
+This was the recipe behind InstructGPT and the first ChatGPT. Many teams now use DPO (the next lesson) for the same
+goal, but DPO is derived from this objective, so understanding RLHF is what makes DPO make sense.
+
+</Section>
+
+<Section kind="technical" title="Reward models, the KL-regularized objective, and how it goes wrong">
+
+**1. Why comparisons, not scores or more demonstrations.** People are much more consistent at choosing the better of
+two answers than at assigning an absolute score: two raters rarely agree that an answer is "a 7", but often agree that
+A beats B. Judging is also easier than writing: a rater can recognise the better explanation even when they could not
+write the best one. So preference data is cheaper per example and less noisy. In InstructGPT, labellers ranked several
+answers per prompt, which was then split into pairs.
+
+**2. From scores to probabilities: the <Term id="bradley-terry-model">Bradley-Terry model</Term>.** The reward model
+outputs one number $r(x, y)$ for prompt $x$ and answer $y$. To train it from pairs, we need to say what a score means
+in terms of preferences. Bradley-Terry says:
+
+$$
+P(y_w \succ y_l) = \sigma\big(r(x, y_w) - r(x, y_l)\big)
+$$
+
+Here $y_w$ is the chosen ("winning") answer, $y_l$ the rejected one, and $\sigma$ the sigmoid, which squeezes any
+number into 0 to 1. Read it as: the bigger the score gap, the more certain the preference. Equal scores give 0.5;
+a gap of 1 gives 0.731; a gap of 3 gives 0.953.
+
+The training loss is the familiar cross-entropy, applied to a two-way choice:
+
+$$
+\mathcal{L} = -\ln \sigma\big(r(x, y_w) - r(x, y_l)\big)
+$$
+
+It is 0.693 when the model cannot tell the two apart, close to 0 when it ranks the pair firmly the right way, and large
+when it ranks it the wrong way (a gap of −1 costs 1.313).
+
+**What the number means, and does not.** Only *differences* appear in the formula. Adding 10 to every score changes
+nothing. So a reward is a relative score, not a grade: "+2.0" means nothing on its own, only "2.0 higher than that
+other answer". This is why reward levels can drift during training and why trainers offer a small penalty that keeps
+scores centred near zero.
+
+**How it is built.** A reward model is usually the SFT model itself (or a sibling) with the next-token output replaced
+by a single number read from the last token. It starts from a model that already understands the text, which is what
+lets it judge with a few tens of thousands of pairs.
+
+**3. The RL objective: reward minus a leash.** Now we optimize the language model, called the *policy* $\pi$ in RL
+language, to produce high-reward answers. If the objective were only "maximize reward", the policy would find whatever
+the reward model scores highest, including its mistakes. So RLHF subtracts a <Term id="kl-penalty">KL penalty</Term>:
+
+$$
+\max_\pi \; \mathbb{E}_{y \sim \pi}\big[r(x, y)\big] \;-\; \beta \, \mathrm{KL}\big(\pi \,\|\, \pi_{\text{ref}}\big)
+$$
+
+The <Term id="reference-model">reference model</Term> $\pi_{\text{ref}}$ is a frozen copy of the SFT model. KL
+divergence measures, in nats, how differently two models distribute probability over answers: 0 when they are
+identical, growing as the policy shifts probability to answers the reference found unlikely. $\beta$ sets the price of
+that drift.
+
+**Why the leash is not just caution.** The reward model was trained on answers that look like the SFT model's. Near
+those answers its scores are meaningful; far from them it is extrapolating, and its errors are exactly what an
+optimizer finds. The KL penalty keeps the policy in the region where the judge can be trusted.
+
+**4. What the best policy looks like.** For this objective there is a clean answer (we will need it in the DPO
+lesson):
+
+$$
+\pi^*(y) \;\propto\; \pi_{\text{ref}}(y) \cdot \exp\!\big(r(x, y) / \beta\big)
+$$
+
+Start from the SFT model's probabilities and multiply each by $e^{r/\beta}$, then rescale so they sum to 1. Large
+$\beta$ makes the tilt gentle; small $\beta$ makes it extreme, piling everything onto the single highest-scoring
+answer. In the explorer below, this formula is computed exactly for four candidate answers.
+
+**5. How the optimization is done in practice.** For a real model we cannot list every possible answer, so we
+sample. The loop is: generate answers for a batch of prompts, score them, and update the policy to make
+better-than-expected answers more likely and worse-than-expected ones less likely.
+
+- **<Term id="ppo">PPO</Term>** (proximal policy optimization) was the original choice. It trains a separate *value
+  model* to predict the expected reward, so "better than expected" can be measured per answer, and clips each update
+  so the policy cannot jump too far in one step. It works, but it keeps four models in memory (policy, reference,
+  reward, value) and has many settings.
+- **<Term id="grpo">GRPO</Term>** (group relative policy optimization, from DeepSeek) removes the value model. For
+  each prompt it samples a group of answers, say 8, and scores each against the group's average: an answer is "better
+  than expected" if it beats its siblings. Fewer models, simpler tuning, and it works directly with rule-based rewards
+  (a unit test passes, a maths answer matches), which is how recent reasoning models were trained.
+
+TRL 1.19 ships `GRPOTrainer` and `RewardTrainer`; its old PPO trainer has been removed, which says something about
+where practice has moved.
+
+**6. Reward hacking.** The policy optimizes the reward model, not human preferences. Whenever the two disagree, the
+optimizer finds the disagreement. Common forms:
+
+- **Length**: annotators often prefer thorough answers, so reward models learn "longer is better", and the policy pads.
+- **Style over substance**: confident tone, flattery, headings and bullet points score well even when the content is
+  wrong.
+- **Exploiting checkers**: with rule-based rewards, a policy may learn to satisfy the check rather than solve the task
+  (printing the expected output instead of computing it).
+
+Gao et al. (2022) measured the pattern: as the policy moves further from the reference, the reward model's score keeps
+rising, but the true quality (a larger "gold" reward model in their setup) rises, peaks, and then falls. The defences
+follow from the causes: a sensible $\beta$; stopping at the peak of a *human or held-out* evaluation, not the reward
+score; explicit penalties for known biases (such as length); and refreshing the reward model with new preferences on
+the policy's own current answers.
+
+</Section>
+
+<Section kind="visual" title="Try it: the judge, then the leash">
+
+First, the Bradley-Terry model on a single pair:
+
+<Experiment def={bt} title="From a reward difference to a preference">
+  <FtPreferenceView />
+  <Readout title="This pair" />
+</Experiment>
+
+- Default (1.5 versus 0.5): a difference of 1.0, preference 0.731, loss 0.313.
+- Move both sliders up by the same amount: nothing changes. Only the gap matters.
+- Make the rejected answer score higher: the loss climbs above 0.693. This is a pair the reward model gets wrong, and
+  it dominates the gradient.
+
+Now the KL-regularized optimum for four candidate answers to one prompt. Each has a reward-model score and a "true
+quality" that the reward model cannot see. Answer C is long and flattering: the reward model loves it (2.6), but its
+true quality is low (0.3).
+
+<Experiment def={klDef} title="How far does RLHF move the model?">
+  <FtKlPolicyView />
+  <Readout title="This β" />
+</Experiment>
+
+- **β = 1**: the policy shifts toward the clear answer A (0.47) and away from the wrong answer D (0.01). True quality
+  rises from 0.71 (the SFT model) to 1.29, at a KL of 0.36 nats.
+- **β = 0.1**: almost everything goes to C (0.99). The reward score is the highest possible (2.60), but true quality
+  drops to 0.31, *below* the SFT model. This is reward hacking in one number.
+- **β = 5**: the policy barely moves (KL 0.03), so it is safe but gains little (quality 0.99).
+- Try every β: true quality peaks in the middle (1.29 at β = 1), while the reward score only ever rises as β falls.
+  That is the shape Gao et al. measured.
+
+</Section>
+
+<Section kind="code" title="A reward model by hand, then RLHF with TRL">
+
+Bradley-Terry, a tiny reward model trained from five preference pairs, and the KL-regularized optimum:
+
+<PythonRunner example={rewardPy} title="reward_model.py" />
+
+Nobody asked the reward model to like length; it learned it because every chosen answer in its data happened to be
+long. A policy optimized against it would learn to pad.
+
+The two RLHF stages with TRL:
+
+<Code example={rlhfTrain} title="rlhf_train.py (not run here)" />
+
+</Section>
+
+<Section kind="mistakes" title="Ways to optimize the wrong thing">
+
+<CommonMistake
+  title="Tracking the reward score as the success metric"
+  wrong={'best = max(checkpoints, key=lambda c: c.mean_reward)'}
+  error="(no error) the chosen checkpoint is long-winded, overconfident and rated worse by people"
+  cause="The reward model's score is the thing being optimized, so it keeps rising even after true quality has peaked."
+  fix="Pick checkpoints by a held-out evaluation the policy was not optimized against: human ratings, a separate judge, task tests."
+/>
+
+<CommonMistake
+  title="Removing the KL penalty to learn faster"
+  wrong={'GRPOConfig(beta=0.0, num_train_epochs=10)   # with a learned reward model'}
+  error="(no error) after a while answers become repetitive, padded or oddly formatted while the reward keeps climbing"
+  cause="Nothing kept the policy near the region where the learned reward model is reliable, so it found the model's blind spots."
+  fix="Keep a KL penalty with learned rewards, watch the KL alongside the reward, and stop at the evaluation peak."
+/>
+
+<CommonMistake
+  title="Preference data with a hidden bias"
+  wrong={'chosen = the longer answer in 80% of pairs'}
+  error="(no error) the reward model gives a high weight to length and the tuned model pads every answer"
+  cause="The reward model learns whatever separates chosen from rejected, including correlations nobody intended."
+  fix="Check simple features (length, formatting, refusals) against the labels before training, balance them, or add explicit penalties."
+/>
+
+</Section>
+
+<Section kind="practice" title="An RLHF checklist">
+
+- **Start from a good SFT model**: RLHF refines behaviour, it does not create it.
+- **Audit the preference data** for length and style correlations before training the reward model.
+- **Hold out preference pairs** and report the reward model's accuracy on them (around 65 to 75% is typical for human
+  preferences, because people disagree).
+- **Keep a KL penalty** with learned rewards; log reward and KL together.
+- **Choose checkpoints by an independent evaluation**, never by the reward score.
+- **Prefer verifiable rewards** (tests, exact answers) where the task allows; they are harder to hack, though not
+  impossible.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={policyExercise}>
+  Compute the optimal RLHF policy for a set of answers, a reference model and a β.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+Preference tuning learns from comparisons because people judge "A is better than B" more reliably than they write
+ideal answers or give scores. A reward model compresses those comparisons into a scoring function, trained with the
+Bradley-Terry loss, where only score differences mean anything. RLHF then pushes the SFT model toward higher scores
+while a KL penalty, weighted by β, charges for drifting from the frozen reference, because the reward model is only
+trustworthy near the answers it was trained on. The optimum of that objective is the reference distribution tilted by
+$e^{r/\beta}$: small β chases the reward model into its mistakes (reward hacking), large β barely moves. PPO and GRPO
+are two ways to optimize it by sampling, GRPO replacing PPO's value model with a group average. That closed-form
+optimum is the key to the next lesson: rearranged, it lets us skip the reward model and the RL loop entirely.
+
+Next: [DPO: preference tuning without a reward model](#/learn/finetune/alignment/dpo).
+
+</Section>

@@ -1,0 +1,223 @@
+import { loraCountDef, loraMatrix, loraPy, loraTrain } from './code';
+import { mergeExercise, questions } from './quiz';
+
+<Section kind="intuition" title="Change the model through a narrow side door">
+
+In the last lesson, full fine-tuning trained every weight of the model. That works, but it is expensive in two ways.
+**Memory**: every trained weight needs its gradient and two Adam statistics alongside it, which for an 8B model is
+over 100 GB before any activations. **Storage**: each fine-tune is a full copy of the model, 16 GB for 8B parameters,
+even if all you changed was the tone of support answers.
+
+<Term id="lora">LoRA</Term> (low-rank adaptation) avoids both with one idea: **freeze the original weights and learn
+a small correction next to them.** The correction is built from two thin matrices, so it has very few numbers, but
+when multiplied together they produce a full-size change to the weight matrix. LoRA is the most widely used form of
+<Term id="peft">parameter-efficient fine-tuning</Term>.
+
+The bet behind it: a fine-tune does not need to change the model in every possible way. Teaching a format, a tone or
+a narrow task probably moves the weights along only a few directions. If that is true, we can restrict the update to
+those few directions and lose almost nothing.
+
+An analogy: a large orchestra already plays well. You want it to play your arrangement. You do not retrain every
+musician; you add a small section of new players whose part is mixed into the sound. The original orchestra plays as
+before, the new section adds the change, and you can swap in a different section for a different arrangement.
+
+The rest of this lesson makes "thin matrices" and "few directions" precise, counts exactly how few numbers LoRA trains
+on a real model, and explains the three settings you choose: rank, alpha and which layers to adapt.
+
+</Section>
+
+<Section kind="technical" title="The low-rank update, counted and configured">
+
+**1. Where the update goes.** Almost all of a transformer's weights sit in linear layers: a matrix $W$ that turns an
+input vector $x$ into an output $Wx$. Each block has seven of them: the four attention projections (q, k, v, o) and
+three in the MLP (gate, up, down). Full fine-tuning learns a new matrix $W + \Delta W$, where $\Delta W$ has as many
+numbers as $W$ itself: 16.8 million for a 4,096 × 4,096 projection.
+
+**2. The LoRA idea: build ΔW from two thin matrices.** Instead of learning $\Delta W$ directly, LoRA learns two
+smaller matrices and multiplies them:
+
+$$
+W' = W + \frac{\alpha}{r} \, B A \qquad B: \text{out} \times r, \quad A: r \times \text{in}
+$$
+
+Read it from the right, the way the input flows: $A$ squeezes the input from 4,096 numbers down to $r$ numbers (say
+16), and $B$ expands those 16 back up to 4,096 outputs. The frozen layer's output $Wx$ and the adapter's output are
+added. $W$ never changes; only $A$ and $B$ are trained.
+
+**3. What "low-rank" means, and why it saves so much.** The <Term id="lora-rank">rank</Term> $r$ is the inner size of
+the two matrices. Because everything the adapter does passes through those $r$ numbers, $BA$ can only change the
+output along at most $r$ independent directions. That is what a rank-$r$ matrix is: one whose columns are all
+combinations of $r$ underlying columns.
+
+In return for that restriction, the count drops dramatically. $A$ has $r \times \text{in}$ numbers and $B$ has
+$\text{out} \times r$, so:
+
+$$
+\text{LoRA numbers} = r \,(\text{in} + \text{out}) \quad \text{instead of} \quad \text{in} \times \text{out}
+$$
+
+For a 4,096 × 4,096 projection at $r = 16$: $16 \times 8{,}192 = 131{,}072$, against 16,777,216. That is 128 times
+fewer. Across all seven matrices of all 32 blocks of an 8B Llama-shaped model, LoRA at $r = 16$ trains 41.9 million
+numbers, 0.52% of the model, and the saved adapter is about 84 MB instead of 16 GB.
+
+**Is the restriction a real loss?** Hu et al. (2021) found that very small ranks matched full fine-tuning on their
+tasks, which supports the bet that useful fine-tuning updates are low-rank. It is not always true: tasks that need a
+lot of new capability (new languages, a lot of code or maths) gain less from LoRA than from full fine-tuning. That is
+the other half of the "learns less, forgets less" finding from the last lesson: the same restriction that limits
+learning also limits forgetting.
+
+**4. Starting as a no-op.** PEFT initializes $A$ with small random values and $B$ with zeros. So at step 0,
+$BA = 0$ and the adapted model is *exactly* the base model. Training moves away from a model that already works,
+rather than from the base model plus random noise. (Why not both zero? Then neither matrix would get a useful
+gradient: each one's gradient is multiplied by the other.)
+
+**5. Alpha: how loud the adapter is.** The factor $\alpha / r$ scales the adapter's output.
+<Term id="lora-alpha">Alpha</Term> is a constant you set; dividing by $r$ keeps the update's overall size from growing
+just because you added more directions. A common convention is $\alpha = 2r$ (scale 2); PEFT's default is $r = 8$,
+$\alpha = 8$ (scale 1).
+
+The next question is what happens when you change $r$ and forget alpha. With $r = 16, \alpha = 32$ the scale is 2;
+raise $r$ to 32 with the same alpha and the scale halves to 1, so each direction's contribution shrinks and the run
+behaves as if the learning rate had dropped. rsLoRA (`use_rslora=True`) divides by $\sqrt{r}$ instead, which makes
+higher ranks behave more consistently.
+
+**6. The learning rate is higher, and why that is consistent.** LoRA usually starts around $2 \times 10^{-4}$, ten
+times the full fine-tuning default. The update starts at zero and is built from few parameters, so the same step size
+moves the model's behaviour much less than when every weight moves. A higher rate compensates.
+
+**7. Which layers to adapt.** The original paper adapted only the q and v projections. Later work, including the
+QLoRA study, found that adapting **all linear layers** (attention and MLP, `target_modules="all-linear"`) was needed to
+match full fine-tuning. The MLP holds most of a block's weights, so leaving it out leaves most of the model unadapted.
+All-linear trains more numbers (41.9 million versus 6.8 million for q and v at $r = 16$ on 8B), but that is still a
+fraction of a percent.
+
+**8. What LoRA saves, and what it does not.** It saves the memory for gradients and optimizer state of the frozen
+weights, which is the bulk of full fine-tuning's memory, and it shrinks what you store. It does *not* skip the model:
+every token still flows forward and backward through all the frozen layers to reach the adapters. So a step is cheaper,
+but not 200 times cheaper. The next lesson puts exact numbers on the memory.
+
+**9. Merging, or keeping adapters separate.** After training you have two choices:
+
+- **Merge** (<Term id="adapter-merging">adapter merging</Term>): compute $\Delta W = \frac{\alpha}{r} BA$ once and add
+  it into $W$. The result is an ordinary model with no extra work at inference. PEFT's `merge_and_unload()` does this.
+- **Keep separate**: one copy of the base model, many small adapters. A serving stack can load a different adapter per
+  customer or task, at 84 MB each instead of 16 GB each.
+
+Merge when you serve one fine-tune; keep separate when you serve many.
+
+</Section>
+
+<Section kind="visual" title="Try it: a low-rank update, then a real model">
+
+First, the mechanism on a 4 × 4 matrix you can check by hand. $B$ and $A$ are fixed example values, as if training had
+produced them.
+
+<Experiment def={loraMatrix} title="A low-rank update">
+  <FtLoraMatrixView />
+  <Readout title="This adapter" />
+</Experiment>
+
+- At **rank 1, alpha 1**, $A$ picks out "input 2 plus input 4" and $B$ sends that to outputs 1 and 3 (twice as much to
+  output 3). Only 8 numbers are trained, and the update has rank 1: every changed row is a multiple of the same
+  pattern.
+- Raise **alpha to 2**: the same pattern, twice as strong. Alpha changes the size of the update, not its shape.
+- Switch to **rank 2, alpha 2**: the scale is back to 1 and the update now has two independent patterns, so rows 2 and
+  4 change too. Rank adds directions; alpha sets volume.
+
+Now the same arithmetic on real model shapes:
+
+<Experiment def={loraCountDef} title="LoRA parameter count">
+  <FtLoraCountView />
+  <Readout title="This adapter" />
+</Experiment>
+
+- The default (8B, rank 16, all-linear) trains 41.9 million numbers, 0.52% of the model, an 84 MB adapter. The table
+  shows where they go: the three MLP matrices hold more than two thirds.
+- Switch to **q_proj, v_proj**: 6.8 million. Cheaper, but the MLP is no longer adapted.
+- Try **70B at rank 16**: 207 million trainable numbers, still only 0.29%, because LoRA grows with the width of each
+  layer, not with its area.
+
+</Section>
+
+<Section kind="code" title="LoRA by hand, then with PEFT">
+
+Counting, the forward pass, and merging, in plain Python:
+
+<PythonRunner example={loraPy} title="lora.py" />
+
+The same thing in a real training run, with PEFT and TRL:
+
+<Code example={loraTrain} title="lora_train.py (not run here)" />
+
+</Section>
+
+<Section kind="mistakes" title="Settings that quietly cost you">
+
+<CommonMistake
+  title="Sweeping rank without thinking about alpha"
+  wrong={'for r in [8, 16, 64]:\n    LoraConfig(r=r, lora_alpha=16)   # scale 2, 1, then 0.25'}
+  error="(no error) higher ranks look worse, and you conclude rank does not help"
+  cause="The scale alpha / r shrinks as r grows, so the larger ranks were effectively trained with a smaller step."
+  fix="Keep alpha / r fixed (for example alpha = 2r), or set use_rslora=True, when comparing ranks."
+/>
+
+<CommonMistake
+  title="Using the full fine-tuning learning rate"
+  wrong={'SFTConfig(learning_rate=2e-5)   # with peft_config=LoraConfig(...)'}
+  error="(no error) training loss barely moves, and the fine-tune looks like the base model"
+  cause="The adapter starts at zero and is small; at full fine-tuning's rate it changes the model too slowly."
+  fix="Start LoRA around 1e-4 to 2e-4 and tune from there."
+/>
+
+<CommonMistake
+  title="Adapting attention only on a hard task"
+  wrong={'LoraConfig(r=16, target_modules=["q_proj", "v_proj"])   # code-generation fine-tune'}
+  error="(no error) a clear gap to full fine-tuning that more epochs do not close"
+  cause="The MLP layers, which hold most of each block's weights, were left unadapted."
+  fix='Use target_modules="all-linear"; raise the rank only if that is still not enough.'
+/>
+
+</Section>
+
+<Section kind="practice" title="A LoRA starting recipe">
+
+- **Targets**: `all-linear`.
+- **Rank and alpha**: r = 16, alpha = 32 for most tasks; try r = 64 if the task needs a lot of new behaviour.
+- **Learning rate**: about 2e-4 with cosine decay and a short warmup; evaluate and keep the best checkpoint as in SFT.
+- **Compare against full fine-tuning once** on your task if you can afford it, so you know how much LoRA leaves on
+  the table.
+- **Serving**: merge for a single fine-tune; keep adapters separate when serving several on one base model.
+- **Save the adapter config with it** (rank, alpha, targets, base model name), because an adapter only works on the
+  exact base it was trained on.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={mergeExercise}>
+  Merge a LoRA adapter into a weight matrix by hand.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+Full fine-tuning updates every weight, which needs gradients and optimizer state for all of them and a full copy per
+fine-tune. LoRA freezes the weights and learns a correction $\frac{\alpha}{r} BA$ from two thin matrices, so the
+update can move each layer along at most $r$ directions while training only $r(\text{in} + \text{out})$ numbers per
+matrix: 0.52% of an 8B model at rank 16 on all linear layers. Because $B$ starts at zero the adapter begins as a no-op;
+because it is small and starts at zero, it wants a learning rate about ten times higher than full fine-tuning; and
+because alpha is divided by $r$, rank and alpha must be changed together. Rank adds directions, alpha sets their
+volume, and adapting all linear layers matters more than a big rank. After training, merge the adapter for one model
+or keep many adapters on one base. LoRA removed the gradients and optimizer state of the frozen weights, but the frozen
+weights themselves still fill GPU memory, and shrinking them is the next step.
+
+Next: [QLoRA and GPU memory: what fits where](#/learn/finetune/peft/qlora-memory).
+
+</Section>

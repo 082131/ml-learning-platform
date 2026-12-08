@@ -1,0 +1,218 @@
+import { memory, memoryPy, qloraTrain } from './code';
+import { memoryExercise, questions } from './quiz';
+
+<Section kind="intuition" title="Where the gigabytes go">
+
+"Will it fit?" is the first practical question of every fine-tune, and the answer is arithmetic, not guesswork. GPU
+memory during training holds a short list of things, and each has a size you can compute:
+
+1. **The weights** of the model.
+2. **The gradients** of every weight being trained.
+3. **The optimizer state**: Adam keeps two running averages for every trained weight.
+4. **The activations**: the intermediate results of the forward pass, kept so the backward pass can use them.
+5. **The logits**: one score per vocabulary entry per position, for the loss.
+
+The first three depend on the model and on *which weights are trained*. The last two depend on the *tokens in flight*
+(sequence length × micro batch). That split is the key to this lesson, because every memory-saving technique attacks
+one specific item:
+
+- **LoRA** (last lesson) removes gradients and optimizer state for the frozen weights.
+- **<Term id="qlora">QLoRA</Term>** shrinks the frozen weights themselves, by storing them in 4 bits.
+- **Activation checkpointing** shrinks the activations, by recomputing them instead of storing them.
+- **Smaller micro batches with gradient accumulation** shrink activations and logits, without shrinking the batch
+  the optimizer sees.
+
+An analogy: moving house. The furniture (weights) is fixed; you can pack it more tightly (4-bit). The paperwork for
+each item you are refurbishing (gradients, optimizer state) only exists for the items you actually work on (LoRA).
+The boxes on the floor while you work (activations) depend on how much you unpack at once (batch and length), and you
+can choose to repack and unpack again rather than leaving everything out (checkpointing).
+
+If the inference track's [memory lesson](#/learn/inference/memory/memory-estimation) is fresh, this is the same
+method with three extra items: training adds gradients, optimizer state and stored activations.
+
+</Section>
+
+<Section kind="technical" title="Bytes per parameter, then bytes per token">
+
+**1. Full fine-tuning: 16 bytes per parameter.** With <Term id="mixed-precision">mixed precision</Term> and AdamW,
+each trained parameter needs:
+
+| item | format | bytes |
+| --- | --- | --- |
+| weight used in the forward and backward pass | BF16 | 2 |
+| gradient | BF16 | 2 |
+| master copy of the weight (updates are applied here) | FP32 | 4 |
+| Adam's first moment (running mean of gradients) | FP32 | 4 |
+| Adam's second moment (running mean of squared gradients) | FP32 | 4 |
+| **total** | | **16** |
+
+Why keep an FP32 master copy at all? Fine-tuning updates are tiny (a learning rate of 2e-5 times a gradient). Added to
+a BF16 weight, which keeps only about 3 significant digits, many of them would round away to nothing. The FP32 copy
+accumulates them faithfully.
+
+For an 8B model: $8.03 \times 10^9 \times 16 \approx 128$ GB, before a single activation. Notice where it goes: the
+<Term id="optimizer-state">optimizer state</Term> and master weights are 12 of the 16 bytes. That is why a full
+fine-tune of an 8B model needs several 80 GB GPUs with the state sharded across them (ZeRO or FSDP).
+
+**2. LoRA: 2 bytes per frozen parameter, 16 per adapter parameter.** The frozen weights need only their BF16 copy:
+no gradient, no master copy, no Adam state. The adapters pay the full 16 bytes, but there are only 42 million of them
+(rank 16, all linear layers, 8B model):
+
+$$
+2 \times 8.03 \times 10^9 + 16 \times 4.19 \times 10^7 \approx 16.1 + 0.7 = 16.7 \text{ GB}
+$$
+
+From 128 GB to under 17 GB, just by not training the base. The remaining big item is now the frozen weights
+themselves.
+
+**3. QLoRA: store the frozen weights in 4 bits.** Dettmers et al. (2023) observed that the frozen weights are only
+ever *read*, so they can be stored coarsely, as long as the computation stays precise. QLoRA has three parts:
+
+- **4-bit storage in <Term id="nf4">NF4</Term>.** Each weight is replaced by one of 16 levels (4 bits). Weights are
+  grouped into blocks of 64; each block is divided by its largest absolute value so it fits in −1 to 1, and that
+  scale is stored alongside.
+- **Levels where the weights are.** Neural network weights are roughly bell-shaped: most are near zero, a few are
+  large. Evenly spaced levels would waste codes on the rare large values. NF4 places its 16 levels at the quantiles of
+  a normal distribution, so each level covers an equal share of the weights. In the code below, this cuts the average
+  rounding error from 0.084 to 0.071 on normally distributed weights.
+- **Double quantization.** The per-block scales cost 32 bits per 64 weights, 0.5 bits per weight. Quantizing those
+  scales again (to 8 bits) brings the overhead to about 0.127 bits, so the total is about 4.127 bits per weight.
+
+Computation never happens in 4 bits. Before each matrix multiplication the block is de-quantized to bfloat16, and the
+adapters, their gradients and the activations are all 16-bit. So 8B frozen weights take about 4.1 GB instead of 16 GB.
+The paper's headline: a 65B model fine-tuned on a single 48 GB GPU, matching 16-bit fine-tuning on their benchmarks.
+
+The cost is speed. De-quantizing every weight on every forward and backward pass adds work, so QLoRA steps are slower
+than LoRA steps. When 16-bit LoRA fits, it is usually the better choice.
+
+**4. Activations: the item that grows with tokens.** During the forward pass, each layer produces intermediate tensors
+(attention inputs, MLP hidden states, normalization outputs) that the backward pass needs. Korthikanti et al. (2022)
+estimate about $34 \cdot s \cdot b \cdot h$ bytes per layer in BF16 when the attention score matrix is not stored, as
+with FlashAttention. Here $s$ is the sequence length, $b$ the micro batch and $h$ the hidden size.
+
+For the 8B model at $s = 2{,}048$, $b = 1$: $34 \times 2{,}048 \times 4{,}096 \approx 285$ MB per layer, times 32
+layers is 9.1 GB. That is more than half the LoRA total, and it grows linearly with both length and batch.
+
+**5. <Term id="activation-checkpointing">Activation checkpointing</Term>: memory for compute.** Instead of keeping
+every layer's intermediate tensors, keep only each layer's *input* ($2 \cdot s \cdot b \cdot h$ bytes), throw the rest
+away, and recompute one layer's forward pass when the backward pass reaches it. Memory drops to the inputs of all
+layers plus one layer's full activations: 0.8 GB instead of 9.1 GB here. The price is a second forward pass for every
+layer, roughly 20 to 30% more compute per step. TRL's SFTConfig turns it on by default, which tells you how often
+it is worth it.
+
+**6. Logits: the surprise item.** The output layer produces one score per vocabulary entry for every position, and the
+loss computes them in FP32: $s \times b \times \text{vocab} \times 4$ bytes. With Llama 3's 128,256-token vocabulary
+that is 1.05 GB for a single 2,048-token sequence, more than all the checkpointed activations.
+
+**7. Fitting a run, in order.** When a run does not fit, the moves follow from the list:
+
+1. Turn on activation checkpointing (biggest win for long sequences).
+2. Lower the micro batch to 1 and raise gradient accumulation to keep the effective batch.
+3. Switch from full fine-tuning to LoRA (removes gradients and optimizer state).
+4. Switch from LoRA to QLoRA (shrinks the frozen weights by four).
+5. Only then shorten the maximum sequence length, because truncating answers changes what the model learns.
+
+</Section>
+
+<Section kind="visual" title="Try it: what fits on your GPU?">
+
+These are **estimates** from the formulas above (stated in `src/lib/finetune/memory.ts`). Real frameworks add some
+overhead (CUDA context, temporary buffers, memory fragmentation), so leave 10 to 20% headroom.
+
+<Experiment def={memory} title="Training memory">
+  <FtMemoryView />
+  <Readout title="Totals" />
+</Experiment>
+
+- **The default** (8B, 24 GB GPU, 2,048 tokens, micro batch 1, checkpointing on): full fine-tuning needs 130.4 GB,
+  LoRA 18.6 GB and QLoRA 6.7 GB. LoRA and QLoRA fit on a 24 GB card.
+- Turn **checkpointing off**: LoRA grows to 26.9 GB and no longer fits on 24 GB; QLoRA grows to 15.0 GB. The activations
+  segment is the whole difference.
+- Set the **micro batch to 4**: activations and logits grow four times; LoRA reaches 24.2 GB, just over the card. Weights
+  and optimizer state do not change.
+- Choose **70B** with a **48 GB** GPU: only QLoRA fits, at about 44 GB. LoRA needs 149 GB, mostly for the 141 GB of
+  16-bit frozen weights.
+- Choose **1B**: even full fine-tuning (21.2 GB) fits on 24 GB. For small models, the memory tricks are optional.
+
+</Section>
+
+<Section kind="code" title="The estimate, NF4's idea, and a QLoRA run">
+
+The memory table for an 8B model, then a small experiment showing why NF4 places its levels where it does:
+
+<PythonRunner example={memoryPy} title="qlora_memory.py" />
+
+A QLoRA fine-tune with Transformers, PEFT and TRL:
+
+<Code example={qloraTrain} title="qlora_train.py (not run here)" />
+
+</Section>
+
+<Section kind="mistakes" title="Out-of-memory errors, and the fixes that make things worse">
+
+<CommonMistake
+  title="Shortening sequences first"
+  wrong={'SFTConfig(max_length=512)   # median example is 900 tokens, to fit memory'}
+  error="(no error) training fits, but answers are cut off and the model learns to stop mid-answer"
+  cause="Truncation was used as a memory fix before cheaper options like checkpointing and smaller micro batches."
+  fix="Enable activation checkpointing, use micro batch 1 with gradient accumulation, then LoRA or QLoRA; shorten sequences last."
+/>
+
+<CommonMistake
+  title="Raising the micro batch to speed up"
+  wrong={'per_device_train_batch_size=8   # was 1, with gradient_accumulation_steps=16 unchanged'}
+  error="torch.OutOfMemoryError: CUDA out of memory"
+  cause="Activations and logits scale with the micro batch, so memory jumped; and the effective batch also grew eight times without anyone choosing that."
+  fix="Change micro batch and accumulation together so their product stays at the effective batch you want, and check memory first."
+/>
+
+<CommonMistake
+  title="Counting only the weights"
+  wrong={'8B model = 16 GB in BF16, so full fine-tuning fits on one 24 GB GPU'}
+  error="torch.OutOfMemoryError: CUDA out of memory (at the first optimizer step)"
+  cause="Full fine-tuning needs gradients, an FP32 master copy and Adam's two moments too: 16 bytes per parameter, about 128 GB."
+  fix="Estimate all five items before choosing hardware, or use LoRA or QLoRA."
+/>
+
+</Section>
+
+<Section kind="practice" title="A memory checklist before you rent a GPU">
+
+- **Write down the five items** for your model, method, sequence length and micro batch; add 10 to 20% headroom.
+- **Checkpointing on, micro batch 1, accumulation for the batch size** as the default starting point.
+- **Choose the method by what fits**: full fine-tuning if you have the GPUs and need maximum learning; 16-bit LoRA when
+  it fits; QLoRA when only it fits.
+- **Measure, then trust**: run a few steps with the longest sequences in your data and read the peak memory
+  (`torch.cuda.max_memory_allocated()`), because the longest batch sets the peak.
+- **Do not truncate to fit** unless everything else is exhausted.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={memoryExercise}>
+  Estimate the weight, gradient and optimizer memory of full fine-tuning, LoRA and QLoRA.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+Training memory is five items: weights, gradients, optimizer state, activations and logits. The first three scale
+with the model and with which weights are trained; the last two scale with tokens in flight. Full fine-tuning pays 16
+bytes for every parameter, 128 GB for 8B, because each trained weight carries a gradient, an FP32 master copy and two
+Adam moments. LoRA trains only adapters, so the frozen base costs just its 2-byte copy; QLoRA then stores that frozen
+base in 4-bit NF4, whose levels follow the bell shape of the weights, while all computation stays in 16-bit. With
+activation checkpointing trading recomputation for stored activations, and small micro batches with accumulation, an
+8B model trains in under 7 GB and a 70B model fits one 48 GB GPU. We can now train cheaply; the next question is what
+to train toward when there is no single right answer to imitate, only answers people prefer.
+
+Next: [Preference tuning with RLHF: reward models and the KL penalty](#/learn/finetune/alignment/rlhf-reward-models).
+
+</Section>

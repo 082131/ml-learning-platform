@@ -1,0 +1,232 @@
+import { sft, sftPlan, sftTrain } from './code';
+import { checkpointExercise, questions } from './quiz';
+
+<Section kind="intuition" title="Teaching by example, without unteaching everything else">
+
+<Term id="supervised-fine-tuning">Supervised fine-tuning</Term> (SFT) is the simplest way to change what a model
+does: show it a few thousand examples of the answers you want and keep training. Nothing about the training itself
+is new. It is the same next-token loss from the [first lesson](#/learn/finetune/foundations/how-llms-learn), the same
+optimizer and learning-rate schedule from [training runs](#/learn/finetune/pretraining/training-runs), applied to the
+data we prepared in the last two lessons, with the loss masked to the assistant's answers.
+
+What *is* new is the situation. Pretraining starts from random weights and has trillions of tokens; there is no risk
+of seeing the same example too often, and nothing to protect. Fine-tuning starts from a model that already works and
+has only thousands of examples. That flips the main risks:
+
+1. **Memorizing instead of learning.** With so few examples, the model can lower its loss by remembering them word for
+   word. That is <Term id="overfitting">overfitting</Term>: great on the training set, worse on new questions.
+2. **Unlearning what it knew.** Every weight update that fits your task also moves weights that encoded general
+   skills. Push too hard and the model gets better at support tickets and worse at arithmetic. That is
+   <Term id="catastrophic-forgetting">catastrophic forgetting</Term>.
+
+An analogy: you hire an experienced writer and train them on your company's style guide. A few days of examples and
+they write in your voice. Drill them on the same twenty sample letters for a month and they start copying those
+letters into every reply, and they may forget how to write anything that does not look like them.
+
+So this lesson is about three knobs (learning rate, number of passes over the data, and when to stop) and two
+measurements (validation loss and a general-skills check) that tell you whether the knobs are set right.
+
+</Section>
+
+<Section kind="technical" title="The settings that matter and the curves that judge them">
+
+**1. What one training step does, and how steps add up.** We have a dataset of rendered, masked conversations. The
+trainer takes a batch of them (say 16), computes the average −ln p on the answer tokens, and takes one optimizer step.
+One pass through every example is an <Term id="epoch">epoch</Term>. The arithmetic matters, because schedules,
+evaluations and checkpoints are all counted in steps:
+
+$$
+\text{steps per epoch} = \left\lceil \frac{\text{examples}}{\text{effective batch}} \right\rceil
+$$
+
+With 2,000 examples and an effective batch of 16 (4 per device × 4 gradient-accumulation steps), one epoch is 125
+steps, so three epochs is 375 steps. Compare that with the hundreds of thousands of steps of pretraining: the whole
+fine-tune is a tiny nudge, and every one of those steps counts.
+
+**2. The learning rate: smaller than pretraining, and why.** Pretraining peaks around $10^{-4}$ to $3 \times 10^{-4}$.
+Full fine-tuning usually starts near $2 \times 10^{-5}$, which is also TRL's default: roughly ten times smaller.
+
+The reason follows from the situation above. Pretraining has to travel a long way from random weights, so big steps
+help. Fine-tuning starts close to a good solution and only needs to move a little. A big step moves every weight a
+lot, including the weights that hold general knowledge, so a high rate means more forgetting, and far too high a rate
+makes the loss jump up and stay there (the instability from the training-runs lesson).
+
+LoRA, the subject of the next chapter, usually starts higher, around $2 \times 10^{-4}$. That is not a contradiction:
+it trains only a small number of new parameters, which start at zero, so each step changes the model's behaviour less
+than the same rate applied to every weight.
+
+The schedule is the same as before: a short warmup (a few percent of steps), then a cosine or linear decay.
+
+**3. Two losses, read together.** Before training, set aside a validation split: a few hundred examples the model
+never trains on (deduplicated first, as in the previous lesson, so no near-copies straddle the split). During
+training the trainer reports two numbers:
+
+- **Training loss**: the loss on the batches it is learning from. It measures *fit to examples it has seen*.
+- **Validation loss**: the loss on the held-out split, computed every so many steps. It estimates *performance on
+  questions it has not seen*, which is the only thing you actually care about.
+
+Early on, both fall together: the model is learning the task's patterns (the format, the tone, the kind of answer),
+which help on every example. At some point the shared patterns are learned, and the cheapest way to lower the
+training loss further is to memorize individual examples. From there, training loss keeps falling but validation
+loss *rises*, because memorized phrasings are wrong for new questions. That turn is overfitting, and the bottom of the
+validation curve is the best checkpoint.
+
+**What a gap means, in numbers.** Suppose at epoch 5 training loss is 1.04 and validation loss is 1.36. Converted
+with $e^{-\text{loss}}$, the model gives the right next token an average probability of about 0.35 on training
+examples but 0.26 on new ones. The gap is how much "knowledge" is really memory.
+
+**4. How many epochs, and when to stop.** Common advice is 1 to 3 epochs for SFT, but the right number depends on the
+data, which is why we let the validation loss decide instead of guessing:
+
+- **Evaluate often.** On a small dataset the best point can arrive in the first or second epoch. If you evaluate once
+  per epoch you may step right over it. Four or five times per epoch is a good default.
+- **Save a checkpoint at each evaluation and keep the best.** In Transformers this is `load_best_model_at_end=True`
+  with save steps that match the evaluation steps.
+- **Stop early.** <Term id="early-stopping">Early stopping</Term> ends the run once validation loss has failed to
+  improve for a few evaluations in a row (the *patience*). Patience exists because validation loss is noisy: one bad
+  reading should not end a run, but two or three in a row is a trend.
+
+Notice the consequence: with early stopping and best-checkpoint loading, the epoch setting becomes an upper limit
+rather than a decision. You set it generously and the validation loss picks the point.
+
+**5. What changes the timing of overfitting.** Two things move the bottom of the validation curve, and you will see
+both in the explorer:
+
+- **Dataset size.** With 500 examples, every epoch repeats the same few hundred answers, so memorizing them is quick.
+  With 20,000, there is more to learn before memorizing pays off, and the best point comes later and lower.
+- **Learning rate.** A higher rate reaches the bottom sooner, but the curve then rises faster too, and the general
+  score drops further. A lower rate is safer but may stop short of the best point within your epoch budget, which is
+  *underfitting*: validation loss is still falling when training ends.
+
+**6. Forgetting: the loss you are not watching.** The validation split comes from your task, so it cannot tell you
+what the model lost elsewhere. You have to measure it on purpose: score the base model on a few general benchmarks
+(general knowledge, maths, instruction following, safety refusals) before training, then score each candidate
+checkpoint the same way. A drop from 62 to 57 is 5 points, or 8.5% of what the model could do.
+
+What limits forgetting, and why each works:
+
+- **A lower learning rate and fewer epochs**: smaller total change to the weights.
+- **Mixing in general data** (often called *replay*): if general examples are in the batches, the loss itself pushes
+  back whenever the weights drift away from those skills.
+- **Parameter-efficient fine-tuning**: LoRA changes a small number of new parameters and leaves the original weights
+  untouched. Biderman et al. (2024) summarized the effect in their title, *LoRA Learns Less and Forgets Less*: it
+  gains a little less on the target task and loses noticeably less elsewhere.
+
+**7. What SFT teaches well, and what it does not.** SFT is excellent at format, tone, length, following a fixed
+procedure and handling a narrow task consistently. It is a poor way to add facts: the model sees each fact a handful of
+times, may learn to state it confidently but inaccurately, and the facts go stale. That was the conclusion of the
+[when to fine-tune](#/learn/finetune/foundations/when-to-fine-tune) lesson, and it is why retrieval handles facts while
+fine-tuning handles behaviour.
+
+</Section>
+
+<Section kind="visual" title="Try it: find the best checkpoint">
+
+The curves below are **simulated** from formulas that reproduce the shapes seen in real runs; they are not a real
+training job. Change one setting at a time and watch where the circle (the lowest validation loss) moves.
+
+<Experiment def={sft} title="Supervised fine-tuning run">
+  <FtSftCurves />
+  <Readout title="This run" />
+</Experiment>
+
+Things to try:
+
+- **The default** (full fine-tuning, usual rate, 5 epochs, 2,000 examples): validation loss is lowest at epoch 2
+  (1.255) and ends at 1.359, while training loss keeps falling. Epochs 3 to 5 bought memorization and cost general
+  skills: 62 down to 53.9.
+- **500 examples**: the best point moves to epoch 1 and the final validation loss (2.157) is worse than where training
+  started. With **20,000 examples** the best point moves to epoch 3.5 and there is no overfitting within 5 epochs.
+- **4 × usual**: the bottom is reached at epoch 1, then validation loss climbs to 1.598, and the general score falls
+  to 44.2. **12 ×**: the run is unstable.
+- **¼ × usual**: almost the same best loss (1.254) but at epoch 4.25, and the general score stays at 59. With only 3
+  epochs, this run would be under-fitted.
+- **LoRA**: a similar best loss (1.246 at epoch 2.5), a smaller rise afterwards, and a general score of 59 instead of
+  53.9.
+
+</Section>
+
+<Section kind="code" title="Planning and running the fine-tune">
+
+First, the arithmetic of a run, early stopping, and a forgetting check:
+
+<PythonRunner example={sftPlan} title="sft_plan.py" />
+
+The run stopped at step 175 but keeps the checkpoint from step 125: early stopping needs a couple of evaluations past
+the minimum before it can tell a real rise from noise.
+
+The same plan with TRL's SFTTrainer:
+
+<Code example={sftTrain} title="sft_train.py (not run here)" />
+
+</Section>
+
+<Section kind="mistakes" title="Mistakes that look like success">
+
+<CommonMistake
+  title="Shipping the last checkpoint"
+  wrong={'trainer.train()\ntrainer.save_model("final")   # no evaluation during training'}
+  error="(no error) the model repeats training answers almost verbatim and handles new phrasings worse than expected"
+  cause="Nobody measured validation loss, so the run continued well past the best point and the last, over-fitted checkpoint was saved."
+  fix="Evaluate every few dozen steps, save at the same steps, and use load_best_model_at_end with early stopping."
+/>
+
+<CommonMistake
+  title="Using the pretraining learning rate"
+  wrong={'SFTConfig(learning_rate=3e-4, num_train_epochs=5)   # full fine-tuning'}
+  error="(no error, or a loss that jumps up after a few hundred steps) the task looks fine but general answers get noticeably worse"
+  cause="Steps sized for training from scratch overwrite what the pretrained model knew."
+  fix="Start near 2e-5 for full fine-tuning (around 2e-4 for LoRA), and compare general benchmarks before and after."
+/>
+
+<CommonMistake
+  title="Judging the fine-tune by training loss"
+  wrong={'print(trainer.state.log_history[-1]["loss"])   # 0.31, "it learned!"'}
+  error="(no error) a very low training loss and a model that is worse on real traffic"
+  cause="Training loss measures fit to examples the model has memorized; it says nothing about new inputs."
+  fix="Report validation loss and a task evaluation on held-out data; treat a widening train/validation gap as a warning."
+/>
+
+</Section>
+
+<Section kind="practice" title="An SFT run checklist">
+
+- **Hold out a validation split** after deduplication, from the same distribution as real traffic.
+- **Score the base model first** on your task evaluation and on a few general benchmarks.
+- **Start from known-good settings**: about 2e-5 (full) or 2e-4 (LoRA), cosine decay with a short warmup, 1 to 3
+  epochs as an upper limit.
+- **Evaluate four or five times per epoch**, save at the same steps, keep the best checkpoint, stop with patience 2 to 3.
+- **Compare candidates on general benchmarks** as well as the task; if forgetting is too large, lower the rate, mix in
+  general data, or switch to LoRA.
+- **Change one setting at a time**, and record each run's settings next to its curves.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={checkpointExercise}>
+  Implement early stopping: find the best checkpoint and the evaluation where training stops.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+Supervised fine-tuning reuses everything from pretraining (next-token loss, AdamW, a warmup-and-decay schedule) on a
+small set of masked conversations. Because the model already works and the data is small, the risks change: it can
+memorize its examples, which we detect as validation loss rising while training loss keeps falling, and it can forget
+general skills, which only a before-and-after benchmark reveals. A learning rate about ten times smaller than
+pretraining keeps each step gentle; frequent evaluation with best-checkpoint loading and early stopping turns the
+number of epochs into a limit instead of a guess; and more data, lower rates, replayed general data or LoRA limit
+forgetting. That last option, changing only a small set of new parameters, is also the cheapest way to fine-tune, and
+it is where we go next.
+
+Next: [LoRA: fine-tuning with small low-rank adapters](#/learn/finetune/peft/lora).
+
+</Section>

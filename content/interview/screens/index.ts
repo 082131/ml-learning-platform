@@ -4,6 +4,7 @@ import { automationScreen } from './automation';
 import { dataScreen } from './data';
 import { dataopsScreen } from './dataops';
 import { deployScreen } from './deploy';
+import { finetuneScreen } from './finetune';
 import { gitScreen } from './git';
 import { inferenceScreen } from './inference';
 import { mlScreen } from './ml';
@@ -24,6 +25,7 @@ export const screens: ScreenDef[] = [
   deployScreen,
   gitScreen,
   automationScreen,
+  finetuneScreen,
   sqlScreen,
   statsScreen,
   nlpScreen,

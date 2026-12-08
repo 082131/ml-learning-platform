@@ -1,6 +1,7 @@
 import type { InterviewQuestion, InterviewSource, RoleInfo } from '@/lib/interview/types';
 import { aiQuestions } from './questions/ai';
 import { automationQuestions } from './questions/automation';
+import { finetuneQuestions } from './questions/finetune';
 import { behavioralQuestions } from './questions/behavioral';
 import { dataQuestions } from './questions/data';
 import { dataopsQuestions } from './questions/dataops';
@@ -73,6 +74,12 @@ export const roles: RoleInfo[] = [
     loop: 'Asked in MLOps, ML platform and data engineering loops: scheduling, retries and idempotency, CI/CD for models, orchestration, webhooks and agent safety.',
   },
   {
+    id: 'finetune',
+    chip: 'Fine-tuning',
+    title: 'LLM fine-tuning and training',
+    loop: 'Asked in applied scientist, LLM engineer and GenAI platform loops: when to fine-tune, data and masking bugs, LoRA and memory, RLHF and DPO, evaluation, and a fine-tuning pipeline design round.',
+  },
+  {
     id: 'sql',
     chip: 'SQL',
     title: 'SQL and analytics',
@@ -114,6 +121,7 @@ export const questions: InterviewQuestion[] = [
   ...deployQuestions,
   ...gitQuestions,
   ...automationQuestions,
+  ...finetuneQuestions,
   ...sqlQuestions,
   ...statsQuestions,
   ...nlpQuestions,
