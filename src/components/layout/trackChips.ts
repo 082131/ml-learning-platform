@@ -10,6 +10,7 @@ const TRACK_CHIP: Record<string, string> = {
   deploy: 'Deploy',
   git: 'Git',
   automation: 'Automation',
+  sql: 'SQL',
   nlp: 'NLP',
   rl: 'RL',
 };
