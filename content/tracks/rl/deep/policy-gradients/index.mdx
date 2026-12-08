@@ -1,0 +1,253 @@
+import { pg, policyGradientPy, yourSettings } from './code';
+import { pgExercise, questions } from './quiz';
+
+<Section kind="intuition" title="Skip the price tags: adjust the habits directly">
+
+Every method so far worked the same way: first learn *how good* things are (values $V$ or $Q$), then act by picking
+whatever looks best. The policy was never stored anywhere; it was read off the value table at the last moment with an
+argmax.
+
+There is a more direct route. Think of how you would coach someone's tennis serve. You would not first build a table of
+"expected points from every possible arm angle". You would watch a serve, and if it went well, say "more of that"; if
+it went badly, "less of that". The *habit itself* is what gets adjusted, a little at a time, toward whatever worked.
+
+**Policy gradient** methods do exactly this. The policy is a set of adjustable numbers, parameters, that directly give
+the probability of each action. After acting and seeing the result, we nudge the parameters so that actions followed
+by good outcomes become **more likely**, and actions followed by bad outcomes **less likely**. No value table is
+required, and no argmax.
+
+Why bother, when Q-learning works? Three reasons that this lesson and the next one make concrete:
+
+- Sometimes the best behaviour is **genuinely random**, and an argmax can never be random.
+- With many or continuous actions (a robot's joint torques), "pick the action with the highest Q" is itself a hard
+  optimisation problem; a policy that outputs actions directly avoids it.
+- This is the family of methods that trains large language models with feedback (PPO, GRPO), which is where this track
+  is heading.
+
+</Section>
+
+<Section kind="technical" title="From preferences to probabilities to a gradient">
+
+### The big picture
+
+Make the policy a function with parameters θ that outputs action probabilities (a **softmax** over preferences) →
+define the goal as the expected return $J(\theta)$ → we cannot compute $\nabla J$ directly, but a trick turns it into an
+average of "return × gradient of log-probability of the action taken", which one sample can estimate → that is
+**REINFORCE**: after each episode, push θ along (return × ∇ log π) → the estimate is unbiased but very noisy, and
+subtracting a **baseline** removes most of the noise without changing the direction on average.
+
+### A policy you can differentiate
+
+A <Term id="policy-gradient">policy-gradient</Term> method needs a policy whose probabilities change smoothly with its
+parameters, so that "make this action a bit more likely" is a small step in parameter space. The standard choice for a
+few discrete actions is a <Term id="softmax-policy">softmax policy</Term>: keep one **preference** $\theta_a$ per action
+and turn preferences into probabilities with
+
+$$
+\pi(a) = \frac{e^{\theta_a}}{\sum_b e^{\theta_b}}
+$$
+
+You have met softmax before, turning a classifier's scores into class probabilities; here the "classes" are actions.
+Preferences can be any numbers; only their differences matter. Equal preferences mean equal probabilities; raising one
+preference by 1 multiplies that action's odds against each other action by $e \approx 2.7$. In real problems the
+preferences come from a function of the state, such as a neural network, but the update has the same form.
+
+### What we want to climb
+
+The objective is the expected return when acting with $\pi_\theta$:
+
+$$
+J(\theta) = \mathbb{E}_{\pi_\theta}[\,G\,]
+$$
+
+Gradient *ascent* would be $\theta \leftarrow \theta + \alpha \nabla_\theta J$. The difficulty: $J$ is an average over
+everything that can happen, which depends on the environment's unknown probabilities. We need a way to estimate its
+gradient from samples alone.
+
+### The log-derivative trick
+
+Take the simplest case, one decision (a bandit). Then $J(\theta) = \sum_a \pi(a)\, \bar r(a)$, where $\bar r(a)$ is
+the mean reward of action $a$. Its gradient is $\sum_a \bar r(a)\, \nabla \pi(a)$. That is not yet an average over the
+policy's choices (there is no $\pi(a)$ weighting the terms), so we cannot estimate it by sampling. Multiply and divide
+by $\pi(a)$:
+
+$$
+\nabla J = \sum_a \pi(a)\, \bar r(a)\, \frac{\nabla \pi(a)}{\pi(a)} = \mathbb{E}_{A \sim \pi}\bigl[\, \bar r(A)\, \nabla \log \pi(A) \,\bigr]
+$$
+
+because $\nabla \pi / \pi = \nabla \log \pi$ (the chain rule applied to the log). Now it *is* an average over the
+policy's own choices, so one sampled action and its observed reward give an unbiased estimate: $R \,\nabla \log \pi(A)$.
+
+What does $\nabla \log \pi(A)$ mean? It is the direction in parameter space that makes the chosen action $A$ more
+likely, fastest. The update says: **move in the direction that makes what you just did more likely, by an amount
+proportional to how good it turned out.** A big reward pushes hard toward repeating it; a negative reward pushes away.
+
+For a softmax policy, that direction has a tidy form:
+
+$$
+\frac{\partial \log \pi(A)}{\partial \theta_a} = \mathbb{1}[a = A] - \pi(a)
+$$
+
+Raise the chosen action's preference by $1 - \pi(A)$, and lower every other action's by its probability. If the chosen
+action was already almost certain, $1 - \pi(A)$ is tiny: there is little left to learn from repeating it.
+
+### REINFORCE
+
+For whole episodes, the same trick gives the update known as <Term id="reinforce">REINFORCE</Term> (Williams, 1992):
+after the episode, for each step $t$,
+
+$$
+\theta \leftarrow \theta + \alpha \, G_t \, \nabla_\theta \log \pi_\theta(A_t \mid S_t)
+$$
+
+Each action is credited with the **return that followed it**, $G_t$, not the whole episode's reward: what happened
+before the action could not have been caused by it. If you recognise the Monte Carlo idea from lesson 7, you are right:
+the real return is an unbiased but noisy signal, and it is only available once the episode ends.
+
+### The variance problem, and the baseline
+
+Here is the weakness, and you will see it in the explorer. Suppose every reward is positive, say around 10. Then every
+update pushes the chosen action *up*, strongly, whichever action it was. The better action gets pushed up a bit more
+on average, so in expectation the gradient is still correct, but each individual step is dominated by "do what you just
+did". That is enormous <Term id="variance-rl">variance</Term>: the estimates point in nearly random directions, and
+learning crawls.
+
+The fix is to subtract a <Term id="baseline-rl">baseline</Term> $b$ from the return:
+
+$$
+\theta \leftarrow \theta + \alpha \, (G_t - b) \, \nabla \log \pi(A_t \mid S_t)
+$$
+
+A natural baseline is the average return so far. Now an action is pushed up only if it did **better than usual**, and
+down if it did worse. It is the same "surprise" idea as the TD error.
+
+Why is this allowed, when it changes every single update? Because the baseline's contribution averages to zero:
+
+$$
+\mathbb{E}_{A \sim \pi}\bigl[\, b\, \nabla \log \pi(A) \,\bigr] = b \sum_a \pi(a)\, \frac{\nabla \pi(a)}{\pi(a)} = b\, \nabla \sum_a \pi(a) = b\, \nabla 1 = 0
+$$
+
+The probabilities always sum to 1, so their gradients sum to 0. Any baseline that does not depend on the action taken
+leaves the *expected* gradient unchanged and only removes noise. The best baselines estimate how good the state is, a
+value function, which is the idea behind actor–critic methods in the next lesson.
+
+### Why a random policy can be the best one
+
+Sutton and Barto's short-corridor example makes the first motivation concrete. Four cells in a row, goal on the right,
+−1 per step. In the second cell, the actions are swapped: "right" moves left and "left" moves right. And the agent
+cannot tell the cells apart: it sees the same thing everywhere, so it must use one probability of "right" in all cells.
+
+Every deterministic policy fails. "Always right" bounces between the first two cells forever; "always left" never
+leaves the first cell. A greedy value method, which always picks one action, is stuck. But a policy that goes right with
+probability $p$ reaches the goal, and the best $p$ is $2 - \sqrt 2 \approx 0.59$, for an average of about 11.7 steps
+(at $p = 0.5$ it is 12; at $p = 0.9$, 24). REINFORCE in the Python example below learns $p \approx 0.58$ on its own.
+
+Policy gradients do have costs: they need many samples, they find a local optimum rather than a guaranteed global one,
+and a step that is too large can wreck a good policy. That last problem is the one PPO, in the next lesson, was built
+to fix.
+
+</Section>
+
+<Section kind="visual" title="Try it: REINFORCE with and without a baseline">
+
+A three-armed bandit with mean rewards 0.2, 0.5 and 1.0 plus noise, and a softmax policy that starts at ⅓ per arm. The
+chart shows how likely the policy is to pick the best arm, averaged over 50 runs, for REINFORCE with a running-average
+baseline and without one.
+
+<Experiment def={pg} title="Policy gradient explorer">
+  <RlPolicyGradient />
+  <Readout title="REINFORCE" />
+</Experiment>
+
+Things to try:
+
+- **Default settings (α = 0.1, no offset)**: both curves rise together to about 0.97. The rewards are already centred
+  near 0, so the baseline has little noise to remove.
+- **Offset +10**: no arm's ranking changes, but plain REINFORCE falls apart (about 0.28 after 500 steps; it barely
+  improves on the 0.33 it started from), while the baseline version still reaches 0.97. This is the variance problem.
+- **Offset −5**: every reward is negative, so plain REINFORCE now pushes *every* chosen arm down. It still learns, but
+  slowly (0.71); the baseline version is unaffected.
+- **α = 0.5 with offset +10**: even the baseline version struggles at first (0.60 after 500 steps), because the
+  baseline starts at 0 and the first few updates are huge before it catches up. Large steps and large rewards are a
+  dangerous mix.
+- **α = 0.01**: everything is smooth and slow: both reach only 0.60 after 500 steps with no offset. With offset +10
+  plain REINFORCE still lags (0.47), but by far less than at α = 0.1, because small steps average the noise out over
+  many updates.
+
+</Section>
+
+<Section kind="code" title="Policy gradients in Python">
+
+Three parts. First, the softmax gradient formula checked against finite differences, the way you should test any
+hand-derived gradient. Second, the bandit comparison from the explorer. Third, episodic REINFORCE with a baseline on the
+short corridor, where it learns the random policy that no greedy method can represent.
+
+<PythonRunner example={policyGradientPy} title="policy_gradient.py" />
+
+The explorer's settings as calls:
+
+<Experiment def={pg} title="your settings as code" controls={false}>
+  <Code example={yourSettings} title="settings.py" />
+</Experiment>
+
+</Section>
+
+<Section kind="mistakes" title="Policy gradient mistakes">
+
+<CommonMistake
+  title="Crediting every action with the whole episode's reward"
+  wrong={'G = sum(rewards)\nfor t in range(len(actions)):\n    theta += alpha * G * grad_log_pi(t)'}
+  error="(no error) learning is much slower and noisier than it should be"
+  cause="An action cannot affect rewards that came before it, but this credits it with them anyway, adding pure noise."
+  fix="Use the return from step t onward: walk backwards and accumulate G = r + gamma * G."
+/>
+
+<CommonMistake
+  title="Gradient descent instead of ascent"
+  wrong={'theta -= alpha * (G - b) * grad_log_pi   # copied from a loss minimiser'}
+  error="(no error) the policy gets steadily worse: good actions become less likely"
+  cause="J is a reward to maximise, not a loss to minimise. Deep learning libraries minimise, so code often writes loss = −(G − b) · log π and minimises that."
+  fix="Either add the gradient of J, or minimise the negative: loss = -(G - b) * log_prob."
+/>
+
+<CommonMistake
+  title="Letting the baseline depend on the action taken"
+  wrong={'b = avg_reward[action]   # a different baseline per action'}
+  error="(no error) the policy converges to the wrong answer"
+  cause="The proof that a baseline adds no bias needs b to be the same whichever action was sampled. A per-action baseline changes the expected gradient."
+  fix="Use a baseline that depends only on the state (or nothing): a running average, or a learned V(s)."
+/>
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={pgExercise}>
+  Write a stable softmax and one REINFORCE update for a softmax policy.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain of this lesson: instead of learning values and reading off an argmax, **learn the policy directly** as a
+differentiable function, here a **softmax** over preferences. The goal is the expected return $J(\theta)$, and the
+**log-derivative trick** turns its gradient into an average of "return × ∇ log π(action)", which one sample estimates.
+**REINFORCE** follows that estimate: make what you just did more likely in proportion to how well it went. It is the
+Monte Carlo idea applied to policies, unbiased but **high-variance**, and a **baseline** subtracts the typical return so
+that only the surprise drives the update, without changing the expected direction. Directly learned policies can be
+**random** when that is best, which no greedy method can do.
+
+Two problems remain: tables and preferences do not scale to real inputs like images, and one oversized step can ruin a
+good policy. The next lesson brings in neural networks (DQN), learned baselines (actor–critic) and the clipped steps of
+PPO.
+
+Next: [Deep RL: DQN, actor-critic and PPO](#/learn/rl/deep/deep-rl).
+
+</Section>
