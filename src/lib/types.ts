@@ -10,6 +10,7 @@ export type TrackId =
   | 'deploy'
   | 'git'
   | 'automation'
+  | 'sql'
   | 'finetune'
   | 'nlp'
   | 'rl';

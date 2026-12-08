@@ -10,6 +10,7 @@ import { inferenceScreen } from './inference';
 import { mlScreen } from './ml';
 import { nlpScreen } from './nlp';
 import { pythonScreen } from './python';
+import { sqlScreen } from './sql';
 import { rlScreen } from './rl';
 
 /** One timed coding screen per role, in curriculum order. */
@@ -24,6 +25,7 @@ export const screens: ScreenDef[] = [
   gitScreen,
   automationScreen,
   finetuneScreen,
+  sqlScreen,
   nlpScreen,
   rlScreen,
 ];
