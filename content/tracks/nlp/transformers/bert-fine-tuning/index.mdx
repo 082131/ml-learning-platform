@@ -1,0 +1,232 @@
+import { bertHeadCode, finetuneCode, head, headCode } from './code';
+import { headExercise, questions } from './quiz';
+
+<Section kind="intuition" title="Hire an experienced reader instead of teaching one from scratch">
+
+Every model so far learned language from your labeled data alone. Naive Bayes saw 12 tickets and knew 51 words. An
+LSTM trained from scratch must learn from your labels what "not", "refund" and "arrived" mean, how word order works,
+and what your classes are, all at once. With a few hundred labels, that is far too much to ask.
+
+Now imagine hiring someone to sort the tickets. You would not hire a person who cannot read and teach them English
+from your 300 examples. You would hire someone who already reads well, show them a few dozen sorted tickets, and they
+would pick up your categories in an afternoon. Their reading skill came from years of reading things that had
+nothing to do with your tickets.
+
+That is <Term id="fine-tuning">fine-tuning</Term> a <Term id="pretrained-model">pretrained model</Term>, and it is
+the most important practical idea in modern NLP. A model like <Term id="bert">BERT</Term> is first trained on
+billions of words of unlabeled text (books and Wikipedia) with a task that needs no human labels. That gives it
+general reading skill: which words relate, what negation does, which "bank" is meant. Then, for your task, you add a
+tiny new layer on top and train briefly on your labels. The labels only have to teach the task, not the language.
+
+This lesson explains what BERT learns during pretraining and why, what the small added layer computes (you will
+train it yourself in the explorer), and how to choose between fine-tuning and the alternatives.
+
+</Section>
+
+<Section kind="technical" title="Pretraining, the [CLS] vector, the head, then fine-tuning">
+
+The big picture: a transformer encoder is pretrained on unlabeled text by filling in hidden words; for a task, we
+read its vector for a special [CLS] token, put a linear classification head on it, and train with cross-entropy,
+either only the head (feature extraction) or the whole network with a small learning rate (full fine-tuning).
+
+**Step 1: what BERT is.** BERT is the encoder half of the [transformer](#/learn/ml/deep/transformers), stacked 12
+times in BERT-base (about 110 million parameters, 768 numbers per token). Text is split into
+[WordPiece](#/learn/ml/deep/tokenization) tokens, and in every layer each token's vector is updated by
+[attention](#/learn/ml/deep/attention) over all the other tokens, in both directions. So the output vector for "bank"
+in "I sat on the river bank" already reflects "river". That fixes the one-vector-per-word problem of
+[word2vec](#/learn/nlp/embeddings/word2vec), and unlike an LSTM, every token reaches every other in one step.
+
+**Step 2: pretraining by filling in blanks.** How do you train a reader without labels? BERT's main pretraining
+task is <Term id="masked-language-modeling">masked language modeling</Term>: hide about 15% of the tokens and predict
+them. "my parcel never [MASK]" → "arrived". To guess right, the model has to learn grammar ("never" is followed by a
+verb), meaning (parcels arrive) and facts. Of the chosen tokens, 80% become [MASK], 10% a random token and 10% stay
+unchanged, so the model learns to produce useful vectors for every token, not only for [MASK], which never appears
+in real inputs.
+
+The natural next question: GPT also learns from unlabeled text, so why a different task? GPT predicts the *next*
+token, so it may only look left; seeing the right side would reveal the answer. Masking removes the answer from the
+input, so BERT can look at both sides. That makes BERT better at *understanding* tasks (classification, tagging,
+search) and unable to generate text fluently, while GPT-style decoders generate. The original BERT also trained on
+next-sentence prediction; RoBERTa (2019) showed it can be dropped, and then got better results by training longer on
+more data.
+
+**Step 3: the [CLS] vector.** Classification needs one vector for the whole text. BERT puts a special
+<Term id="cls-token">[CLS] token</Term> at the start of every input (and [SEP] at the end): `[CLS] my parcel never
+arrived [SEP]`. [CLS] means nothing by itself, so through attention its vector is free to collect information from
+all the other tokens. One subtlety to keep in mind: before fine-tuning, the raw [CLS] vector is a weak sentence
+summary. Sentence-BERT (Reimers and Gurevych, 2019) measured that it does worse on sentence similarity than simply
+averaging GloVe word vectors. It becomes a good summary *for your task* because fine-tuning trains it to be one.
+
+**Step 4: the classification head.** On top of the [CLS] vector h (768 numbers) we add a
+<Term id="classification-head">classification head</Term>: one weight row per class and a bias, giving one
+[logit](#/learn/ml/classical/logistic-regression) per class, then a [softmax](#/learn/ml/deep/neurons-activations):
+
+$$z = W h + b, \qquad p_c = \frac{e^{z_c}}{\sum_k e^{z_k}}, \qquad L = -\ln p_{\text{true}}$$
+
+This is multiclass logistic regression on BERT's features. For 3 ticket classes, W is 3 × 768: 2,307 parameters
+including the bias, against 109 million in the encoder. (In Hugging Face's BertForSequenceClassification, h first
+passes through BERT's small "pooler", a dense layer with tanh, and dropout; the idea is the same.)
+
+Training uses the cleanest gradient in deep learning: for softmax with cross-entropy, the gradient of the loss with
+respect to each logit is **p − y**, the predicted probability minus 1 for the true class and minus 0 for the others.
+If the head says p(positive) = 0.5 for a positive review, the error is −0.5 for "positive" and +0.5 for "negative";
+the weight update is that error times h. A confident, correct prediction has error near 0 and barely moves anything;
+a confident, wrong one moves the weights the most.
+
+**Step 5: feature extraction or full fine-tuning.** There are two ways to train.
+
+- **Feature extraction** freezes the encoder and trains only the head. It is cheap (you can compute the [CLS] vectors
+  once), safe with very little data, and it is exactly what the explorer below does. But the head can only draw
+  straight lines through the features the encoder already provides.
+- **Full fine-tuning** also backpropagates p − y into all 12 layers, so the encoder reshapes its vectors to make the
+  classes easy to separate. It is usually several points more accurate, which is why it is the default. The BERT
+  paper recommends a learning rate between 2e-5 and 5e-5 for 2 to 4 epochs: small, because the pretrained weights are
+  already good and a large rate destroys what pretraining learned (a form of catastrophic forgetting).
+
+**Step 6: when there are no labels at all.** <Term id="zero-shot-classification">Zero-shot classification</Term>
+needs no training examples. One route uses a model fine-tuned on natural language inference (NLI): for each label it
+asks "does *This ticket is about billing* follow from the text?" and ranks labels by the entailment probability.
+The other is [few-shot prompting](#/learn/ai/llm/transformers-llms) of a large language model. Both are good
+starting points and labeling assistants; a fine-tuned encoder usually wins once you have a few hundred labels, and it
+is far cheaper per prediction.
+
+</Section>
+
+<Section kind="visual" title="Try it: train a classification head">
+
+Six reviews, each with a made-up 4-number vector standing in for BERT's [CLS] output (a real one has 768 numbers;
+we chose the vectors so that the first number roughly carries sentiment). The head starts with all weights at 0 and
+is trained with full-batch gradient descent on the mean cross-entropy, exactly as in head.py below.
+
+<Experiment def={head} title="Classification head trainer">
+  <HeadView />
+  <Readout title="Head" />
+</Experiment>
+
+Things to try:
+
+- **Steps to 0.** Every logit is 0, so every probability is 0.5 and the loss is ln 2 = 0.693, the loss of a coin
+  flip. With ties, every review gets the first class, "negative", so accuracy is 50%.
+- **Steps to 1.** One step already sorts all six reviews correctly (loss 0.505). The first gradient is
+  mean((p − y) × h) = mean((0.5 − y) × h), which points straight along the direction that separates the classes.
+- **The defaults** (learning rate 1, 30 steps): loss 0.079. Look at W: the "positive" row is about
+  [2.38, −0.40, −0.12, 0.05]. The head has learned to read the first number and nearly ignore the rest.
+- **Inspect "not good" and "not bad at all".** They are the least confident (P = 0.82 for the true class, against
+  0.98 or more for the others), because their first numbers (−0.2 and 0.4) are closest to the boundary. With real
+  BERT vectors negation is in the vectors, because attention reads "not" together with "good"; with averaged word
+  vectors it would largely be lost.
+- **Learning rate 0.1 versus 5.** At 0.1, 30 steps reach only 0.346; at 5 the loss is 0.022. This toy problem is
+  easy, so a large rate is harmless here. Full fine-tuning of 110 million pretrained weights is the opposite case,
+  which is why it uses rates around 2e-5.
+
+</Section>
+
+<Section kind="code" title="The head by hand, BERT's shapes, and fine-tuning with Hugging Face">
+
+The explorer's training loop in plain Python. The p − y line is the whole backward pass:
+
+<PythonRunner example={headCode} title="head.py" />
+
+The real architecture: the bert-base-uncased shape with a 3-class head. The weights are random here (the checkpoint
+download is not available in our build environment), so the loss means nothing, but every shape and parameter count
+is the real one. Note how small the task-specific part is:
+
+<Code example={bertHeadCode} title="bert_head.py" />
+
+The standard full fine-tuning recipe with the Trainer API (transformers 5.24.1). When you load the checkpoint, the
+library reports `classifier.weight` and `classifier.bias` as MISSING, newly initialized: that is the head, which
+does not exist in the pretrained checkpoint and is exactly what training will learn. This script needs the
+checkpoint and your data, so no output is shown:
+
+<Code example={finetuneCode} title="finetune.py" />
+
+</Section>
+
+<Section kind="experiment" title="Choosing an approach for a text classifier">
+
+| Approach | Labels needed | Cost per prediction | Typical use |
+| --- | --- | --- | --- |
+| TF-IDF + logistic regression | Hundreds | Microseconds on a CPU | Baseline; topical classes where keywords decide |
+| Zero-shot (NLI model or LLM prompt) | None | High (an LLM call, or one NLI pass per label) | No labels yet; bootstrapping a labeled set |
+| BERT, feature extraction | Tens to hundreds | One encoder pass | Very few labels; many tasks sharing one encoder |
+| BERT, full fine-tuning | Hundreds to thousands | One encoder pass | The default when accuracy matters |
+| DistilBERT, fine-tuned | Same | About 60% faster than BERT-base | Latency or cost limits; keeps about 97% of BERT's quality (Sanh et al., 2019) |
+
+Two practical points. First, always build the TF-IDF baseline: on topical tasks with clear keywords it is often
+within a few points of BERT, at a tiny fraction of the cost, and if BERT does not beat it clearly, the problem is
+usually the labels. Second, BERT reads at most 512 tokens; for long documents, truncate deliberately (the start of a
+ticket usually carries the request), split into chunks and combine their predictions, or use a long-context encoder
+such as ModernBERT (8,192 tokens).
+
+</Section>
+
+<Section kind="mistakes" title="Mistakes when fine-tuning">
+
+<CommonMistake
+  title="A learning rate meant for training from scratch"
+  wrong={'TrainingArguments(learning_rate=1e-3, ...)'}
+  error="(no error) the loss falls a little, then every ticket is predicted as the most common class"
+  cause="Large updates overwrite the pretrained weights (catastrophic forgetting) before the head has learned anything useful."
+  fix="Use 2e-5 to 5e-5 with warmup, for 2 to 4 epochs, and watch the validation metric per epoch."
+/>
+
+<CommonMistake
+  title="Mismatched tokenizer and model"
+  wrong={'tokenizer = AutoTokenizer.from_pretrained("bert-base-cased")\nmodel = AutoModelForSequenceClassification.from_pretrained("bert-base-uncased", num_labels=3)'}
+  error="(no error) accuracy far below what the model should reach"
+  cause="Token ids refer to a different vocabulary, so the model reads the wrong embeddings for most tokens."
+  fix="Load the tokenizer and model from the same checkpoint name, and save them together."
+/>
+
+<CommonMistake
+  title="Silent truncation of long texts"
+  wrong={'tokenizer(texts, truncation=True, max_length=64)'}
+  error="(no error) long tickets are classified from their first 64 tokens only"
+  cause="Everything after max_length is cut, and the key sentence of a long ticket may come later."
+  fix="Measure the token-length distribution first; pick max_length to cover most texts, or chunk long ones."
+/>
+
+</Section>
+
+<Section kind="practice" title="Fine-tuning in practice">
+
+- **Baseline first:** TF-IDF + logistic regression, then a fine-tuned DistilBERT or BERT-base. Report both.
+- **Hold out properly:** a validation set for choosing epochs and learning rate, and a test set touched once.
+  Fine-tuning results vary between random seeds on small datasets, so run 3 seeds and report the spread.
+- **Save the label mapping** (id2label) with the model, and the tokenizer with it.
+- **Use zero-shot to bootstrap,** then correct its labels by hand: a few hundred corrected labels and a fine-tuned
+  model usually beat the zero-shot model.
+- **For LLM-scale fine-tuning** (instruction tuning, LoRA), the same ideas apply with different tools: a small number
+  of trainable parameters on top of a large frozen model.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={headExercise}>
+  Write softmax, the cross-entropy loss and one gradient step of a classification head.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain: training a reader from your labels alone asks those labels to teach the language and the task at once.
+Pretraining separates the two. BERT, a transformer encoder, learns to read from unlabeled text by predicting masked
+tokens from both sides, which makes its vectors contextual and bidirectional. For a task we take the vector of the
+[CLS] token, add a linear head (logits, softmax, cross-entropy), and train it with the simple p − y gradient.
+
+Feature extraction trains only the head on frozen vectors; full fine-tuning lets the same error reshape the encoder,
+with a small learning rate so pretraining is not erased. Zero-shot models work with no labels, TF-IDF remains the
+baseline to beat, and the choice between them is a trade of labels, accuracy and cost.
+
+Next: [Named-entity recognition](#/learn/nlp/tasks/ner-sequence-labeling), where the model labels every token instead
+of the whole text, and where subword tokens make labeling tricky.
+
+</Section>

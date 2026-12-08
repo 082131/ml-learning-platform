@@ -30,7 +30,8 @@ describe('content validation', () => {
       count('git'),
       count('automation'),
       count('finetune'),
+      count('nlp'),
       count('rl'),
-    ]).toEqual([55, 12, 13, 14, 9, 9, 14, 12, 13, 13]);
+    ]).toEqual([55, 12, 13, 14, 9, 9, 14, 12, 13, 12, 13]);
   });
 });

@@ -1,0 +1,212 @@
+import { sklearnCode, tfidf, tfidfCode } from './code';
+import { questions, tfidfExercise } from './quiz';
+
+<Section kind="intuition" title="Describe a document by its word counts">
+
+After preprocessing, a document is a list of tokens. A model still cannot use it: models do arithmetic, and
+arithmetic needs numbers in fixed positions. So the next question is: how do we turn a list of words of any length
+into a list of numbers of a fixed length?
+
+The simplest answer is to count. Write down every word the documents use (the vocabulary), give each word a fixed
+position, and describe each document by how many times each word appears in it. "the blender arrived late" becomes
+a 1 under "the", "blender", "arrived" and "late", and a 0 under every other word. This is called a
+<Term id="bag-of-words">bag of words</Term>, because it is as if you cut the document into words, threw them into
+a bag and shook it: you know what is in the bag, but not in which order.
+
+That sounds too crude to work, yet it captures a lot. Tickets about refunds contain "refund"; tickets about
+passwords contain "password". For many questions, *which* words appear matters more than their order. The weakness
+is just as easy to see: "dog bites man" and "man bites dog" get exactly the same counts.
+
+</Section>
+
+<Section kind="technical" title="From counts to TF-IDF weights to similarity">
+
+Here is the flow of this lesson: we count words (bag of words), which gives a matrix where common words dominate;
+we fix that by weighting each word by how rare it is (TF-IDF); then we use the weighted vectors to measure how
+similar two documents are (cosine similarity), which is all a simple search engine needs.
+
+**Step 1: the document-term matrix.** Put the count vectors of all documents under each other and you get a
+<Term id="document-term-matrix">document-term matrix</Term>: one row per document, one column per vocabulary word.
+The six help-desk messages in this lesson use 21 distinct words (scikit-learn's default tokenizer keeps words of two
+or more characters, so "a" and "I" are dropped). So the matrix has shape (6, 21): 6 rows, 21 columns.
+
+Most cells are 0: each message uses only 4 to 6 of the 21 words. In this small example 29 of 126 cells are non-zero.
+With a real vocabulary of 50,000 words, a ticket uses maybe 50, so 99.9% of cells are zero. Libraries therefore
+store it as a <Term id="sparse-matrix">sparse matrix</Term> that keeps only the non-zero entries.
+
+**Step 2: the problem with raw counts.** Raw counts treat every word as equally informative. But "the" appears in
+two of our six messages and tells us nothing about the topic, while "email" appears in one and tells us a lot.
+When we compare two documents by their counts, shared boring words count as much as shared meaningful ones. We need
+a weight that answers the question: **how much does seeing this word narrow down which document we are looking at?**
+
+**Step 3: document frequency and idf.** The <Term id="document-frequency">document frequency</Term> (df) of a word
+is the number of documents it appears in. A word with a high df is widespread and therefore weak evidence; a word
+with a low df is rare and therefore strong evidence. Inverse document frequency turns that into a multiplier that
+is big for rare words and small for common ones. scikit-learn's default formula, with n documents, is:
+
+$$\text{idf}(w) = \ln\frac{1 + n}{1 + \text{df}(w)} + 1$$
+
+Read it piece by piece. The fraction is "how many documents there are, compared with how many contain the word":
+large when the word is rare. The logarithm squashes that ratio: a word that is 1,000 times rarer gets about 6.9 added to its
+weight (ln 1000 ≈ 6.9), not a weight 1,000 times bigger, so one very rare word cannot drown out everything else. The "1 +" in the fraction acts as if one extra document contained every word,
+which avoids dividing by zero for words seen at query time but not in training. The final "+ 1" makes sure even a
+word in every document keeps a small positive weight instead of zero.
+
+With our n = 6 messages:
+
+- "email" is in 1 document: idf = ln(7/2) + 1 = 1.2528 + 1 = **2.2528**
+- "the" is in 2 documents: idf = ln(7/3) + 1 = 0.8473 + 1 = **1.8473**
+- "reset" is in 3 documents: idf = ln(7/4) + 1 = 0.5596 + 1 = **1.5596**
+
+**Step 4: TF-IDF.** The <Term id="tf-idf">TF-IDF</Term> weight of a word in a document is its term frequency (here,
+its count in that document) times its idf. So a word scores high when it is frequent in this document **and** rare
+in the collection: exactly the words that make this document distinctive.
+
+**Step 5: scale each row to length 1.** A long document has bigger numbers simply because it has more words. To
+compare documents of different lengths fairly, each row is divided by its length (the square root of the sum of
+its squared entries). Worked for message 0, "refund for a broken blender":
+
+- counts: blender 1, broken 1, for 1, refund 1 ("a" is dropped)
+- × idf: blender 1.8473, broken 2.2528, for 2.2528, refund 1.8473
+- length: √(1.8473² + 2.2528² + 2.2528² + 1.8473²) = √16.975 = 4.1201
+- ÷ length: blender **0.4484**, broken **0.5468**, for **0.5468**, refund **0.4484**
+
+Notice "broken" and "for" (each in one message) end up weighted more than "blender" and "refund" (each in two).
+
+**Step 6: comparing documents with cosine similarity.** Now that every document is a vector of length 1, how
+similar two documents are is measured by their [dot product](#/learn/ml/math/dot-product): multiply the entries for
+each word and add them up. Because both vectors have length 1, this dot product is the
+<Term id="cosine-similarity">cosine similarity</Term>: 1 means the same direction (the same words in the same
+proportions), 0 means no word in common. Only words that appear in *both* documents contribute, and rare shared
+words contribute more because their weights are larger.
+
+That is a complete search engine: turn the query into a TF-IDF vector with the same vocabulary and idf, compute
+its cosine with every document, and sort.
+
+</Section>
+
+<Section kind="visual" title="Try it: search six help-desk messages">
+
+The matrix shows every message as a row. Switch between raw counts, count × idf and final TF-IDF to see how each
+step changes the numbers. Type a query: its words are outlined in the matrix, and the bars rank the messages by
+cosine similarity.
+
+<Experiment def={tfidf} title="TF-IDF search">
+  <TfidfMatrix />
+  <Readout title="Search result" />
+</Experiment>
+
+Things to try:
+
+- **The default query "refund late blender"** ranks "the blender arrived late" first (0.5774), because it shares two
+  query words. "refund for a broken blender" also shares two, but it contains two rare words ("broken", "for") that
+  the query does not, so its vector points partly elsewhere (0.5177).
+- **Query "reset"**: three messages contain it, and they are ranked by how much of each message "reset" makes up.
+  Its idf (1.56) is the lowest of all words, because it is the most widespread.
+- **Query "refund money"**: "money" is not in the vocabulary, so it is ignored (the readout lists it). Search only
+  knows the words it was built from.
+- **Query "my parcel never came"**: only "my" and "never" match. The message about a late delivery scores 0, even
+  though a person sees it is the closest in meaning. A bag of words matches spellings, not meanings.
+
+</Section>
+
+<Section kind="code" title="TF-IDF from scratch, then with scikit-learn">
+
+Every step of the explorer in plain Python, so you can see that nothing is hidden. It prints three idf values and
+the top three results for the default query; compare them with the matrix and the bars above.
+
+<PythonRunner example={tfidfCode} title="tfidf.py" />
+
+The same thing with scikit-learn, which is what you would use in practice. Its numbers match the explorer to nine
+decimal places (this site's tests check that).
+
+<Code example={sklearnCode} title="search_sklearn.py" />
+
+</Section>
+
+<Section kind="experiment" title="What the bag cannot see">
+
+The explorer makes the strengths and limits concrete. Each limit below is the starting point of a later lesson:
+
+| What happens | Why | What fixes it |
+| --- | --- | --- |
+| "dog bites man" = "man bites dog" | No word order in a bag | [n-grams](#/learn/nlp/classic/ngram-language-models) count word pairs; [RNNs](#/learn/nlp/sequence/rnns-lstms) and transformers read in order |
+| "never came" does not match "late delivery" | Different words, same meaning | [word2vec](#/learn/nlp/embeddings/word2vec) and sentence embeddings place similar words near each other |
+| "money" is ignored | Fixed vocabulary from the training documents | Subword tokenizers can split any new word into known pieces |
+| "not good" looks positive-ish | "not" and "good" are counted separately | Bigram features ("not good" as one feature), or models that read context |
+
+Despite these limits, TF-IDF with a linear classifier is still a strong, fast baseline for text classification, and
+its successor BM25 is still used inside modern search systems, often combined with embeddings
+([hybrid search](#/learn/ai/rag/vector-db-eval) in the AI Engineer track).
+
+</Section>
+
+<Section kind="mistakes" title="Common TF-IDF mistakes">
+
+<CommonMistake
+  title="Fitting the vectorizer on the test data too"
+  wrong={'vectorizer.fit(train_docs + test_docs)'}
+  error="(no error) test scores look better than they will be in production"
+  cause="idf now includes word counts from the test documents, so information about the test set leaks into the features."
+  fix="fit on training documents only; call transform on validation, test and new documents."
+/>
+
+<CommonMistake
+  title="Refitting on every query"
+  wrong={'q = TfidfVectorizer().fit_transform(["refund late blender"])'}
+  error="ValueError: dimension mismatch (the query has 3 columns, the documents 21)"
+  cause="A new vectorizer builds a new vocabulary from the query alone, so its columns do not line up with the documents."
+  fix="Use the fitted vectorizer: vectorizer.transform([query])."
+/>
+
+<CommonMistake
+  title="Comparing raw count vectors with a dot product"
+  wrong={'scores = counts @ query_counts  # no idf, no length normalization'}
+  error="(no error) long documents full of “the” and “and” rank first"
+  cause="Without idf, common words dominate; without normalization, longer documents get larger dot products."
+  fix="Use TF-IDF with L2 normalization, so the dot product is a cosine similarity."
+/>
+
+</Section>
+
+<Section kind="practice" title="TF-IDF in real projects">
+
+- **Vocabulary limits.** `min_df=2` drops words seen in only one document (often typos); `max_features` keeps the
+  most frequent words. Both shrink the matrix and reduce noise.
+- **Bigrams.** `ngram_range=(1, 2)` adds word pairs as features, so "not good" and "no refund" become features of
+  their own. The vocabulary grows a lot, so combine it with `min_df`.
+- **`sublinear_tf=True`** replaces a count c by 1 + ln(c), so a word repeated 10 times does not count 10 times as
+  much as once.
+- **As features for a classifier.** A TF-IDF matrix plus logistic regression or a linear SVM is a fast, strong
+  baseline for any text classification task. Try it before anything bigger.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={tfidfExercise}>
+  Compute smoothed idf and rank documents for a query, the way scikit-learn does.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain: a model needs fixed-length numbers, so we count each vocabulary word in each document (bag of words),
+giving a sparse document-term matrix. Raw counts let common words dominate, so we multiply each count by idf, which
+is large for words found in few documents. Scaling each row to length 1 removes the advantage of long documents, and
+then the dot product of two rows is their cosine similarity, which ranks documents for a search query.
+
+The same matrix that powers search is also the input to the classifiers in lesson 5. Its blind spots (order,
+synonyms, unknown words) motivate everything that follows in this track.
+
+Next: [N-gram language models](#/learn/nlp/classic/ngram-language-models), which bring back a little word order by
+counting pairs of words.
+
+</Section>
