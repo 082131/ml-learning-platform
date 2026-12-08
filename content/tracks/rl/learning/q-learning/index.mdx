@@ -1,0 +1,238 @@
+import { frozenLake, q, qLearningPy, yourSettings } from './code';
+import { qExercise, questions } from './quiz';
+
+<Section kind="intuition" title="A score for every move, learned one surprise at a time">
+
+The last lesson taught an agent to estimate *how good a state is* from experience alone, with no rulebook. That is
+useful, but it stops one step short of what we actually want. Knowing that cell (0,2) is worth 0.92 does not tell you
+which way to walk from (1,2). To turn state values into a choice, you would look one step ahead: "if I go up, where do
+I land, and with what probability?" And that question needs the rulebook $P$ again, the very thing we no longer have.
+
+The fix is simple and it is the whole idea of this lesson: **instead of a value per cell, learn a value per move.** For
+every cell and every action, keep a number $Q(s, a)$: "how good is it to make *this* move from *here*, and play well
+afterwards?" Once you have those numbers, choosing is trivial: in each cell, pick the move with the highest score. No
+lookahead, no model.
+
+How do you learn these scores without the rulebook? The same way TD learned values: act, see what happens, and nudge
+the score of the move you just made toward a better guess. A move that led somewhere promising gets its score raised;
+one that led to the pit gets it lowered. Repeat for a few hundred episodes and the scores, and the arrows they imply,
+settle near the optimal ones that value iteration computed with full knowledge.
+
+That algorithm is **Q-learning**. It is the most famous algorithm in tabular RL, and the ancestor of the deep
+Q-network that learned to play Atari games, which you will meet in chapter 4.
+
+</Section>
+
+<Section kind="technical" title="From TD on values to TD on action values">
+
+### The big picture
+
+TD(0) learns $V$ from samples, but picking actions from $V$ needs $P$ → so learn $Q(s, a)$ instead, which ranks moves
+directly → update it with a TD target, using the **best** Q of the landing cell, which is the Bellman *optimality*
+equation from value iteration turned into a sample-based update → act ε-greedily so every move keeps getting tried →
+the Q table converges toward $Q^*$, and the greedy arrows toward the optimal policy.
+
+### Why Q and not V
+
+Recall the two greedy rules side by side:
+
+- Greedy from $V$: $\;\arg\max_a \sum_{s'} P(s' \mid s, a)\,[\,r + \gamma V(s')\,]$. To evaluate each action you must
+  know where it lands, and with what probability. That is a model.
+- Greedy from $Q$: $\;\arg\max_a Q(s, a)$. Each action's worth is already stored. You only compare four numbers.
+
+$Q$ has, in effect, folded the lookahead into the table. The price is size: a <Term id="q-table">Q table</Term> has
+one entry per state *and* action, four times as many numbers as $V$ on our grid, and each entry only learns when its
+own action is taken.
+
+### The Q-learning update
+
+After taking action $A_t$ in state $S_t$, observing reward $R_{t+1}$ and landing in $S_{t+1}$, <Term id="q-learning">Q-learning</Term>
+updates one entry:
+
+$$
+Q(S_t, A_t) \leftarrow Q(S_t, A_t) + \alpha \,\Bigl[\, R_{t+1} + \gamma \max_{a} Q(S_{t+1}, a) - Q(S_t, A_t) \,\Bigr]
+$$
+
+It is the TD update from the last lesson, piece by piece:
+
+- **The shape is the same**: move a fraction α toward a target. Here α is often called the
+  <Term id="learning-rate-rl">learning rate</Term>; it plays exactly the role of the step size.
+- **The target is one real step plus a guess**: the real reward $R_{t+1}$, plus the discounted worth of where we
+  landed.
+- **The one new piece is the max**. The worth of the landing cell is taken as the score of its *best* move. In words:
+  "this move is worth the reward it just gave, plus what I could get from where it put me *if I play my best from
+  there*."
+
+Compare it with value iteration's backup, $\max_a \sum_{s'} P(s' \mid s, a)[\,r + \gamma V^*(s')\,]$. The max over
+the next actions is the same "assume optimal play afterwards"; what changed is that the probability-weighted sum over
+landing cells is replaced by the single landing the agent actually experienced. Averaging over many such updates
+recovers the weighted sum, which is why Q-learning can converge to the same $Q^*$ without ever seeing $P$.
+
+### A worked update
+
+The agent is in (1,2), the cell to the left of the pit, and all its Q values there are still 0. It tries **up**, but
+slips right, into the pit. Reward: $-0.04 - 1 = -1.04$, and the episode ends. The pit is terminal, so there is no future term:
+
+$$
+Q\bigl((1,2), \text{up}\bigr) \leftarrow 0 + 0.1 \times (-1.04 - 0) = -0.104
+$$
+
+Next episode it reaches (1,2) again, tries up, and this time lands in (0,2) as intended, reward −0.04. Suppose the
+best Q in (0,2) is now 0.8 (moving right from there usually reaches the goal). Then the target is $-0.04 + 0.8 = 0.76$,
+and
+
+$$
+Q\bigl((1,2), \text{up}\bigr) \leftarrow -0.104 + 0.1 \times \bigl(0.76 - (-0.104)\bigr) = -0.018
+$$
+
+One bad slip pulled the score down, one good landing pulled it back up. Over many visits, the score settles at the
+probability-weighted mix of both: 0.8 of the time a good landing, 0.1 of the time the pit, 0.1 of the time a bump.
+That is how an agent that never sees "0.1" still learns that this move carries a 10% pit risk.
+
+### Exploration: why the agent must sometimes act badly
+
+If the agent always picked its highest-scoring move, a move that looked bad once would never be tried again, and its
+score would never be corrected. Each Q entry learns *only* when its own action is taken. So Q-learning is paired with
+the <Term id="epsilon-greedy">ε-greedy</Term> rule from the bandit lesson: with probability ε take a random action,
+otherwise the greedy one.
+
+The bandit's exploration–exploitation trade-off is back, now spread over every cell. And it has a new consequence:
+cells that are rarely *reached* get few updates of any action. In the Python run below, the cells on the agent's
+favourite route are visited about 4,700 times each in 3,000 episodes, while (2,2), off to the side, is visited 225
+times, and most of those visits chose "up". Its Q for "left", the truly optimal move, has climbed from 0 only to 0.36,
+against a true value of 0.61, so its arrow is still wrong. Nothing is broken: that entry just has not had enough
+experience. **Q-learning's knowledge is only as good as the experience behind each entry.**
+
+### Learning one policy while following another
+
+Look again at the target: it uses $\max_a Q(S_{t+1}, a)$, the greedy choice, even when the agent's next move will in
+fact be a random exploratory one. So the values Q-learning learns describe the **greedy** policy, not the ε-greedy
+behaviour that generated the data. You can see this in the explorer: even with ε = 1, a completely random walker, the
+learned arrows still point along a sensible route, because the targets ignore how badly the agent actually behaves.
+
+That property, learning about one policy from the experience of another, is called *off-policy* learning. It is
+powerful (you can learn the optimal policy from anyone's experience, even old logged data), but it has a cost that the
+next lesson makes vivid on a cliff edge.
+
+### When does it converge?
+
+The classic result (Watkins and Dayan, 1992): tabular Q-learning converges to $Q^*$ if every state–action pair keeps
+being tried infinitely often and the learning rate shrinks appropriately over time. In practice "infinitely often"
+means "often enough", and a small constant α gives estimates that hover close to $Q^*$, as in the random walk.
+
+</Section>
+
+<Section kind="visual" title="Try it: Q-learning on the slippery grid">
+
+The board shows what the agent has learned: each arrow is the action with the highest Q in that cell, each number that
+highest Q (the agent's estimate of the cell's value), red arrows those that differ from the optimal policy, and the
+highlighted cells the greedy route from the start. The learning curve below is averaged over 20 independent runs.
+
+<Experiment def={q} title="Q-learning explorer">
+  <RlQGrid />
+  <Readout title="Q-learning" />
+</Experiment>
+
+Things to try:
+
+- **Episodes 1 → 50 → 300**: after one episode the arrows are nearly random and the greedy route goes in circles. By 50
+  episodes the route to the goal is found (5 moves). Max Q at the start climbs toward the true 0.705: about 0.68 at
+  300 episodes, 0.70 at 1,000.
+- **Look at the red arrows**: with the defaults they sit in the bottom row, (2,1), (2,2) and (2,3), the cells the
+  learned route avoids. They are rarely visited, so their scores are still rough.
+- **ε = 0**: the agent never explores on purpose, yet it still finds a route. Every move costs −0.04, so a tried action
+  drops below zero while untried ones still read 0 and look more attractive; together with the slips, that is
+  exploration by accident. Do not count on it in general.
+- **ε = 0.5 and ε = 1**: the learning curve collapses (the agent is mostly walking at random), but the learned arrows
+  stay good. The curve measures how the agent *behaves*; the arrows show what it has *learned*.
+- **α = 1**: max Q at the start jumps to 0.80, above the true 0.705. Each update throws away the past and copies the
+  latest target, so the estimates believe the last lucky outcome.
+- **Slip 0**: all 9 arrows match the optimal ones and max Q at the start is exactly 0.80, five moves of −0.04 plus the
+  goal's +1.
+- **Seed**: different seeds give 6 to 8 matching arrows after 300 episodes; seed 19 even learns a route that ends in
+  the pit. Learning from random experience has luck in it, which is why the curve averages 20 runs.
+
+</Section>
+
+<Section kind="code" title="Q-learning in Python">
+
+The grid model from earlier lessons now hides behind `step`, which samples one outcome; the agent never reads the
+probabilities. `choose` is ε-greedy, and the two lines of the update are the formula above. The output shows the
+greedy arrows, the start's estimate against value iteration's 0.705, how often each cell was visited, and the
+under-trained cell (2,2).
+
+<PythonRunner example={qLearningPy} title="q_learning.py" />
+
+The explorer's settings as a call:
+
+<Experiment def={q} title="your settings as code" controls={false}>
+  <Code example={yourSettings} title="settings.py" />
+</Experiment>
+
+The same algorithm on Gymnasium's FrozenLake, a 4×4 slippery ice grid where only reaching the gift pays (1) and every
+other step pays 0. The Q table is a NumPy array, and after 20,000 episodes the greedy policy reaches the gift in about
+73% of test episodes, close to the best possible on this very slippery map. It was run with gymnasium 1.4.0; it does
+not run in the browser.
+
+<Code example={frozenLake} title="frozen_lake.py" />
+
+</Section>
+
+<Section kind="mistakes" title="Q-learning mistakes">
+
+<CommonMistake
+  title="Updating with the action you take next instead of the best one"
+  wrong={'target = r + gamma * Q[s_next][a_next]   # a_next chosen epsilon-greedily'}
+  error="(no error) the agent learns a more cautious policy than the optimal one"
+  cause="Using the next action actually taken is a different algorithm, SARSA, which learns the value of the exploring behaviour. It is not wrong, but it is not Q-learning."
+  fix="For Q-learning use max(Q[s_next].values()). The next lesson compares the two on purpose."
+/>
+
+<CommonMistake
+  title="Never exploring"
+  wrong={'a = max(MOVES, key=lambda a: Q[s][a])   # always greedy'}
+  error="(no error) the agent locks onto the first route that worked and never finds a better one"
+  cause="An action's Q only changes when that action is taken. A move that looked bad once keeps its bad score forever."
+  fix="Use ε-greedy (ε around 0.1 to 0.2), and lower ε over time if you want the final behaviour to be greedy."
+/>
+
+<CommonMistake
+  title="Judging the learned policy by the training curve"
+  wrong="The reward per episode plateaued at 0.49, so the agent only learned a 0.49 policy."
+  error="(misconception) the training curve includes the random exploratory moves"
+  cause="The Q table describes the greedy policy; the curve describes the ε-greedy behaviour that collected the data."
+  fix="Evaluate separately: run the greedy policy with ε = 0 for many episodes, as frozen_lake.py does."
+/>
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={qExercise}>
+  Write the Q-learning update and greedy action selection for a Q table stored as dictionaries.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain of this lesson: TD learned state values from experience, but **choosing** actions from $V$ needs the model
+$P$, so we learn a score per move, $Q(s, a)$, and choosing becomes "take the highest score". **Q-learning** updates one
+entry per step with a TD target, reward plus the **best** Q of the landing cell: value iteration's optimality backup
+with the weighted sum over landings replaced by the one landing that happened. Because each entry learns only when its
+action is taken, the agent must **explore** (ε-greedy), and cells it rarely reaches stay rough. Because the target uses
+the max, Q-learning learns the **greedy** policy's values even while it behaves randomly.
+
+That last point has a price. When exploration itself is dangerous, an agent that plans as if it will never make a
+random move can keep walking along the edge. The next lesson shows this on a cliff, and the on-policy alternative that
+avoids it.
+
+Next: [SARSA vs Q-learning: on-policy and off-policy](#/learn/rl/learning/sarsa-vs-q-learning).
+
+</Section>

@@ -9,7 +9,9 @@ import { deployQuestions } from './questions/deploy';
 import { gitQuestions } from './questions/git';
 import { inferenceQuestions } from './questions/inference';
 import { mlQuestions } from './questions/ml';
+import { nlpQuestions } from './questions/nlp';
 import { pythonQuestions } from './questions/python';
+import { rlQuestions } from './questions/rl';
 
 export { getScreen, screens } from './screens';
 
@@ -70,10 +72,22 @@ export const roles: RoleInfo[] = [
     loop: 'Asked in MLOps, ML platform and data engineering loops: scheduling, retries and idempotency, CI/CD for models, orchestration, webhooks and agent safety.',
   },
   {
+    id: 'nlp',
+    chip: 'NLP',
+    title: 'NLP engineer',
+    loop: 'Asked in NLP engineer, applied scientist and ML engineer loops: representations, sequence models, fine-tuning, evaluation of classifiers, taggers and generated text, and a text-system design round.',
+  },
+  {
     id: 'cloud',
     chip: 'Cloud',
     title: 'Cloud for ML',
     loop: 'Asked in ML engineer, MLOps and ML platform loops: GPU sizing, spot and checkpoints, IAM and networking, data loading from object storage, managed services, cost control and Terraform.',
+  },
+  {
+    id: 'rl',
+    chip: 'RL',
+    title: 'Reinforcement learning',
+    loop: 'Asked in RL research engineer, recommender and LLM post-training loops: RL fundamentals, implementing an algorithm from scratch (DQN, PPO, GAE), off-policy evaluation, RLHF and DPO, and an applied design round.',
   },
   {
     id: 'behavioral',
@@ -93,7 +107,9 @@ export const questions: InterviewQuestion[] = [
   ...deployQuestions,
   ...gitQuestions,
   ...automationQuestions,
+  ...nlpQuestions,
   ...cloudQuestions,
+  ...rlQuestions,
   ...behavioralQuestions,
 ];
 

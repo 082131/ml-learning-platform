@@ -1,0 +1,250 @@
+import { lstmCode, rnn, rnnCode, torchLstmCode } from './code';
+import { questions, rnnExercise } from './quiz';
+
+<Section kind="intuition" title="Reading with a running summary">
+
+Read these two support tickets: "the refund arrived, not the parcel" and "the parcel arrived, not the refund". They
+contain exactly the same words, so every model so far (bag of words, TF-IDF, Naive Bayes, averaged word2vec vectors)
+gives them exactly the same representation. Yet one is a delivery problem and the other a billing problem. The
+difference is entirely in the order.
+
+How do you read them? Word by word, keeping a running idea of what the sentence is about. After "the refund
+arrived" you think "billing, resolved"; then "not the parcel" updates that to "the parcel is missing". You never
+reread the start; you carry a summary forward and change it with each new word.
+
+A <Term id="recurrent-neural-network">recurrent neural network</Term> (RNN) does the same. It keeps a short vector,
+the <Term id="hidden-state">hidden state</Term>, and updates it once per word with the same small set of weights.
+After the last word, the hidden state is a summary of the whole sentence, in order, and a classifier can read it.
+
+This lesson builds that idea, finds the problem it runs into (the summary forgets early words, and worse, training
+cannot even *learn* to remember them), and then shows how the LSTM fixes it. That problem and its fix are the bridge
+to attention and transformers, so they are worth understanding precisely.
+
+</Section>
+
+<Section kind="technical" title="From a running state to a vanishing gradient, and the LSTM fix">
+
+The big picture: an RNN applies one update rule per word; training it means backpropagating through every step;
+that backward pass multiplies one slope per step, so the signal reaching early words shrinks exponentially; the LSTM
+adds a memory path where the multiplier is a learned "keep" gate that can stay near 1.
+
+**Step 1: the update rule.** Each word first becomes a vector x_t (an [embedding](#/learn/ml/deep/embeddings), as in
+the last lesson). The RNN then computes the new state from the old state and the current word:
+
+$$h_t = \tanh(W h_{t-1} + U x_t + b)$$
+
+Read it as a recipe. W h_(t−1) is "what I remember, transformed"; U x_t is "what this word adds"; b is a constant
+offset; and [tanh](#/learn/ml/deep/neurons-activations) squashes the result into (−1, 1) so the state cannot grow
+without bound. The state starts at h_0 = 0. The same W, U and b are used at every step, which is why one model can
+read a 3-word ticket and a 300-word ticket: it just applies the rule more times.
+
+To make every number visible, the explorer uses a "network" with a one-number state, w as its recurrent weight,
+u = 1 and b = 0. The first word has input 1 (it carries the signal we want to remember) and every later word has
+input 0. Then h_1 = tanh(1) = 0.762. With w = 0.8, h_2 = tanh(0.8 × 0.762) = 0.544, h_3 = tanh(0.8 × 0.544) = 0.409,
+and so on. After 20 words, h_20 = 0.0084. The memory of word 1 is still there, but it has faded by a factor of about
+90.
+
+**Step 2: how an RNN learns.** Suppose the label depends on the first word (the ticket started with "refund"). The
+loss is computed from the last state h_T, and to update the weights that read word 1, the gradient must travel back
+from h_T to h_1. This is ordinary [backpropagation](#/learn/ml/deep/backpropagation), applied to the network
+"unrolled" over time: a 20-word sentence is a 20-layer network whose layers all share weights. It is called
+backpropagation through time.
+
+**Step 3: why the gradient vanishes.** By the chain rule, the effect of h_1 on h_T is a product of one local slope
+per step:
+
+$$\frac{\partial h_T}{\partial h_1} = \prod_{k=2}^{T} w \cdot (1 - h_k^2)$$
+
+Each factor answers "if the previous state moved a little, how much would this state move?". It is w (how much of
+the old state is passed on) times the slope of tanh at that point, 1 − h_k². The slope of tanh is at most 1 and is
+smaller whenever the state is away from 0. So with w = 0.8, every factor is at most 0.8, and after 19 steps the
+product is at most 0.8^19 = 0.014. In the explorer it is 0.0064. With w = 0.5 it is 1.6 × 10^−6: word 1 is
+effectively invisible to training.
+
+The natural next question is: "then make w bigger". Try w = 1.5. Now the state is pushed towards ±1 and stays there
+(h_20 = 0.859: the memory is actually kept!). But at h = 0.86, the tanh slope 1 − h² is only 0.26, and
+1.5 × 0.26 = 0.39 per step, so the gradient is 3 × 10^−8, worse than before. This is the key subtlety:
+**remembering a value is not the same as being able to learn from it.** A saturated state holds information, but
+small changes to the early input no longer change the output, so gradient descent cannot use it. And if the slope
+per step were above 1, the product would explode instead, which is why RNN training also uses gradient clipping.
+Bengio et al. (1994) showed that this squeeze is not bad luck: a plain RNN that stores information robustly must
+have per-step slopes below 1, so its gradients over long distances must vanish.
+
+**Step 4: the LSTM's idea.** The problem is that the memory passes through a squashing function and a weight at
+every step. The <Term id="lstm">LSTM</Term> (long short-term memory, Hochreiter and Schmidhuber, 1997) adds a second
+state, the cell state c_t, which is updated without squashing:
+
+$$c_t = f_t \cdot c_{t-1} + i_t \cdot g_t \qquad h_t = o_t \cdot \tanh(c_t)$$
+
+Three gates control it, each a number between 0 and 1 computed from the current word and the previous h with its own
+weights and a sigmoid:
+
+- The <Term id="forget-gate">forget gate</Term> f_t: how much of the old memory to keep (1 = all of it).
+- The input gate i_t: how much of the new candidate content g_t (a tanh of the word and h, in (−1, 1)) to write.
+- The output gate o_t: how much of the memory to show in h_t, which is what the next layer and the next step see.
+
+Now the derivative of c_T with respect to c_1 along the cell path is just the product of the forget gates,
+f_2 × f_3 × … × f_T. No tanh slope, no shared weight raised to a power. If the model learns f ≈ 1 for a memory slot,
+the gradient flows back almost unchanged: with f = 0.95 over 19 steps it is 0.95^19 = 0.38, against the RNN's
+0.0064. The gates make keeping a decision the model learns per slot and per word, instead of a side effect of one
+weight.
+
+**Two things that are easy to mix up.** First, the hidden state h and the cell state c. c is the long-term memory,
+changed by gated adding; h is a filtered view of it, recomputed at every step, and it is what you read out. Second,
+"the LSTM solves vanishing gradients" is only half true. It provides a path where gradients *can* survive; they only
+do if the forget gates are near 1. With default initialisation the forget gate starts near σ(0) = 0.5, which halves
+the memory every step. That is why practitioners initialise the forget-gate bias to 1 or more (Jozefowicz et al.,
+2015), and you will see the effect in the PyTorch run below. The GRU is a lighter cousin with two gates that works
+about as well in most text tasks.
+
+**What RNNs still cannot do well.** Even an LSTM reads one word at a time, so a 500-word document needs 500
+sequential steps that cannot run in parallel, and everything must pass through one fixed-size vector. The next
+lesson shows where that bottleneck hurts most (translation, where the whole input must be squeezed into one state
+before writing the output) and how attention removes it.
+
+</Section>
+
+<Section kind="visual" title="Try it: watch the gradient fade">
+
+Word 1 has input 1; every later word has input 0. The chart shows how much of the gradient from the last word
+reaches each earlier word, on a log scale (−2 means 1/100, −6 means one millionth), for the one-number RNN and for an
+LSTM cell path whose forget gate is fixed at f. The table traces the hidden state for the first steps.
+
+<Experiment def={rnn} title="Vanishing gradient explorer">
+  <RnnGradient />
+  <Readout title="After the last word" />
+</Experiment>
+
+Things to try:
+
+- **The defaults** (w 0.8, f 0.95, 20 words): the RNN line falls steadily, to 6.4 × 10^−3 at word 1; the LSTM line
+  ends at 0.38. On a log scale a constant factor per step is a straight line, so the slope of each line *is* its
+  per-step factor.
+- **w down to 0.5.** The RNN line falls much faster (1.6 × 10^−6). A smaller w forgets faster in the forward pass
+  and passes less gradient back.
+- **w up to 1.5.** The state saturates: h_T is 0.86, so word 1's information is kept. Yet the gradient drops to
+  3 × 10^−8, because the slope of tanh near ±1 is almost 0. Holding a value and learning from it are different things.
+- **w = 1, f = 0.99.** The best a plain RNN does here is about 0.04 after 19 steps; the LSTM path keeps 0.83.
+- **Length to 40.** Both lines keep falling, but the RNN at w 0.8 reaches 7 × 10^−5 while the LSTM at f 0.95 is
+  still at 0.14. Now set f to 0.5: the LSTM forgets as badly as the RNN. The cell path only helps if the gate keeps.
+
+<Callout kind="simplification">
+The LSTM line uses one fixed forget value for every step and shows only the cell path. A real LSTM computes f_t per
+word and per memory slot, and gradients also flow through h_t and the gates. The point that survives is that the
+cell path's multiplier is f_t alone, which the model can learn to keep near 1.
+</Callout>
+
+</Section>
+
+<Section kind="code" title="The RNN by hand, the cell path, and an LSTM in PyTorch">
+
+First the one-number RNN and its gradient chain, for three values of w. Compare the last column with the explorer:
+
+<PythonRunner example={rnnCode} title="rnn.py" />
+
+Next the LSTM's cell path alone: keep a fraction f of the memory, add the new input. With f near 1 the first word's
+signal is still large after 20 steps, and so is its gradient:
+
+<PythonRunner example={lstmCode} title="lstm_memory.py" />
+
+In practice you use `nn.LSTM`. This is a ticket classifier (embedding → LSTM → linear head on the last hidden state),
+followed by a real measurement on 64-unit cells: the size of the gradient that reaches the first of 60 words. Note
+the middle line: a default LSTM vanishes almost as badly as the RNN, until the forget-gate bias is raised:
+
+<Code example={torchLstmCode} title="lstm_classifier.py" />
+
+</Section>
+
+<Section kind="experiment" title="RNNs, LSTMs and transformers: when each one makes sense">
+
+| | Plain RNN | LSTM / GRU | Transformer |
+| --- | --- | --- | --- |
+| How earlier words are reached | Through every step in between | Through a gated memory path | Directly, by attention |
+| Long-range learning | Weak beyond ~10 to 20 steps | Good up to a few hundred steps | Limited by the context window |
+| Parallel over the words | No | No | Yes, during training |
+| Memory per step at inference | Constant | Constant | Grows with the text (the KV cache) |
+
+From about 2014 to 2018, LSTMs were the standard model for text: translation, tagging, speech recognition, language
+modeling. Transformers replaced them for most tasks because attention reaches any earlier word in one step and
+because training parallelises over the whole sequence on GPUs. The [attention lesson](#/learn/ml/deep/attention)
+shows the mechanism.
+
+Recurrence has not disappeared, though. Its constant memory per step is attractive for very long or streaming inputs
+and for small devices, and recent "state-space" models (such as Mamba) revisit the RNN idea with updates that can be
+computed in parallel. Understanding why plain RNNs forget is the clearest way to understand what those models and
+attention are designed to avoid.
+
+</Section>
+
+<Section kind="mistakes" title="Mistakes with recurrent models">
+
+<CommonMistake
+  title="Reading the wrong output for classification"
+  wrong={'out, (h_n, c_n) = lstm(x)\nlogits = head(out[:, 0])   # the first step'}
+  error="(no error) accuracy near chance: the first step has only seen one word"
+  cause="out[:, t] is the state after word t. With padding at the end, out[:, -1] can also be a padding step."
+  fix="Use h_n[-1] with packed sequences (nn.utils.rnn.pack_padded_sequence), or pool out over the real, unpadded steps."
+/>
+
+<CommonMistake
+  title="Mixing up batch and time"
+  wrong={'lstm = nn.LSTM(32, 64)        # batch_first=False by default\nout, _ = lstm(x)              # x is (batch, words, 32)'}
+  error="(no error) the model reads each position across the batch as a sequence"
+  cause="PyTorch's default layout is (words, batch, features); when sizes happen to fit, nothing complains."
+  fix="Pass batch_first=True, or permute the input, and assert the shapes once."
+/>
+
+<CommonMistake
+  title="Training an RNN without gradient clipping"
+  wrong="loss.backward(); optimizer.step()"
+  error="(no error) the loss suddenly jumps to nan after hundreds of good steps"
+  cause="When per-step slopes exceed 1 the gradient grows exponentially with length (exploding gradient)."
+  fix="Clip the gradient norm before the step: torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)."
+/>
+
+</Section>
+
+<Section kind="practice" title="Recurrent models in practice">
+
+- **Start from pretrained transformers for accuracy.** For most text tasks today, a fine-tuned encoder beats an LSTM
+  trained from scratch, often with far less labeled data (two lessons from now).
+- **Use LSTMs where constant memory matters:** streaming input, on-device models, or very long sequences where the
+  cost of attention is too high.
+- **If you train one:** use embeddings (pretrained if possible), `batch_first=True`, packed sequences for padding,
+  gradient clipping, and a positive forget-gate bias. A bidirectional LSTM (one pass left to right, one right to
+  left) is usual for tagging, where the whole sentence is available.
+- **Check the long-range behaviour.** Evaluate separately on short and long inputs; a drop on long ones is the
+  vanishing gradient showing up in practice.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={rnnExercise}>
+  Run an RNN step by step and measure how much gradient reaches the first word.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain: bag-of-words models ignore order, so "refund arrived, not the parcel" and its reverse look identical. An
+RNN reads in order, updating a fixed-size hidden state with the same weights at every word. Training it means
+backpropagating through every step, and the chain rule turns that into a product of one slope per step, w × tanh′,
+which shrinks exponentially (or explodes) with distance. Even a saturated state that remembers a value passes almost
+no gradient, so a plain RNN cannot learn long-range patterns.
+
+The LSTM adds a cell state updated by gated keeping and adding. Along that path the multiplier is the forget gate,
+which the model can learn to hold near 1 (helped by a positive forget-gate bias), so gradients survive for hundreds
+of steps. What remains is sequential reading and a single fixed-size summary, the bottleneck that attention removes.
+
+Next: [Seq2seq and decoding](#/learn/nlp/sequence/seq2seq-decoding), where a model writes text word by word and
+we must choose which words to write.
+
+</Section>

@@ -681,6 +681,74 @@ export const tracks: Track[] = [
     ],
   },
   {
+    id: 'nlp',
+    title: 'Natural Language Processing',
+    code: 'T.13',
+    summary:
+      'How computers read text, from first principles to transformers: cleaning and splitting text, bag of words and TF-IDF, n-gram language models, Naive Bayes classifiers, word2vec, RNNs and LSTMs, sequence-to-sequence decoding with beam search, fine-tuning encoders, named-entity recognition, and how to evaluate summaries, with hands-on labs in every lesson.',
+    chapters: [
+      {
+        id: 'foundations',
+        title: 'What NLP is',
+        level: 'beginner',
+        lessons: [{ id: 'nlp/foundations/nlp-task-map', status: 'written' }],
+      },
+      {
+        id: 'text',
+        title: 'Preparing text',
+        level: 'beginner',
+        lessons: [{ id: 'nlp/text/preprocessing', status: 'written' }],
+      },
+      {
+        id: 'classic',
+        title: 'Classic NLP: counting words',
+        level: 'beginner',
+        lessons: [
+          { id: 'nlp/classic/bag-of-words-tfidf', status: 'written' },
+          { id: 'nlp/classic/ngram-language-models', status: 'written' },
+          { id: 'nlp/classic/naive-bayes-classifier', status: 'written' },
+        ],
+      },
+      {
+        id: 'embeddings',
+        title: 'Word embeddings',
+        level: 'intermediate',
+        lessons: [{ id: 'nlp/embeddings/word2vec', status: 'written' }],
+      },
+      {
+        id: 'sequence',
+        title: 'Sequence models',
+        level: 'intermediate',
+        lessons: [
+          { id: 'nlp/sequence/rnns-lstms', status: 'written' },
+          { id: 'nlp/sequence/seq2seq-decoding', status: 'written' },
+        ],
+      },
+      {
+        id: 'transformers',
+        title: 'Transformers for NLP tasks',
+        level: 'advanced',
+        lessons: [{ id: 'nlp/transformers/bert-fine-tuning', status: 'written' }],
+      },
+      {
+        id: 'tasks',
+        title: 'Core NLP tasks and their evaluation',
+        level: 'advanced',
+        lessons: [
+          { id: 'nlp/tasks/ner-sequence-labeling', status: 'written' },
+          { id: 'nlp/tasks/summarization-evaluation', status: 'written' },
+        ],
+      },
+      {
+        id: 'capstone',
+        title: 'Capstone',
+        level: 'advanced',
+        project: 'nlp/capstone/support-ticket-nlp',
+        lessons: [{ id: 'nlp/capstone/support-ticket-nlp', status: 'written' }],
+      },
+    ],
+  },
+  {
     id: 'cloud',
     title: 'Cloud for ML',
     code: 'T.14',
@@ -740,6 +808,67 @@ export const tracks: Track[] = [
         level: 'advanced',
         project: 'cloud/capstone/fine-tune-and-serve',
         lessons: [{ id: 'cloud/capstone/fine-tune-and-serve', status: 'written' }],
+      },
+    ],
+  },
+  {
+    id: 'rl',
+    title: 'Reinforcement Learning Basics',
+    code: 'T.15',
+    summary:
+      'Learn how an agent learns by trial and error: rewards and returns, exploration with bandits, Markov decision processes, value functions and the Bellman equation, value iteration, Monte Carlo and TD learning, Q-learning and SARSA, policy gradients, deep RL (DQN, actor-critic, PPO), and how RL tunes large language models (RLHF, DPO, GRPO). Interactive grid worlds throughout.',
+    chapters: [
+      {
+        id: 'foundations',
+        title: 'Agents, rewards and exploration',
+        level: 'beginner',
+        lessons: [
+          { id: 'rl/foundations/agents-rewards', status: 'written' },
+          { id: 'rl/foundations/returns-discounting', status: 'written' },
+          { id: 'rl/foundations/bandits-exploration', status: 'written' },
+        ],
+      },
+      {
+        id: 'mdp',
+        title: 'Planning with a model: MDPs',
+        level: 'intermediate',
+        lessons: [
+          { id: 'rl/mdp/markov-decision-processes', status: 'written' },
+          { id: 'rl/mdp/value-functions', status: 'written' },
+          { id: 'rl/mdp/value-iteration', status: 'written' },
+        ],
+      },
+      {
+        id: 'learning',
+        title: 'Learning from experience',
+        level: 'intermediate',
+        lessons: [
+          { id: 'rl/learning/monte-carlo-td', status: 'written' },
+          { id: 'rl/learning/q-learning', status: 'written' },
+          { id: 'rl/learning/sarsa-vs-q-learning', status: 'written' },
+        ],
+      },
+      {
+        id: 'deep',
+        title: 'Policy gradients and deep RL',
+        level: 'advanced',
+        lessons: [
+          { id: 'rl/deep/policy-gradients', status: 'written' },
+          { id: 'rl/deep/deep-rl', status: 'written' },
+        ],
+      },
+      {
+        id: 'llms',
+        title: 'RL for language models',
+        level: 'advanced',
+        lessons: [{ id: 'rl/llms/rl-for-llms', status: 'written' }],
+      },
+      {
+        id: 'capstone',
+        title: 'Capstone',
+        level: 'advanced',
+        project: 'rl/capstone/gridworld-agent',
+        lessons: [{ id: 'rl/capstone/gridworld-agent', status: 'written' }],
       },
     ],
   },

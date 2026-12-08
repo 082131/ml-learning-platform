@@ -1,0 +1,218 @@
+import { gensimCode, sgnsStepCode, skipgramCode, w2v } from './code';
+import { pairsExercise, questions } from './quiz';
+
+<Section kind="intuition" title="You can guess a word from its neighbours">
+
+Read this sentence: "I poured some *tezgüino* into a glass and drank it with dinner." You have never seen the word
+tezgüino, yet you already know a lot about it: it is a liquid, people drink it, probably something like wine or
+beer. You learned that from the words around it, not from a dictionary.
+
+That is the idea behind word vectors, and it has a name: the <Term id="distributional-hypothesis">distributional
+hypothesis</Term>, "you shall know a word by the company it keeps". Words that appear in similar contexts tend to
+have similar meanings. "cat" and "dog" both show up next to "the", "chases", "drinks", "eats"; "bread" and "cheese"
+both show up next to "eat" and "and".
+
+Why do we need this? Remember the main weakness of [TF-IDF](#/learn/nlp/classic/bag-of-words-tfidf): every word is
+its own column, so "superb" and "excellent" are as unrelated as "superb" and "refund". A model that learned
+"excellent is positive" knows nothing about "superb". If instead every word were a short list of numbers (a vector),
+and similar words had similar vectors, then whatever a model learns about one word would carry over to its
+neighbours. <Term id="word2vec">word2vec</Term> is the method that made learning such vectors fast and practical,
+using nothing but raw, unlabeled text.
+
+</Section>
+
+<Section kind="technical" title="From neighbouring words to vectors">
+
+The big picture: we turn raw text into (word, neighbour) pairs; we set up a tiny prediction game, "is this a real
+neighbour or a random word?"; we play that game millions of times, nudging vectors after each round; and the vectors
+we end up with place words that share neighbours close together. The prediction game itself is thrown away; the
+vectors are the product.
+
+**Step 1: training pairs from a window.** <Term id="skip-gram">Skip-gram</Term> slides over every sentence and, for
+each word (the center), pairs it with every word up to `window` positions away (its context). With window = 2, the
+sentence "the cat chases the mouse" gives, for the center "cat": (cat, the), (cat, chases), (cat, the). Every
+sentence becomes dozens of pairs, and none of this needs a human label: the text labels itself. This is why
+word2vec can learn from billions of words.
+
+The window size changes what "similar" means. A small window (1 or 2) sees the words right next to a word, which
+mostly tells you what can *replace* it: "the ___ chases" fits cat and dog, so they become similar. A large window
+(5 to 10) sees the whole topic, so "cat" becomes similar to "vet" and "litter" too.
+
+**Step 2: two vectors per word, and a score for a pair.** Every word gets two vectors of the same length d (100 to
+300 in practice, 2 to 16 in the explorer): a center vector v and a context vector u. Why two? With only one, the
+easiest way to score "a word appears near itself" high would be to make every vector long, which teaches nothing.
+The score of a pair is the [dot product](#/learn/ml/math/dot-product) v_center · u_context, squashed into a
+probability by the sigmoid, σ(x) = 1/(1 + e^(−x)):
+
+$$P(\text{real pair}) = \sigma(v_{\text{center}} \cdot u_{\text{context}})$$
+
+A large positive dot product means the vectors point the same way, so the model says "yes, these go together".
+
+**Step 3: the game, with negative sampling.** If we only showed real pairs, the model could cheat by making every
+dot product huge. So for every real pair we also draw k random words from the vocabulary (the "negatives") and train
+the model to say "no" to them. This is <Term id="negative-sampling">negative sampling</Term>. For the real pair the
+target is 1; for each noise pair it is 0. The loss for one real pair and its noise words is:
+
+$$L = -\ln \sigma(v \cdot u_{\text{real}}) - \sum_{\text{noise}} \ln \sigma(-v \cdot u_{\text{noise}})$$
+
+Read it as two penalties: the first is large when the model gives the real neighbour a low probability; the
+second is large when it gives random words a high one. (σ(−x) = 1 − σ(x), so the second term is "−ln of the
+probability that the noise pair is fake".)
+
+**Step 4: the update.** Taking the gradient (as in [the chain-rule lesson](#/learn/ml/math/gradients-chain-rule))
+gives a simple rule. For each pair, compute the error: label − prediction (1 − σ for the real pair, 0 − σ for noise
+pairs). Then move each context vector by learning rate × error × v_center, and move v_center by learning rate × the
+sum of error × u. In plain words: the real neighbour's vector moves towards the center word, noise vectors move away,
+and the center word moves towards its real neighbours and away from the noise.
+
+**Step 5: why similar words end up similar.** "cat" and "dog" are both pulled towards the context vectors of "the",
+"chases", "drinks" and "eats", over and over. Two vectors pulled towards the same targets end up pointing in similar
+directions, so their cosine similarity becomes high. Nobody told the model that cats and dogs are both animals; it
+followed from their shared neighbours. That is the distributional hypothesis, turned into gradient descent.
+
+**What the vectors are and are not.** After training, each center vector is the word's
+<Term id="embedding">embedding</Term>: the same kind of row-of-a-table you met in the
+[embeddings lesson](#/learn/ml/deep/embeddings). A word2vec vector has one fixed value per word, so "bank" (river) and
+"bank" (money) share one vector that mixes both meanings. Contextual models (transformers) fix that by computing a
+different vector for each occurrence, depending on the sentence; that is the step from this lesson to
+[BERT](#/learn/nlp/transformers/bert-fine-tuning).
+
+</Section>
+
+<Section kind="visual" title="Try it: train word vectors in your browser">
+
+The corpus is ten tiny sentences about cats, dogs, mice and food. Each change retrains skip-gram with negative
+sampling from scratch (3 noise words per pair, learning rate 0.05, seeded so results repeat). The left panel shows
+what the training data says about a word (its neighbour counts); the right panel shows what the learned vectors say
+(its nearest words by cosine similarity). One simplification: the explorer draws noise words uniformly from the
+vocabulary, while real word2vec draws them in proportion to count^0.75, so frequent words are picked as noise more
+often (but less often than their raw frequency would suggest).
+
+<Experiment def={w2v} title="word2vec trainer">
+  <W2vView />
+  <Readout title="Training" />
+</Experiment>
+
+Things to try:
+
+- **"cat" with the defaults** (window 2, 150 epochs, size 10): nearest are "mouse" (0.90) and "dog" (0.61). Both
+  share many neighbours with "cat" ("the", "chases", "eats"), so the vectors agree with the counts on the left.
+- **Epochs to 0.** The vectors are random, and the neighbours are meaningless. Every bit of structure you saw came
+  from training.
+- **"bread", then "milk".** Food words drift towards "eat" and "drink", the words they appear next to, and towards
+  each other. With ten sentences the picture is rough: some neighbours are only there by chance.
+- **Change the seed.** The exact similarities change, because the random starting vectors and noise words change.
+  Structure that survives several seeds is real; structure that does not is noise.
+- **Vector size 2.** Two numbers per word are too few to keep 15 words apart, so unrelated words get squeezed
+  together. Real systems use 100 to 300.
+
+</Section>
+
+<Section kind="code" title="Pairs, one update, and gensim">
+
+First, the training pairs. With window 1 the three sentences give 20 pairs; with window 2, "cat" has "the" as a
+neighbour 3 times:
+
+<PythonRunner example={skipgramCode} title="skipgram.py" />
+
+Next, three rounds of the game for a single real pair (cat, chases) and a single noise pair (cat, bread), with
+2-number vectors so you can follow every value. The real pair's probability rises and the noise pair's falls, which
+is the whole training process in miniature:
+
+<PythonRunner example={sgnsStepCode} title="sgns_step.py" />
+
+In practice you use gensim. This was run on the same ten sentences. The first result shows how library defaults
+tuned for huge corpora can quietly fail on tiny ones:
+
+<Code example={gensimCode} title="train_w2v.py" />
+
+</Section>
+
+<Section kind="experiment" title="Analogies, biases and what word vectors are used for">
+
+**Analogies.** With vectors trained on billions of words, simple arithmetic captures some relations: the vector
+king − man + woman lands near queen, and Paris − France + Italy near Rome (Mikolov et al., 2013). This works because
+consistent relations (male to female, country to capital) become consistent directions in the space. It is an
+eye-catching result, but it works far less reliably than its fame suggests, and on a ten-sentence corpus it does not
+work at all.
+
+**Biases.** Vectors learn whatever the text says, including stereotypes. Bolukbasi et al. (2016) showed that
+vectors trained on news text completed "man is to computer programmer as woman is to ..." with "homemaker". Any
+system built on embeddings inherits these patterns unless someone measures and corrects them.
+
+**Uses.** Pretrained word vectors (word2vec, GloVe, fastText) were the standard input layer for NLP models from 2013
+until contextual models took over around 2018. They are still useful for fast similarity search over words, for
+expanding keyword lists ("refund" → "reimbursement", "money back"), and as features when compute is tight.
+fastText adds vectors for character pieces, so it can build a vector even for a word it never saw.
+
+</Section>
+
+<Section kind="mistakes" title="Mistakes with word vectors">
+
+<CommonMistake
+  title="Training word2vec on a tiny corpus and trusting the neighbours"
+  wrong="Train on 2,000 support tickets and use the nearest neighbours to build a synonym list."
+  error="(no error) “refund” is nearest to “tuesday” and “the”"
+  cause="With little text, most words have only a few contexts, so their vectors are mostly random starting values and chance."
+  fix="Start from vectors pretrained on large text (or fastText), and only fine-tune on your own data; check neighbours across several seeds."
+/>
+
+<CommonMistake
+  title="Averaging word vectors and expecting sentence meaning"
+  wrong={'sentence_vec = mean(vectors[w] for w in "not good at all".split())'}
+  error="(no error) “not good” and “good” get almost the same vector"
+  cause="An average is a bag of words in vector form: order and negation disappear."
+  fix="Use a model trained for sentence embeddings (see the AI Engineer track's tokens and embeddings lesson) or a contextual encoder."
+/>
+
+<CommonMistake
+  title="Comparing vectors from two separately trained models"
+  wrong={'cosine(model_a.wv["cat"], model_b.wv["cat"])  # 0.02, so "cat" changed meaning?'}
+  error="(no error) a meaningless number"
+  cause="Each training run ends in a different rotation of the space. Only distances within one model are meaningful."
+  fix="Compare neighbour lists, or align the two spaces first (for example with orthogonal Procrustes)."
+/>
+
+</Section>
+
+<Section kind="practice" title="Word vectors in practice">
+
+- **Use pretrained vectors.** Trained on billions of words, they know far more than your data can teach. Load them
+  with gensim's downloader or fastText's published models.
+- **Match the tokenization.** Pretrained vectors only exist for the tokens they were trained on: lowercased or not,
+  with or without phrases like "new_york".
+- **Prefer contextual models for accuracy.** For classification or search quality, sentence encoders and fine-tuned
+  transformers are better; word vectors win on speed and simplicity.
+- **Audit for bias** before using embeddings in anything that ranks or judges people.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={pairsExercise}>
+  Generate skip-gram pairs and find the words that share the most contexts.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain: TF-IDF treats every word as unrelated to every other, so learning about one word never helps another.
+The distributional hypothesis says words with similar neighbours have similar meanings, and word2vec turns that into
+training. Skip-gram makes (center, context) pairs from raw text with a window. Negative sampling sets up a yes/no
+game: score real pairs high and random pairs low with σ(v · u). Each update pulls a word towards its real neighbours'
+context vectors and pushes it from noise, so words that share neighbours end up with similar vectors.
+
+The vectors capture similarity and some relations (and some biases), but each word has one vector for all its
+meanings, and averaging them loses order. Reading words in order, with context, is the job of the sequence models
+that come next.
+
+Next: [RNNs and LSTMs](#/learn/nlp/sequence/rnns-lstms).
+
+</Section>

@@ -1,0 +1,265 @@
+import { walk, walkPy, yourSettings } from './code';
+import { questions, tdExercise } from './quiz';
+
+<Section kind="intuition" title="Learning the prices without the rulebook">
+
+Everything in the last chapter rested on one generous assumption: someone handed us the rulebook. We knew $P$, the
+probability of every landing cell for every action, and we knew every reward in advance. With that, value iteration
+could sit in a chair and *compute* the answer without ever taking a step.
+
+Real agents almost never get that rulebook. A robot does not know the exact friction of every floor. A game-playing
+program does not know how its opponent will respond. A recommendation system does not know how a person will react to
+a suggestion. What they *can* do is act, and watch what happens.
+
+So the question of this chapter is: *can we estimate the same values, $V^\pi(s)$, purely from experience?* Think of
+how you learn how long your commute takes. You never see the city's traffic model. You just drive it, many times, and
+your sense of "about 35 minutes from here" settles from those trips.
+
+There turn out to be two natural ways to learn from those trips, and the difference between them is the heart of this
+lesson:
+
+- **Wait until you arrive**, then look back: "from the bridge it took me 20 more minutes", and nudge your estimate for
+  the bridge toward 20. That is **Monte Carlo**.
+- **Update on the way**: "I reached the bridge 5 minutes after the station, and I usually think the bridge is 20
+  minutes from home, so the station is about 25", and nudge the station's estimate right away, before you arrive.
+  That is **temporal-difference (TD) learning**.
+
+Both converge to the right values. They differ in how noisy they are, how quickly they learn, and when they can learn
+at all.
+
+</Section>
+
+<Section kind="technical" title="From returns to targets: Monte Carlo and TD(0)">
+
+### The big picture
+
+We cannot use the Bellman equation directly, because its average over landing cells needs $P$ → but every episode we
+play is one **sample** of that average → so we replace "compute the average" with "**nudge** the estimate a little
+toward each sample", which, repeated many times, lands on the average → Monte Carlo uses the **actual return** as the
+sample; TD uses **one real step plus the current estimate** of the next state → that one change trades noise for bias,
+and it is the idea Q-learning is built on in the next lesson.
+
+### Model-free means: learn from samples, not from P
+
+A method that needs $P$ and $r$ written down is a *planning* method; value iteration is one. A method that only needs
+to interact with the environment and observe what happens is <Term id="model-free">model-free</Term>. It never
+learns the table of probabilities; it learns the values directly from what the environment produces.
+
+Why can samples replace probabilities? Because an average over probabilities is exactly what many samples average to.
+If a move lands in the pit 10% of the time, then over 1,000 plays roughly 100 of them land in the pit, and an average
+of the observed outcomes already has the 10% baked in. We do not need to know the number 0.1; the experience carries it.
+
+### The update rule: move a fraction toward a target
+
+Both methods use the same shape of update. Each time we get a new sample of what $V(s)$ should be, called the
+**target**, we move the current estimate a fraction of the way toward it:
+
+$$
+V(s) \leftarrow V(s) + \alpha \,\bigl[\, \text{target} - V(s) \,\bigr]
+$$
+
+Read it as: "the gap between what I just saw and what I believed, times α, is how much I change my mind". The
+<Term id="step-size">step size</Term> $\alpha$ is between 0 and 1. With $\alpha = 1$ the estimate jumps to the latest
+sample and forgets everything before. With $\alpha = 0.1$ each sample pulls it 10% of the way, so the estimate is a
+running average that weights recent samples a bit more. You met this rule in the bandit lesson as the incremental
+mean; here the "arm" is a state.
+
+The only question left is: **what is the target?** That one choice separates the two methods.
+
+### Monte Carlo: the target is the return that actually happened
+
+A <Term id="monte-carlo-method">Monte Carlo</Term> method waits until the episode ends. Then, for every state the
+agent visited, it computes the return that actually followed, $G_t$ (lesson 2), and uses it as the target:
+
+$$
+V(S_t) \leftarrow V(S_t) + \alpha \,\bigl[\, G_t - V(S_t) \,\bigr]
+$$
+
+This is the most direct thing you could do: the value is defined as the expected return, so average real returns. The
+target is **unbiased**: on average, $G_t$ equals the true value. But a single return is the sum of *every* random
+thing that happened after $S_t$: every slip, every choice. One unlucky slip near the end changes the return of every
+earlier state. So Monte Carlo targets have **high variance**, and the estimates jump around.
+
+### TD(0): the target is one real step plus a guess
+
+<Term id="td-learning">Temporal-difference learning</Term> does not wait. After a single step from $S_t$ to $S_{t+1}$
+with reward $R_{t+1}$, it builds the target from that one real reward and its *current estimate* of where it landed:
+
+$$
+V(S_t) \leftarrow V(S_t) + \alpha \,\bigl[\, R_{t+1} + \gamma V(S_{t+1}) - V(S_t) \,\bigr]
+$$
+
+Where does that target come from? It is the Bellman equation from lesson 5, "a state is worth the reward for leaving
+it plus what the landing state is worth", with the average over landing cells replaced by the one landing the agent
+actually experienced. It is also the return's recursion $G_t = R_{t+1} + \gamma G_{t+1}$, with the unknown future
+return $G_{t+1}$ replaced by our estimate of it. Using an estimate inside a target is the
+<Term id="bootstrapping">bootstrapping</Term> you saw in policy evaluation; TD does it from samples instead of from $P$.
+
+The bracket has its own name, the <Term id="td-error">TD error</Term>:
+
+$$
+\delta_t = R_{t+1} + \gamma V(S_{t+1}) - V(S_t)
+$$
+
+It measures **surprise**. If $\delta$ is positive, things went better than the estimate of $S_t$ predicted (a good
+reward, or a landing cell we think is valuable), so $V(S_t)$ goes up. If it is negative, things went worse. If the
+values were already exactly right, $\delta$ would average to zero: on average, no surprise. (The same quantity shows
+up in neuroscience: dopamine neurons fire in a pattern that looks a lot like a TD error.)
+
+### Same goal, different trade
+
+Because the TD target contains the estimate $V(S_{t+1})$, it is **biased** while that estimate is wrong: early on it
+points toward a guess. But it depends on only *one* random step, so its **variance is much lower**. Monte Carlo is the
+opposite. This is the trade you will keep meeting in RL, and in ML generally:
+
+| | Monte Carlo | TD(0) |
+| --- | --- | --- |
+| Target | the actual return $G_t$ | $R_{t+1} + \gamma V(S_{t+1})$ |
+| When it updates | after the episode ends | after every step |
+| Bias of the target | none: real returns | biased while $V(S_{t+1})$ is wrong |
+| Variance of the target | high: sums every later random event | low: one random step |
+| Needs episodes to end? | yes | no, works on endless tasks |
+| Uses the Markov property? | no | yes: assumes the next state summarises the future |
+
+In practice the lower variance usually wins: on most problems TD learns faster for the same amount of experience. But
+Monte Carlo has real advantages. It does not need the state to be Markov (if the "state" you observe leaves out
+something important, the TD target's guess about the next state is misleading, while a real return is still real),
+and it is simpler to reason about.
+
+### A worked example: the random walk
+
+To compare them cleanly we use a tiny standard example from Sutton and Barto. Five states in a row, A B C D E. Every
+episode starts in C and moves left or right with probability ½ each. Falling off the left end pays 0; falling off the
+right end pays 1; every other step pays 0, and γ = 1. A state's true value is then the probability of finishing on the
+right: 1/6, 2/6, 3/6, 4/6, 5/6 for A to E. We start every estimate at 0.5 and set α = 0.1.
+
+Take the first episode from the Python example below: C B A B A B C D E D C D C D E D E, then off the right end for
+reward 1.
+
+- **Monte Carlo** waits for the end. The return from *every* visited state is 1 (the only reward is the final 1, and
+  γ = 1). So every visited state moves 10% of the way from its estimate toward 1, once per visit. All five estimates
+  rise, to 0.595, 0.636, 0.672, 0.705 and 0.636.
+- **TD(0)** updates after every step. Stepping C → B with reward 0: the target is $0 + V(B) = 0.5$, which equals
+  $V(C)$, so the TD error is 0 and nothing changes. The same is true for every step *inside* the row, because all the
+  estimates are still 0.5 and no reward has appeared. Only the last step, E → off the end with reward 1, has a nonzero
+  error: $1 + 0 - 0.5 = 0.5$, and $V(E)$ moves to 0.55. Everything else stays at 0.5.
+
+So after one episode, Monte Carlo has spread the good news everywhere and TD has moved only one state. That looks like
+a win for Monte Carlo, but notice what Monte Carlo did: it raised A, the state *next to the losing end*, to 0.595,
+because this one episode happened to end well. Its true value is 0.167. Monte Carlo believed the luck of one episode.
+TD will only raise A once E's good news has travelled back to it, step by step, over later episodes, the same way the
+goal's value spread one cell per sweep in policy evaluation.
+
+Over many episodes, that caution pays. With α = 0.1, after 100 episodes and averaged over 100 runs, the RMS error is
+about 0.16 for Monte Carlo and 0.05 for TD.
+
+### The step size decides where the error stops
+
+Neither method's error goes all the way to zero with a constant α. Each update moves the estimate a fraction α toward
+a noisy target, so the estimate keeps jittering around the true value, and the jitter is larger when α is larger or
+the targets noisier. A large α learns quickly but settles in a wide band; a small α is slow but settles closer. The
+textbook remedy is to shrink α over time; in practice a small constant α is common, because environments change and
+an agent that stops learning cannot follow them.
+
+</Section>
+
+<Section kind="visual" title="Try it: Monte Carlo against TD on the random walk">
+
+Both methods learn the random walk's values from the same episodes. The chart shows the error of their estimates,
+averaged over 100 runs so that one lucky run does not decide the picture; the bars show one run's final estimates.
+
+<Experiment def={walk} title="Monte Carlo vs TD explorer">
+  <RlWalk />
+  <Readout title="Random walk" />
+</Experiment>
+
+Things to try:
+
+- **Default settings (α = 0.1, 100 episodes)**: TD's curve drops below Monte Carlo's within a handful of episodes and
+  ends near 0.05, against about 0.18 for Monte Carlo. Both start at 0.236, the error of guessing 0.5 everywhere.
+- **Episodes 1**: after a single episode the two errors are almost the same (0.230 against 0.222). The difference
+  builds up as the episodes accumulate, because it comes from how noisy the targets are, not from one update.
+- **α = 0.5**: TD drops fast at first, then levels off around 0.15, and Monte Carlo gets *worse* than where it
+  started (between 0.31 and 0.35). Big steps chase every noisy target.
+- **α = 0.02 and 200 episodes**: both learn slowly but end lower. Here Monte Carlo ends at 0.084 and TD at 0.027:
+  TD still wins, but a small enough α tames Monte Carlo's noise too.
+- **Compare the bars** for A and E with the grey true values: watch which method overshoots after a run of lucky or
+  unlucky episodes.
+
+</Section>
+
+<Section kind="code" title="Monte Carlo and TD(0) in Python">
+
+One random-walk episode generator, a Monte Carlo update that walks backwards through the episode accumulating the
+return, and a TD(0) update that looks one step ahead. The first part replays the worked example; the second repeats
+the comparison over 100 runs. Python's random numbers differ from the browser's, so the averages are close to the
+explorer's but not identical.
+
+<PythonRunner example={walkPy} title="random_walk.py" />
+
+The explorer's settings as code:
+
+<Experiment def={walk} title="your settings as code" controls={false}>
+  <Code example={yourSettings} title="settings.py" />
+</Experiment>
+
+</Section>
+
+<Section kind="mistakes" title="Monte Carlo and TD mistakes">
+
+<CommonMistake
+  title="Bootstrapping from a terminal state"
+  wrong={'target = r + gamma * V[next_state]   # also on the last step'}
+  error="(no error) values drift: the last step adds an estimate of a state from which nothing more can happen"
+  cause="After a terminal transition there is no future, so its value must be 0. A table entry for the terminal state can pick up garbage."
+  fix="target = r if done else r + gamma * V[next_state]."
+/>
+
+<CommonMistake
+  title="Using the wrong return for each state in Monte Carlo"
+  wrong={'G = sum(rewards)\nfor s in states:\n    V[s] += alpha * (G - V[s])'}
+  error="(no error) early states and late states get the same target"
+  cause="The return from a state counts only the rewards after it. With discounting or step costs, the full-episode sum is the wrong target for every state but the first."
+  fix="Walk the episode backwards, G = r + gamma * G, and update each state with the G accumulated so far."
+/>
+
+<CommonMistake
+  title="Expecting the error to reach zero with a constant step size"
+  wrong="TD error has stayed at 0.15 for 100 episodes, so the code is broken."
+  error="(misconception) with a constant α, estimates keep jittering around the true values"
+  cause="Every update moves a fraction α toward a noisy target, so the estimate never stops moving. Larger α, larger jitter."
+  fix="Lower α, decay it over time, or average over runs before concluding anything."
+/>
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={tdExercise}>
+  Write the TD(0) and Monte Carlo updates for an episode given as lists.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain of this lesson: real agents rarely have the rulebook $P$, so we need to learn values **from experience**.
+Every episode is a sample of the Bellman average, so we nudge each estimate a fraction **α** toward a **target**.
+**Monte Carlo** uses the real return as the target: unbiased but noisy, and only available when the episode ends.
+**TD(0)** uses one real reward plus the estimate of the next state: biased while estimates are wrong, but much less
+noisy, available after every step, and fine for tasks that never end. The bracket in TD, the **TD error**, measures
+surprise. On the random walk TD learns faster, because Monte Carlo believes the luck of each episode while TD lets good
+news travel back one state at a time.
+
+So far we only *evaluated* a fixed policy from experience. The next lesson makes the same TD idea choose actions: learn
+a value for every action, and act greedily on it. That is Q-learning.
+
+Next: [Q-learning: learning to act without a map](#/learn/rl/learning/q-learning).
+
+</Section>
