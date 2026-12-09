@@ -156,6 +156,63 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'kappa-live',
+    type: 'numeric',
+    prompt:
+      'On a live stream where toxic comments are rare, two annotators agree on 85% of items and chance agreement is 0.78. What is Cohen’s kappa? (two decimals)',
+    answer: 0.32,
+    tolerance: 0.01,
+    hint: 'Kappa = (p_o − p_e) / (1 − p_e).',
+    explain:
+      '(0.85 − 0.78) / (1 − 0.78) = 0.07 / 0.22 ≈ 0.32: only fair agreement, though 85% sounds high. Most of the 85% is what chance gives when nearly everything is "fine".',
+  },
+  {
+    id: 'agree-but-wrong',
+    type: 'choice',
+    prompt:
+      'Two annotators reach kappa 0.95, but on gold questions both score only 70%. What is the most likely explanation?',
+    options: [
+      {
+        text: 'They share the same rule, but it differs from the one the gold answers encode; agreement measures consistency, not correctness.',
+        correct: true,
+        explain: 'High kappa with low gold accuracy points to a shared misunderstanding, which the guidelines must correct.',
+      },
+      {
+        text: 'Kappa must be miscalculated, since high agreement implies high accuracy.',
+        correct: false,
+        explain: 'Two people can agree perfectly on a wrong rule. Kappa compares them with each other, not with the truth.',
+      },
+      {
+        text: 'One of them is lazy and always picks the common class.',
+        correct: false,
+        explain: 'A lazy annotator drives kappa towards 0, not to 0.95.',
+      },
+    ],
+  },
+  {
+    id: 'drop-before-vote',
+    type: 'choice',
+    prompt:
+      'Three annotators label each comment; one scores 0.50 on gold questions. Why drop that annotator before taking a 2-of-3 majority vote?',
+    options: [
+      {
+        text: 'A 0.50 accuracy vote is a coin flip, and on items where the other two disagree it decides the label; without it, those items go to an expert instead of being decided at random.',
+        correct: true,
+        explain: 'A majority vote only helps when each voter is better than chance. An unreliable voter turns splits into silent errors.',
+      },
+      {
+        text: 'Two annotators always agree more than three.',
+        correct: false,
+        explain: 'The number of annotators is not the issue; the reliability of each vote is.',
+      },
+      {
+        text: 'Gold questions are only valid with two annotators.',
+        correct: false,
+        explain: 'Gold questions score each annotator individually, whatever the number of annotators.',
+      },
+    ],
+  },
 ];
 
 export const kappaExercise: Exercise = {

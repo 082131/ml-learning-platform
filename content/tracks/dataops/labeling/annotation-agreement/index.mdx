@@ -12,6 +12,17 @@ check cheaply is whether independent annotators agree. Low agreement means the t
 careless, or the task is genuinely ambiguous. All three must be fixed or accounted for before the labels are worth
 training on.
 
+**Why we need this.** Labels are usually the most expensive part of a dataset and the least checked. A team pays for
+10,000 labels, trains a model, and only months later discovers that half the annotators counted sarcasm as toxic and
+half did not. Measuring agreement early, on a small overlap, catches that before the money is spent, and points to
+the cheapest fix, which is often a sentence in the instructions rather than new people or more labels.
+
+**The chain of this lesson.** We start with guidelines, because they are what annotators are supposed to agree on.
+Agreement is then measured on items two people labeled independently. Raw agreement looks like the obvious score, but
+it is inflated when one class is common, so we compute how much two people would agree by chance and subtract it:
+that is Cohen's kappa. Kappa tells you consistency, not correctness, so the chain ends with gold questions and
+adjudication, which check the labels against known answers and an expert.
+
 </Section>
 
 <Section kind="technical" title="Guidelines, agreement and chance">
@@ -37,6 +48,11 @@ $$
 When toxic comments are rare, both $p_A$ and $p_B$ are small and $p_e$ is close to 1: agreeing on "fine" is nearly
 free.
 
+Where does the formula come from? If A and B label independently, the chance that both say "toxic" is the product of
+their rates, $p_A p_B$, and the chance that both say "fine" is $(1 - p_A)(1 - p_B)$. Agreement is either of those, so
+you add them. With $p_A = p_B = 0.1$, $p_e = 0.01 + 0.81 = 0.82$: two people who never read the comments would still
+agree 82% of the time, simply because both say "fine" most of the time.
+
 **Cohen's kappa** measures agreement beyond chance, as a share of the improvement that was possible:
 
 $$
@@ -47,9 +63,24 @@ $$
 than chance. A common reading (Landis and Koch, 1977) calls 0.2 to 0.4 fair, 0.4 to 0.6 moderate, 0.6 to 0.8
 substantial and above 0.8 almost perfect. These bands are a convention; what is acceptable depends on the task.
 
+What does each part of kappa mean? The numerator, $p_o - p_e$, is the agreement the annotators achieved *beyond* what
+chance would give. The denominator, $1 - p_e$, is the most agreement beyond chance that was possible. So kappa is the
+share of the possible improvement over chance that the annotators actually reached. Kappa 0.5 means they closed half
+the gap between "guessing at their own rates" and "perfect agreement".
+
 **Worked example** (the default setting below): A says toxic on 11 of 20 comments, B on 9; they agree on 12.
 $p_o = 12/20 = 0.60$, $p_e = 0.55 \cdot 0.45 + 0.45 \cdot 0.55 = 0.495$, so
 $\kappa = (0.60 - 0.495)/(1 - 0.495) = 0.105/0.505 = 0.21$.
+
+Now the case that makes kappa necessary. Suppose A calls 15% of comments toxic and B, who is lazy, always says
+"fine". They agree whenever A says "fine", so $p_o = 0.85$. Chance agreement is $0.15 \cdot 0 + 0.85 \cdot 1 = 0.85$,
+so $\kappa = (0.85 - 0.85)/(1 - 0.85) = 0$. An 85% agreement score, and B contributed nothing at all. Raw agreement
+rewarded B for the class balance; kappa removed exactly that reward.
+
+Keep *agreement* and *correctness* apart. Agreement says annotators apply the same rule; it says nothing about whether
+the rule is right. Two annotators who both count every swear word as toxic, even in friendly banter, will agree
+perfectly and both be wrong for your purpose. That is why kappa is paired with gold questions: kappa checks
+consistency between people, gold questions check each person against the answer you want.
 
 **Quality controls in a labeling job.** <Term id="gold-standard">Gold questions</Term> with known answers are mixed into
 the work to measure each annotator's accuracy. Each item is labeled by several people, unanimous items take the
@@ -96,6 +127,11 @@ the gold items, drop the ones below 75%, and keep a label only where the trusted
 Chen's labels look plausible one by one, but gold accuracy is 0.50 and kappa with either colleague is 0.17. With Chen
 included, a 2-of-3 majority vote would have outvoted Ana or Ben on items 6 and 8. Without Chen, those two items go to
 an adjudicator instead.
+
+Why not simply take a majority vote of all three? A majority vote assumes each annotator is better than chance and
+that their errors are independent. Chen breaks the first assumption: at 0.50 gold accuracy, Chen's vote is a coin
+flip, and on a split item it decides the outcome. Removing an unreliable voter turns those items from silently wrong
+into explicitly undecided, which is the honest state, and lets an expert decide them.
 
 **Guidelines as a versioned file.** v2 of the toxicity task, with the three rules the disagreements produced:
 
@@ -169,6 +205,16 @@ an adjudicator instead.
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: a model learns whatever rule its labels encode, so annotators must apply the same rule, and
+guidelines are where that rule is written down. Agreement is measured on items labeled twice. Raw agreement is
+inflated when one class dominates, because saying "fine" to everything agrees most of the time, so Cohen's kappa
+subtracts the agreement two people would reach by chance at their own rates and reports the share of the possible
+improvement they achieved. Low kappa usually points to unclear guidelines, as the jump from 0.21 to 0.90 with three
+edge-case rules showed. Kappa measures consistency, not correctness, so gold questions check each annotator against
+known answers, unreliable annotators are dropped, and split items go to an expert.
+
+In short:
+
 
 - Guidelines define what labels mean; version them and grow them from disagreements.
 - Observed agreement $p_o$ is inflated when one class dominates. Cohen's kappa subtracts chance agreement $p_e$.
