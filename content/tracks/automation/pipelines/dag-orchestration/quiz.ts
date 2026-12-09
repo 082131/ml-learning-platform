@@ -50,6 +50,63 @@ export const questions: QuizQuestion[] = [
       { text: 'When a job takes longer than one hour to finish', correct: false, explain: 'A long independent job just needs a lock and a timeout.' },
     ],
   },
+  {
+    id: 'two-retries-time',
+    type: 'numeric',
+    prompt:
+      'In the nightly DAG the critical path is extract (4) → features (5) → train (8) → evaluate (3) → notify (1) = 21 minutes with enough workers. features fails twice and succeeds on attempt 3; retry_delay is 3 minutes and each failed attempt takes the full 5 minutes. How long is the run?',
+    answer: 37,
+    tolerance: 0,
+    hint: 'Each failure adds the failed attempt plus the delay, on the critical path.',
+    explain:
+      'Each failure costs 5 + 3 = 8 minutes on the critical path. Two failures: 21 + 16 = 37 minutes.',
+  },
+  {
+    id: 'speed-off-path',
+    type: 'choice',
+    prompt:
+      'With 4 workers the nightly run takes 21 minutes. Someone makes labels (3 min, runs beside features, 5 min) twice as fast. How long does the run take now?',
+    options: [
+      {
+        text: 'Still 21 minutes: labels is not on the critical path, because train already waits for the slower features task.',
+        correct: true,
+        explain: 'Only speed-ups on the longest chain shorten the run.',
+      },
+      {
+        text: '19.5 minutes, since 1.5 minutes were saved.',
+        correct: false,
+        explain: 'Saved time only counts if the task was on the critical path.',
+      },
+      {
+        text: '18 minutes, because labels ran twice.',
+        correct: false,
+        explain: 'labels runs once per run; and it is off the critical path anyway.',
+      },
+    ],
+  },
+  {
+    id: 'where-to-look',
+    type: 'choice',
+    prompt:
+      'A run shows extract success, features failed, and train, evaluate and notify upstream_failed. Where should you start debugging?',
+    options: [
+      {
+        text: 'The log of features: it is the only task that ran and failed. The upstream_failed tasks never started, so their logs say nothing about the cause.',
+        correct: true,
+        explain: 'upstream_failed is a consequence, not a cause.',
+      },
+      {
+        text: 'The log of notify, since it is the last task.',
+        correct: false,
+        explain: 'notify never ran, so it has no useful log.',
+      },
+      {
+        text: 'The log of train, since training is the expensive step.',
+        correct: false,
+        explain: 'train was never started; the failure happened before it.',
+      },
+    ],
+  },
 ];
 
 export const topoExercise: Exercise = {

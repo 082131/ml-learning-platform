@@ -11,6 +11,16 @@ A job that appends rows blindly doubles a customer's purchases after a rerun. A 
 place leaves a half-written file when it is killed, and the next step happily reads it. A job designed to be rerun
 gives the same result however many times it runs, and picks up where it stopped.
 
+**Why we need this.** The last lesson made retries safe for a single request with an idempotency key. A scheduled job
+is the same problem one level up: the whole job gets retried, by a scheduler, an on-call engineer or a backfill. If a
+second run changes the result, every crash turns into a data-cleaning task, and you can no longer trust "just rerun
+it" as the fix. Rerun-safe design is what makes the simple fix the correct one.
+
+**The chain of this lesson.** We start with the goal, a job whose result does not depend on how many times it ran
+(idempotence), and three ways to write data so that holds. Then we make reruns cheap as well as correct with
+checkpoints, and see the one gap a checkpoint leaves open. Next we stop readers from seeing half-finished files, and
+finally stop two runs from working on the same data at once. Each step closes a different way a rerun can go wrong.
+
 </Section>
 
 <Section kind="technical" title="Idempotent writes, checkpoints, atomic files, locks">
@@ -24,18 +34,45 @@ running it once. Three standard ways to get there:
 | Partition overwrite | each run replaces its own partition, such as `day=2026-11-22/` | daily batch outputs, backfills |
 | Delete-then-insert in one transaction | `DELETE WHERE day = ?; INSERT ...; COMMIT` | warehouses without upsert |
 
+Why do all three work? Each one ties a write to *what* it describes instead of to *when* it ran. An upsert says "the
+row for customer 42 on 2026-11-22 is this", so writing it twice leaves one row. A partition overwrite says "the output
+for 2026-11-22 is this folder", so a second run replaces the first. A plain append says only "add a row", and has no
+way to know the row is already there, which is why it doubles data on a rerun.
+
 **Checkpoints.** A <Term id="job-checkpoint">job checkpoint</Term> records how far the job got, so a rerun resumes
 instead of starting over. The catch: if data and checkpoint are saved separately, the data saved after the last
 checkpoint is written again on resume. Either make the writes idempotent (upsert), or commit each chunk of data
 together with its checkpoint in one transaction.
 
+Work through the gap with numbers. A job appends 12 items, saves a checkpoint every 4 items and crashes right after
+writing item 10. The last checkpoint says "8 done", so the rerun starts at item 9. Items 9 and 10 were already written
+after that checkpoint, so they are written again: 12 + 2 = 14 rows for 12 items. With upserts the same rerun gives 12
+rows, and with a checkpoint saved in the same transaction as each item it also gives 12, because the data and the
+checkpoint can no longer disagree.
+
+Keep *idempotence* and *checkpoints* apart: they buy different things. Idempotence makes a rerun **correct**: the
+output is right however many times work is repeated. A checkpoint makes a rerun **cheap**: less work is repeated. A
+checkpoint without idempotent writes is fast but can duplicate data; idempotent writes without a checkpoint are
+correct but redo everything. Most production jobs want both.
+
 **Atomic files.** Readers must never see half a file. An <Term id="atomic-write">atomic write</Term> writes to a
 temporary file in the same folder, flushes it, then renames it over the target with `os.replace`, which is atomic
 within one file system.
 
+Why the temporary file and the rename? Writing a large file takes time, and during that time the file on disk is
+partly written. If the job is killed, or a reader opens the file at that moment, the reader gets a truncated file
+that may still parse, just with fewer rows. A rename is a single step for the file system: before it, readers see the
+old complete file; after it, the new complete file; never anything in between. The temporary file must be in the same
+folder because a rename across file systems becomes a copy, which is not atomic.
+
 **One run at a time.** <Term id="job-overlap">Overlapping runs</Term> both read the same checkpoint and both write
 the same rows. Take an exclusive lock (`flock`, a lock row, an orchestrator's `max_active_runs=1`) and decide what a
 second start should do: skip quietly, wait, or fail loudly.
+
+Why can idempotent writes not cover overlap on their own? Two runs that overlap can both read checkpoint "8 done", both
+process items 9 to 12 and, with appends, write them twice. Even with upserts they double the cost and can interleave
+updates to the same row in a confusing order. The lock removes the question entirely: whatever the writes look like,
+only one run works on a given job and period at a time.
 
 </Section>
 
@@ -131,6 +168,15 @@ Making sure only one run is active:
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: every scheduled job is eventually run twice, so the design question is what the output
+looks like afterwards. Idempotent writes (upsert by key, partition overwrite, delete-then-insert in one transaction)
+tie each write to what it describes, so repeating the work leaves the same result. Checkpoints make a rerun cheap, but
+any data written after the last checkpoint is redone, so either the writes are idempotent or data and checkpoint are
+committed together. Atomic file writes keep readers from ever seeing half an output, and a lock keeps two runs from
+working on the same data at once. Deriving the input from the period, not the clock, makes the rerun process the same
+data as the original.
+
+In short:
 
 - Jobs get rerun: crashes, retries, backfills, overlaps. Design for it.
 - Idempotent writes (upsert, partition overwrite) make a rerun harmless; checkpoints make it cheap.

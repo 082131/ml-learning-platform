@@ -51,6 +51,63 @@ export const questions: QuizQuestion[] = [
       { text: 'A storage event notification that starts the pipeline', correct: true, explain: 'Events fit rare, unpredictable triggers with a latency requirement. Keep a slow scheduled sweep as a safety net for lost events.' },
     ],
   },
+  {
+    id: 'poll-calls',
+    type: 'numeric',
+    prompt:
+      'A script polls an API every 5 minutes, day and night, to catch new labelled batches. How many calls does it make in a week?',
+    answer: 2016,
+    tolerance: 0,
+    hint: 'Calls per hour, then per day, then per week.',
+    explain:
+      '12 calls an hour × 24 hours × 7 days = 2,016 calls, for an event that might happen a few times a week; each is still noticed 2.5 minutes late on average. A webhook makes one call per event.',
+  },
+  {
+    id: 'signed-redelivery',
+    type: 'choice',
+    prompt:
+      'Your receiver verifies signatures but does not record delivery ids. A delivery is redelivered after a network blip. What happens?',
+    options: [
+      {
+        text: 'The redelivery passes verification, because it is a genuine signed request, and the job starts a second time; only deduplication by id stops it.',
+        correct: true,
+        explain: 'Verification rejects strangers and tampering, not repeats.',
+      },
+      {
+        text: 'Verification rejects it, because the signature was already used.',
+        correct: false,
+        explain: 'An HMAC depends only on the secret and the body; the same body has the same valid signature every time.',
+      },
+      {
+        text: 'Nothing, because senders never send the same event twice.',
+        correct: false,
+        explain: 'Delivery is at least once: repeats are part of the contract.',
+      },
+    ],
+  },
+  {
+    id: 'lost-events',
+    type: 'choice',
+    prompt:
+      'Your receiver is down for an hour, and GitHub records the deliveries in that hour as failed. It does not redeliver them automatically. What catches those events?',
+    options: [
+      {
+        text: 'A scheduled reconciliation sweep that checks what should have happened (or redelivers recent failed deliveries through the API) and processes what is missing.',
+        correct: true,
+        explain: 'Webhooks can lose events; a periodic check closes that gap.',
+      },
+      {
+        text: 'Deduplication, which notices the missing ids.',
+        correct: false,
+        explain: 'Deduplication only sees events that arrive; it cannot notice ones that never came.',
+      },
+      {
+        text: 'The message queue, which stores them until the receiver is back.',
+        correct: false,
+        explain: 'The queue sits behind the receiver; events that never reached the receiver never reached the queue.',
+      },
+    ],
+  },
 ];
 
 export const signatureExercise: Exercise = {

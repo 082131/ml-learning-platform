@@ -9,6 +9,17 @@ at once. This capstone puts them together around a churn model: score every cust
 week, release only better models, and make sure that when anything goes wrong someone knows within minutes, and can
 fix it by rerunning a step.
 
+**Why we need this.** Each lesson's idea is easy to agree with on its own. The hard part is that they depend on each
+other: a retry is only safe because the write is idempotent, a backfill is only correct because the task reads its
+day from the run, a release gate only means something because CI already proved the code runs. Building one complete
+system is how you find the places where those links are missing, before a real bad night finds them for you.
+
+**The chain of this capstone.** We build from the bottom up. First come command-line scripts that you trust when you
+run them by hand for one day. Then we make them survive the outside world (retries, timeouts) and survive themselves
+(idempotent day partitions, atomic writes). Then the orchestrator runs them in order every night, with backfills for
+any past week. On top sit CI for every change and a delivery workflow with a gate for every new model. Last come
+the alerts, the heartbeat and the runbook, so failures and silence both reach a person.
+
 </Section>
 
 <Section kind="technical" title="The system you will build">
@@ -24,6 +35,23 @@ fix it by rerunning a step.
 | Delivery workflow and gate | better models only, with approval | [Model delivery](#/learn/automation/cicd/model-delivery) |
 | Alerts, heartbeat, runbook | failures and silence are noticed | [Cron](#/learn/automation/scheduling/cron-schedules) |
 | Optional on-call agent | summarises failures, read-only | [Agents](#/learn/automation/events/agent-guardrails) |
+
+Why build in this order? Every layer calls the layer below it. The DAG runs the CLIs, the backfill runs the DAG for
+past days, the delivery workflow runs the training CLI and then the gate. If a script cannot be trusted when you run
+it by hand for one day, wrapping it in a schedule only automates its failures, and they become harder to see. Each
+layer should work before you put the next one on top.
+
+Follow one bad night through the system to see each layer do its job. At 02:05 the source API returns 503 twice; the
+retry policy waits 1 s, then 2 s, and the third call succeeds, so nobody is woken. At 02:20 the features task fails
+once on a pre-empted worker; the DAG retries it after 3 minutes and the run ends 8 minutes later than usual, still
+green. Next week the retrained model scores higher on average but worse for one region; the gate blocks it and the
+champion keeps serving. And on the night the scheduler host is down, no task fails at all, so no failure alert fires;
+the heartbeat, expecting a "done" signal by 04:00, is what tells someone.
+
+Keep the two kinds of alert apart once more, because the capstone needs both. Failure alerts tell you that a run
+started and broke, and point at the task that failed. The heartbeat tells you that the expected result did not
+arrive, whatever the reason, including the run that never started. A system with only failure alerts is quiet on
+exactly the nights that need attention most.
 
 </Section>
 
@@ -73,6 +101,14 @@ retries, and check that the run's final state tells the truth.
 </Section>
 
 <Section kind="summary">
+The chain of this capstone: each lesson solved one problem, and a real automation needs them working together, because
+each one relies on another. Scripts you trust by hand come first, since every higher layer just calls them. Retries
+and timeouts handle the outside world, and idempotent day partitions make every retry, rerun and backfill harmless.
+The DAG orders the steps every night, data intervals make any past week reproducible, CI tests every change and the
+release gate lets only better models through. Failure alerts catch runs that break, and the heartbeat catches the
+night nothing ran at all. The drills prove each link before a real bad night tests it.
+
+In short:
 
 - Real automations combine every lesson: CLIs, retries, idempotent writes, orchestration, CI, gates and alerts.
 - Build bottom up: scripts you trust by hand, then schedules, then delivery.

@@ -48,6 +48,63 @@ export const questions: QuizQuestion[] = [
       { text: 'It breaks even, since saving and fixing both count as work', correct: false, explain: 'They are not equal: 5 hours spent against 4 saved is a loss.' },
     ],
   },
+  {
+    id: 'net-hours',
+    type: 'numeric',
+    prompt:
+      'A 30-minute chore runs 2 times a week and still needs 6 minutes of checking per run after automation. Upkeep is 1 hour a month. Using 52/12 weeks per month, how many net hours a month does the automation save? (one decimal)',
+    answer: 2.5,
+    tolerance: 0.05,
+    hint: '(30 − 6) × 2 × 52/12 / 60, then subtract upkeep.',
+    explain:
+      '24 × 2 × 4.333 / 60 ≈ 3.47 hours saved, minus 1 hour of upkeep ≈ 2.5 net hours a month. A 10-hour build would break even in month 5 (9.9 hours after month 4).',
+  },
+  {
+    id: 'saved-vs-net',
+    type: 'choice',
+    prompt:
+      'An automation "saves 6.5 hours a month" according to its dashboard, but the team spends 6 hours a month fixing it. What is the honest summary?',
+    options: [
+      {
+        text: 'It nets about 0.5 hours a month, so a 12-hour build takes about two years to pay back; it is a candidate for simplifying or retiring.',
+        correct: true,
+        explain: 'Payback depends on net hours: saved minus upkeep. Saved hours alone overstate the value.',
+      },
+      {
+        text: 'It saves 6.5 hours a month, which is good.',
+        correct: false,
+        explain: 'That ignores the 6 hours of upkeep, which are just as real as the saved hours.',
+      },
+      {
+        text: 'It loses 6 hours a month.',
+        correct: false,
+        explain: 'It still nets a small positive amount; it just pays back very slowly.',
+      },
+    ],
+  },
+  {
+    id: 'why-idempotent',
+    type: 'choice',
+    prompt:
+      'A nightly job appends yesterday’s rows to a table. One night the scheduler retries it after a timeout that happened just after the write. What goes wrong, and which property prevents it?',
+    options: [
+      {
+        text: 'Yesterday’s rows are appended twice; an idempotent job (for example one that replaces yesterday’s partition) gives the same result however many times it runs.',
+        correct: true,
+        explain: 'Retries are normal in automation, so running twice must be harmless.',
+      },
+      {
+        text: 'Nothing; schedulers never run a job twice.',
+        correct: false,
+        explain: 'Retries after timeouts are a standard scheduler feature, and the cause of many duplicates.',
+      },
+      {
+        text: 'The second run fails, which is the observable property working.',
+        correct: false,
+        explain: 'An append usually succeeds the second time, silently duplicating data.',
+      },
+    ],
+  },
 ];
 
 export const toilExercise: Exercise = {

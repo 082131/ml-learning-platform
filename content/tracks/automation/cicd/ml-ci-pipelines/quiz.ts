@@ -50,6 +50,63 @@ export const questions: QuizQuestion[] = [
     hint: 'Follow the longest chain of needs: the critical path.',
     explain: 'train-smoke starts at max(3, 2) = 3 and ends at 7; evaluate ends at 9; build-image starts at max(1, 9) = 9 and ends at 12.',
   },
+  {
+    id: 'slow-data-checks',
+    type: 'numeric',
+    prompt:
+      'Same workflow as before: lint 1 min, unit-tests 3, data-checks 2 (start together); train-smoke 4 (needs unit-tests and data-checks); evaluate 2 (needs train-smoke); build-image 3 (needs lint and evaluate). A new data check makes data-checks take 5 minutes. When does build-image finish now?',
+    answer: 14,
+    tolerance: 0,
+    hint: 'train-smoke starts when the slower of its two needs finishes.',
+    explain:
+      'data-checks is now on the critical path: train-smoke starts at max(3, 5) = 5 and ends at 9, evaluate ends at 11, build-image ends at 14. Before, the slower need was unit-tests and the total was 12.',
+  },
+  {
+    id: 'smoke-floor-meaning',
+    type: 'choice',
+    prompt:
+      'A pull request’s smoke training on 2,000 rows reaches AUC 0.72, above the 0.70 floor, and CI is green. What does that tell you?',
+    options: [
+      {
+        text: 'The pipeline runs end to end and the model learns something; it says nothing about whether the change beats the production model, which needs full training and a comparison.',
+        correct: true,
+        explain: 'Smoke training tests the pipeline, not the release decision.',
+      },
+      {
+        text: 'The change is safe to deploy, since the model clears the bar.',
+        correct: false,
+        explain: 'The floor catches a model that learned nothing; a release needs full data and a comparison with the current model.',
+      },
+      {
+        text: 'The full model will reach AUC 0.72 as well.',
+        correct: false,
+        explain: 'A 2,000-row sample can score very differently from the full dataset.',
+      },
+    ],
+  },
+  {
+    id: 'implicit-success',
+    type: 'choice',
+    prompt:
+      'deploy-staging needs build-image and has if: github.ref == ’refs/heads/main’. On a push to main, build-image fails. What happens to deploy-staging, and why?',
+    options: [
+      {
+        text: 'It is skipped: an if: without a status function gets success() added, so it needs both "on main" and "build-image succeeded".',
+        correct: true,
+        explain: 'Rule 3: the branch condition is ANDed with an implicit success().',
+      },
+      {
+        text: 'It runs, because the branch condition is true.',
+        correct: false,
+        explain: 'That would need always() in the condition; plain conditions keep the implicit success().',
+      },
+      {
+        text: 'It fails, because its need failed.',
+        correct: false,
+        explain: 'Jobs downstream of a failure are skipped, not failed.',
+      },
+    ],
+  },
 ];
 
 export const workflowExercise: Exercise = {

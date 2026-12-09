@@ -12,6 +12,17 @@ runs in.
 The syntax is small but full of traps. A schedule can look right and run on the wrong days, in the wrong time zone,
 twice at once, or not at all without anyone noticing. This lesson covers the syntax and the traps.
 
+**Why we need this.** A scheduled job is the third rung of the automation ladder: the point where you stop remembering
+to run the script. That is also the point where nobody is watching. If the schedule is wrong, the job runs at the
+wrong time or never, and the first sign is a stale report or a model trained on last week's data. Reading a cron line
+correctly, and knowing what each scheduler does around it, is what makes "it runs every night" true.
+
+**The chain of this lesson.** We start with the five fields and what each value pattern means, then the one rule that
+surprises everyone: when both day fields are restricted, either one is enough. Next, where a schedule runs changes its
+behaviour: the time zone, what happens to missed runs and whether two runs can overlap. Last come the four ways a
+correct-looking schedule still fails (time zones, environment, overlap, silent non-starts) and the habit that catches
+each one.
+
 </Section>
 
 <Section kind="technical" title="Five fields, one surprising rule">
@@ -29,11 +40,21 @@ twice at once, or not at all without anyone noticing. This lesson covers the syn
 Each field takes `*` (every value), a number, a range `1-5`, a list `1,15`, or a step `*/15` or `9-17/2` (every
 second value in the range). Shortcuts like `@daily` (`0 0 * * *`) and `@hourly` exist in most implementations.
 
+Read one line field by field to see the method. `*/15 9-17 * * 1-5` means minute 0, 15, 30 or 45; hour 9 to 17;
+any day of the month; any month; Monday to Friday. Every field must match for a run, so it runs every 15 minutes from
+09:00 to 17:45 on weekdays: 4 runs an hour for 9 hours, 36 runs a day. Note that `9-17` includes hour 17, so the last
+run is 17:45, not 17:00, a common off-by-one.
+
 **The day rule.** If day of month and day of week are *both* restricted, a day matches when **either** matches:
 `0 0 13 * 5` runs on every 13th *and* every Friday. If either field starts with `*`, both must match. In Vixie cron
 and cronie, the cron on most Linux systems, a field like `*/2` counts as starting with `*`; some libraries (croniter,
 for example) treat it as restricted, so the same expression can behave differently. Avoid combining both day fields;
 check the date inside the script when you need "Friday the 13th".
+
+Why OR instead of AND? The rule is historical: early crons treated "the 1st and the 15th" and "every Monday" as two
+ways of listing days, and a job with both was meant to run on all of them. The result is that the intuitive reading
+of `0 0 13 * 5`, "Friday the 13th", is exactly wrong: it runs about 52 Fridays plus 12 thirteenths a year, around 62
+runs, instead of one or two. That is why the safe habit is to restrict only one day field.
 
 **Where schedules run.**
 
@@ -55,6 +76,11 @@ check the date inside the script when you need "Friday the 13th".
 - **Silent non-starts.** A job that never starts writes no error and has no <Term id="exit-code">exit code</Term>.
   Only a <Term id="heartbeat-monitor">heartbeat monitor</Term>, which alerts when an expected "I finished" ping does
   not arrive, catches it.
+
+Keep *failure alerts* and *heartbeats* apart: they catch different problems. A failure alert fires when a job runs and
+exits non-zero, so it needs the job to start. A heartbeat fires when an expected "done" signal does not arrive in
+time, so it catches the job that never started at all: a typo in the crontab, a machine that was off, a scheduler that
+was paused. A job that only has failure alerts can stop running for a month without a single alert.
 
 </Section>
 
@@ -150,6 +176,15 @@ And a systemd timer, which can catch up on a run missed while the machine was of
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: a scheduled job runs without anyone watching, so its timetable must be read exactly. Five
+fields (minute, hour, day of month, month, day of week) must all match for a run, each written as a value, range,
+list or step, except for one historical rule: when both day fields are restricted, either matching is enough. Where
+the schedule runs decides its time zone, what happens to missed runs and whether runs can overlap, so schedule in UTC,
+use absolute paths and take a lock. Finally, alert on failures and on silence, because a job that never starts
+produces no error at all.
+
+In short:
+
 
 - Five fields: minute, hour, day of month, month, day of week. `*`, lists, ranges and steps in each.
 - Both day fields restricted means OR. A leading `*` in either means AND.

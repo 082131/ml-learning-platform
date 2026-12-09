@@ -38,6 +38,63 @@ export const questions: QuizQuestion[] = [
     items: ['CLIs run by hand', 'Retries, atomic and idempotent writes', 'The nightly DAG and a backfill', 'CI on pull requests', 'Weekly delivery with a gate and approval', 'Alerts, heartbeat and runbook'],
     explain: 'Each layer depends on the one before: a scheduler cannot fix a script that is unsafe to rerun, and a gate needs CI-tested code to gate.',
   },
+  {
+    id: 'backfill-minutes',
+    type: 'numeric',
+    prompt:
+      'Each nightly run takes 21 minutes. You backfill 7 days with max_active_runs = 2, and runs do not slow each other down. How many minutes does the backfill take?',
+    answer: 84,
+    tolerance: 0,
+    hint: 'How many waves of at most 2 runs do 7 runs need?',
+    explain:
+      '7 runs, 2 at a time, need 4 waves (2, 2, 2, 1). 4 × 21 = 84 minutes. With max_active_runs = 7 it would take 21 minutes, if the database can take seven runs at once.',
+  },
+  {
+    id: 'which-layer-503',
+    type: 'choice',
+    prompt:
+      'At 02:05 the source API returns 503 twice, then answers normally. In a well-built capstone, which layer handles this, and does anyone get paged?',
+    options: [
+      {
+        text: 'The client’s retry policy (backoff 1 s, 2 s) absorbs it inside the task; the task succeeds, so no alert fires and nobody is woken.',
+        correct: true,
+        explain: 'Transient errors are handled at the lowest layer that can handle them; alerts are for what the system cannot fix itself.',
+      },
+      {
+        text: 'The DAG marks the task failed and pages on-call.',
+        correct: false,
+        explain: 'The request-level retries succeed before the task fails; DAG retries are a second line for whole-task failures.',
+      },
+      {
+        text: 'The heartbeat, because the run is late.',
+        correct: false,
+        explain: 'Three seconds of retries do not move the run past the heartbeat deadline.',
+      },
+    ],
+  },
+  {
+    id: 'bottom-up-why',
+    type: 'choice',
+    prompt:
+      'A teammate wants to start the capstone by writing the DAG and the delivery workflow, and write the scripts later. Why does the brief build bottom up instead?',
+    options: [
+      {
+        text: 'Every higher layer just calls the scripts; if a script is not trustworthy when run by hand for one day, scheduling it only automates its failures and makes them harder to see.',
+        correct: true,
+        explain: 'Each layer should work on its own before the next one is put on top.',
+      },
+      {
+        text: 'Because orchestrators cannot be installed before the scripts exist.',
+        correct: false,
+        explain: 'They can; the reason is about trust in the layers, not installation.',
+      },
+      {
+        text: 'Because CI must be written last.',
+        correct: false,
+        explain: 'CI can come early; the point is that scripts come before what runs them.',
+      },
+    ],
+  },
 ];
 
 export const heartbeatExercise: Exercise = {

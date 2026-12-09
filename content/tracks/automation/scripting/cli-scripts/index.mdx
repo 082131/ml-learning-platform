@@ -11,6 +11,17 @@ it, and a clear signal of success or failure that another program can read.
 That is what a <Term id="cli">command-line interface</Term> gives you. The same script then works by hand, in a
 shell one-liner, in a scheduled job or in CI, without changes.
 
+**Why we need this.** The previous lesson's ladder goes runbook, then script, then schedule. The script rung is where
+most automations quietly fail: a hard-coded path that only exists on one laptop, a loop that overwrites files, a crash
+that still reports success. Every later rung, cron, CI, a pipeline, runs the script without a person watching, so the
+script itself must carry the safety and the signals.
+
+**The chain of this lesson.** We turn a notebook cell into a tool in four moves. Inputs become arguments, so the same
+code runs on any folder. The work is split into a plan and its execution, so a dry run can show exactly what will
+happen. File operations check before they overwrite and skip what is already done, which makes a second run harmless.
+Finally, logging says what happened and the exit code tells the calling program whether it worked, which is the only
+thing a scheduler or CI ever sees.
+
 </Section>
 
 <Section kind="technical" title="Arguments, paths, logs and exit codes">
@@ -28,12 +39,29 @@ Four standard-library modules cover almost every automation script:
 *applies* the decision. A <Term id="dry-run">dry run</Term> is then just "print the plan", and it shows exactly what
 the real run will do, because both use the same decision logic.
 
+Why split decide from apply instead of adding `if not dry_run:` before each move? Because scattered checks drift: one
+day someone adds a new step and forgets the `if`, and the dry run starts moving files. With a separate plan, the dry
+run and the real run share every line of decision logic and differ only in the last step, print versus execute. The
+plan is also a pure function of the folder listing, so it can be tested without touching any files, which is what this
+lesson's exercise does.
+
 **Never destroy data by accident.** `Path.rename` replaces an existing file without asking on Linux and macOS.
 Check `dst.exists()` first and report a conflict instead. Make every step <Term id="idempotent">idempotent</Term>:
 the second run should find nothing to do, not crash or duplicate.
 
 **Exit codes are the contract.** Schedulers, CI and shell chains (`&&`, `||`) only see the exit code. A script that
 catches every error and exits 0 makes failures invisible. Exit non-zero when the job did not fully succeed.
+
+Trace a failure through a shell chain to see why. `python organize.py ~/inbox && python report.py` runs the report
+only if the organizer exits 0. If the organizer hit a conflict, logged an error and still returned 0, the report runs
+on a half-organized folder and nobody is told. Returning 1 stops the chain, marks the cron job or CI step as failed,
+and triggers whatever alert is attached. The log explains the failure to a person; the exit code announces it to
+programs.
+
+Keep *logging* and the *exit code* apart: they talk to different readers. Logs are for people reading later, so they
+say what was done, skipped and why. The exit code is for the program that started the script, which never reads the
+logs. A script needs both: an error logged but exit code 0 is a failure no program notices, and exit code 1 with no log
+is a failure nobody can diagnose.
 
 </Section>
 
@@ -123,6 +151,15 @@ From a terminal:
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: a notebook cell becomes a tool when it can run unattended, anywhere. Inputs move into
+arguments, so the same code serves any folder and documents itself with `--help`. A pure planning step decides what to
+do and the apply step only executes it, so a dry run shows exactly what the real run will do. File operations check
+before overwriting and skip finished work, so a second run finds nothing to do. Logging tells people what happened,
+and the exit code tells schedulers, CI and shell chains whether it worked, which is why a script must never swallow
+an error and return 0.
+
+In short:
+
 
 - A CLI makes a script reusable: argparse for inputs and `--help`, pathlib for files, logging for reports.
 - Plan first, then act: the dry run prints the same plan the real run applies.

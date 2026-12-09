@@ -13,6 +13,18 @@ Orchestrators make the distinction explicit. Each run has a <Term id="logical-da
 still processes November 22. A <Term id="backfill">backfill</Term> is then just a batch of runs for past logical
 dates.
 
+**Why we need this.** Last lesson's orchestrator decides *in what order* tasks run. This lesson decides *which day*
+each run is about, and that question comes up constantly: a run fails and is retried tomorrow, late orders arrive for
+last Tuesday, a bug fix means last week must be recomputed. If a task works out "its day" from the clock, every one of
+those cases processes the wrong day. If it reads its day from the run, they all become the same simple operation:
+run the job for that date again.
+
+**The chain of this lesson.** We start with the two timestamps every run carries, when it happens and what period it
+is for, and the two ways Airflow can connect them (the two timetables). Then catchup decides what happens when a DAG
+with a start date in the past is switched on: one run, or one per missed period. Backfills reuse the same idea on
+purpose, for a chosen window. Last, we see why all of it only works for tasks that read their period from the run and
+overwrite their own partition.
+
 </Section>
 
 <Section kind="technical" title="Timetables, catchup and backfills (Airflow 3)">
@@ -31,13 +43,39 @@ In Airflow 3 a bare cron string uses the trigger timetable unless `[scheduler] c
 True. A job that processes a period should either ask for the data-interval timetable explicitly or compute its
 period from the logical date.
 
+Work through one night with each timetable. Take a daily schedule `0 0 * * *`. With the data-interval timetable, the
+run with logical date November 22 has the interval [Nov 22 00:00, Nov 23 00:00) and starts at Nov 23 00:00, when that
+interval is complete: the run is labelled with the day it processes. With the trigger timetable, the run that starts
+at Nov 23 00:00 has logical date Nov 23 and no interval to speak of: it is labelled with the moment it ran. Both run at
+the same wall-clock time; they differ in what "the run's date" means.
+
+Keep *logical date* and *run time* apart, because mixing them is the classic off-by-one. A task that processes
+"the logical date's day" is correct under the data-interval timetable (it processes the finished Nov 22) and wrong
+under the trigger timetable (it processes Nov 23, which started a few seconds ago and is almost empty). That is why
+the lesson's advice is to ask for data intervals explicitly when a job processes a period, or to compute "the day
+before the tick" yourself.
+
 **<Term id="catchup">Catchup</Term>.** When a DAG with a past `start_date` is switched on, `catchup=True` creates a
 run for every period since `start_date`; `catchup=False` (the default in Airflow 3) creates one run for the most
 recent tick or the most recently completed interval. `max_active_runs` limits how many run at once.
 
+The counts follow from the timetables. Switch on a daily DAG at 2026-11-23 14:00 with `start_date` November 18 and
+catchup on. The data-interval timetable has five complete intervals (Nov 18, 19, 20, 21, 22), so five runs; Nov 23's
+interval is not over yet. The trigger timetable has six ticks that have already happened (Nov 18 00:00 to Nov 23
+00:00), so six runs. With `max_active_runs` 2, five runs go in three waves of 2, 2 and 1.
+
+Why is catchup off by default? Because the count grows with the gap. An hourly DAG with a start date a year ago and
+catchup on would create about 8,760 runs the moment it is switched on, which can flood the workers and any database
+the tasks touch. Turning catchup off and backfilling deliberately puts you in charge of the window and the pace.
+
 **Backfills.** `airflow backfill create --dag-id ... --from-date ... --to-date ...` creates runs for an inclusive
 window of past logical dates. `--reprocess-behavior` chooses which existing runs to redo: `none` (default, only
 missing runs), `failed`, or `completed` (all). Backfills have their own `--max-active-runs`.
+
+Keep *catchup* and *backfill* apart: both create runs for past dates, but for different reasons. Catchup is automatic
+and happens when the scheduler finds periods it never ran, typically when a DAG is switched on. A backfill is a
+command you run on purpose, for a window you choose, often to redo runs that already succeeded but produced wrong
+results, which catchup would never touch.
 
 **What makes all this safe** is the task design from the rerun lesson: read exactly the run's interval, never
 `now()`, and overwrite the interval's partition, so any day can be run any number of times.
@@ -138,6 +176,15 @@ Reprocessing a week after a bug fix:
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: scheduled data work runs after the period it covers, so each run carries two times, when it
+happens and what period it is for. The data-interval timetable labels a run with the period it processes; the trigger
+timetable (Airflow 3's default) labels it with the tick, so a task that treats the logical date as "the day to
+process" must know which one it has. Catchup decides what happens to missed periods when a DAG is switched on (five
+interval runs, or six trigger runs, in the example), and backfills create runs for a chosen past window on purpose,
+including ones that already succeeded. All of it is safe only because each task reads its period from the run and
+overwrites that period's partition.
+
+In short:
 
 - A run's logical date and data interval say what it is for; the run itself usually happens afterwards.
 - Airflow 3 defaults to the trigger timetable and catchup=False; ask for data intervals when a job processes a period.

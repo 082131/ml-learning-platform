@@ -11,6 +11,17 @@ small outage into a big one, or start the same training job three times.
 A reliable client does four things: it gives up on a request that hangs, it retries only failures that might go
 away, it waits longer after each failure (with some randomness), and it makes repeated requests harmless.
 
+**Why we need this.** The scripts and schedules from the last lessons now run while nobody watches. At 03:00 there is
+no one to press "run again" when an API returns a 503, and no one to notice that a timed-out POST actually started the
+job. Retry logic is the part of a script that does that thinking for you, so it has to make the same choices a careful
+person would: wait, try again, give up, and never do the same work twice.
+
+**The chain of this lesson.** First we sort failures into two piles, because only one pile is worth retrying. Then we
+add a timeout, since a request that hangs never fails and so never reaches the retry logic. Next comes how long to wait
+between tries (exponential backoff), and why many clients need randomness on top (jitter) so they do not all come back
+at the same moment. Last, we make the retry itself safe, so that "try again" cannot start a second job or charge a card
+twice.
+
 </Section>
 
 <Section kind="technical" title="What to retry, how long to wait">
@@ -27,15 +38,38 @@ away, it waits longer after each failure (with some randomness), and it makes re
 **Timeouts first.** A request with no timeout can hang forever, and a hung request never fails, so it is never
 retried. `requests` has no default timeout; always pass `timeout=`.
 
+Why does the transient/permanent split come first? Because a retry only helps if the next attempt can have a different
+outcome. A 503 means "I am overloaded right now", which can change in a second. A 400 means "your request is wrong",
+and sending the same wrong request again will get the same 400 every time; retrying it only wastes time and the
+server's capacity, and hides the real bug behind a slow failure.
+
+Keep *timeouts* and *retries* apart: they answer different questions. A timeout answers "how long do I wait for this
+one attempt before calling it a failure?". The retry policy answers "after a failure, do I try again, and when?". You
+need both, in that order: the timeout turns a hang into a failure, and only then can the retry policy act on it.
+
 **Exponential backoff.** <Term id="exponential-backoff">Exponential backoff</Term> waits base, 2×base, 4×base, ...
 after successive failures, up to a cap, and stops after a maximum number of attempts. The growing wait gives a
 struggling service room to recover.
+
+A worked schedule makes the rule concrete. With base 1 s, a cap of 5 s and 5 attempts, there are 4 waits between
+them: 1, 2, 4, then 8 capped to 5, so 1, 2, 4, 5 seconds, and the client gives up after 12 s of waiting in total.
+Without the cap the last wait would be 8 s and the total 15 s; with more attempts the uncapped waits would reach
+minutes, which is why the cap matters. Why doubling instead of a fixed wait? A short outage is over after the first
+one or two retries, so those should come quickly; a long outage needs the client to back off, and doubling gets there
+in a few steps without hammering the service in the meantime.
 
 **Jitter.** If many clients fail together (a database restart), identical backoff schedules make them retry
 together too: a <Term id="thundering-herd">thundering herd</Term> that hits the service in synchronised bursts.
 <Term id="jitter">Jitter</Term> randomises the waits. "Full jitter" draws each wait uniformly from 0 to the
 exponential value. In the AWS Architecture Blog's simulations, jittered backoff needed far fewer calls and finished
 sooner than plain exponential backoff.
+
+Keep *backoff* and *jitter* apart: they fix different problems. Backoff is about one client, and decides how long
+that client waits as failures pile up. Jitter is about many clients, and spreads their waits so they do not line up.
+Picture 200 clients that all failed at time 0. With plain backoff every one of them waits exactly 1 s, so the service
+gets 200 requests in the same instant at t = 1 s, then again at 3 s, and so on. With full jitter each first wait is a
+random value between 0 and 1 s, so the same 200 requests arrive as a stream of roughly 20 per tenth of a second. The
+total work is the same; the peak, which is what knocks a recovering service over again, is much lower.
 
 **Respect the server.** With a 429 or 503, servers often send a <Term id="retry-after">Retry-After</Term> header:
 wait at least that long. Paginated and <Term id="rate-limit">rate-limited</Term> APIs reward a steady pace over bursts.
@@ -44,6 +78,12 @@ wait at least that long. Paginated and <Term id="rate-limit">rate-limited</Term>
 something (POST: start a job, charge a card) may have succeeded even though you got a timeout. Send an
 <Term id="idempotency-key">idempotency key</Term>, a unique id reused for every retry of the same operation, so the
 server can return the first result instead of doing the work again.
+
+Why can a timeout not tell you whether the work happened? The timeout fires on your side, but the request may already
+have reached the server and started the job; only the reply was slow or lost. So after a timed-out POST there are two
+possible worlds, "nothing happened" and "the job is running", and the client cannot tell which. The idempotency key
+makes both worlds safe: in the first, the retry starts the job; in the second, the server sees a key it already knows
+and returns the existing job instead of starting another.
 
 </Section>
 
@@ -143,6 +183,14 @@ And a POST that is safe to retry:
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: networks fail in small ways, so a script that runs unattended needs to decide for itself
+what to do about a failure. First it sorts the failure: transient errors (timeouts, 429, 5xx) can change on the next
+try, permanent ones (most 4xx) cannot, so only the first kind is retried. A timeout turns a hanging request into a
+failure the policy can see. Exponential backoff with a cap spaces one client's retries out (1, 2, 4, 5 s in the worked
+example), jitter spreads many clients so they do not return together, and Retry-After lets the server set the pace.
+Finally, because a timed-out write may already have happened, an idempotency key makes the retry harmless.
+
+In short:
 
 - Retry transient errors (timeouts, 408, 429, 5xx); fail fast on 4xx client errors.
 - Exponential backoff with a cap and an attempt limit; add full jitter so clients spread out.
