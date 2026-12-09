@@ -14,12 +14,15 @@ export const dataopsQuestions: InterviewQuestion[] = [
 
 I would report a chance-corrected statistic: Cohen's kappa for two annotators, Fleiss' kappa or Krippendorff's alpha for more, the last of which also handles missing ratings. Kappa is observed agreement minus expected agreement, divided by one minus expected agreement. I would also look at the confusion between annotators per class, because the summary hides where they disagree.
 
-Low agreement is information about the task, not only about the people. I read the disagreements and usually find ambiguous guidelines or classes that overlap. The fixes are to sharpen the guidelines with worked examples of the hard cases, merge or redefine classes, add an "unsure" option, train annotators on a gold set, and send disputed items to an expert. Agreement between annotators is also a ceiling on what a model can be expected to score.`,
+Low agreement is information about the task, not only about the people. I read the disagreements and usually find ambiguous guidelines or classes that overlap. The fixes are to sharpen the guidelines with worked examples of the hard cases, merge or redefine classes, add an "unsure" option, train annotators on a gold set, and send disputed items to an expert. Agreement between annotators is also a ceiling on what a model can be expected to score.
+
+Plugging the numbers in shows how much the correction matters. If each annotator says "negative" 90% of the time, chance agreement is 0.9 × 0.9 + 0.1 × 0.1 = 0.82. With observed agreement 0.90, kappa is (0.90 − 0.82) / (1 − 0.82) ≈ 0.44, usually read as only moderate agreement. The formula's meaning is simple: of the room for agreement that chance leaves (here 18 points), how much did the annotators actually use (here 8)? That is why the same 90% can be excellent on a balanced task and mediocre on a skewed one.`,
     covers: [
       'Chance agreement under class imbalance',
       'Cohen, Fleiss or Krippendorff, with the formula idea',
       'Reads disagreements; fixes guidelines and class definitions',
       'Agreement as a ceiling for model performance',
+      'Computes kappa from the example and explains what the formula measures',
     ],
     redFlags: ['Accepting 90% as good', 'Blaming annotators without reading the disagreements'],
     followUps: [
@@ -39,12 +42,15 @@ Low agreement is information about the task, not only about the people. I read t
 
 To find candidates cheaply I use the model as a detector. I get out-of-sample predicted probabilities for every training row through cross-validation, so no row is scored by a model that saw it. Rows where the model is confident in a different class than the given label are suspects. Confident learning formalizes this with per-class thresholds and estimates the joint distribution of given and true labels. Other signals are high loss late in training and disagreement among nearest neighbours in embedding space.
 
-That gives a ranked list, not a verdict: hard but correct examples and rare subgroups also rank high, so deleting automatically would remove exactly the cases the model needs. I send the top of the list to human review, measure what fraction really were errors, correct them, and feed recurring confusions back into the labeling guidelines.`,
+That gives a ranked list, not a verdict: hard but correct examples and rare subgroups also rank high, so deleting automatically would remove exactly the cases the model needs. I send the top of the list to human review, measure what fraction really were errors, correct them, and feed recurring confusions back into the labeling guidelines.
+
+Why must the predictions be out-of-sample? A model that trained on a mislabeled row has partly memorized that wrong label, so it will often agree with it and hide the error. Cross-validation scores each row with a model that never saw it, so its prediction reflects what the rest of the data says the label should be. Disagreement between that prediction and the given label is then real evidence, which is what makes the ranked list worth a reviewer's time.`,
     covers: [
       'Test-set noise versus training noise; random versus systematic',
       'Out-of-sample probabilities via cross-validation',
       'Confident learning or loss-based ranking',
       'Human review of the ranked list; no automatic deletion',
+      'Explains why out-of-sample predictions are needed to flag label errors',
     ],
     redFlags: [
       'Using in-sample predictions to flag errors',
@@ -70,12 +76,15 @@ For training labels I would use programmatic labeling. Domain experts write labe
 
 A classifier trained on those probabilistic labels generalizes beyond the rules, to tickets no function covered.
 
-The remaining hand-label budget goes where it helps most: active learning picks examples the model is least sure about or where functions conflict. I would watch for classes the functions never cover, since the model cannot learn what was never labeled.`,
+The remaining hand-label budget goes where it helps most: active learning picks examples the model is least sure about or where functions conflict. I would watch for classes the functions never cover, since the model cannot learn what was never labeled.
+
+The size of the gold test set is a statistics question. With 500 test tickets and a model at 85% accuracy, the 95% interval is about plus or minus 3 percentage points, enough to tell 85% from 80% but not from 87%. With only 100 tickets it would be about plus or minus 7 points, too wide to compare approaches. So I would decide how small a difference I need to detect, size the test set from that, and only then spend the rest of the budget on development data and active learning.`,
     covers: [
       'Gold test set first, kept separate',
       'Labeling functions that vote or abstain; coverage and accuracy',
       'A label model rather than majority vote; probabilistic labels',
       'End model generalizes; active learning for the rest of the budget',
+      'Sizes the gold test set from the confidence interval it gives',
     ],
     redFlags: [
       'Spending the whole budget on training labels',
@@ -101,12 +110,15 @@ Label shift: the class balance changes, such as fraud doubling, while each class
 
 Concept drift: the relationship itself changes; the same input now deserves a different label, as when fraudsters change tactics. Input monitoring may show nothing. Only labeled outcomes reveal it, as a falling metric on recent data.
 
-Retraining on recent data fixes all three if recent labels exist, but for concept drift old data becomes misleading and should be down-weighted or dropped. Not every detected shift hurts the model, so I alert on drift but trigger retraining on measured or estimated performance.`,
+Retraining on recent data fixes all three if recent labels exist, but for concept drift old data becomes misleading and should be down-weighted or dropped. Not every detected shift hurts the model, so I alert on drift but trigger retraining on measured or estimated performance.
+
+A small PSI example makes the statistic less abstract. Suppose one bin of a feature held 20% of rows in training and 30% now, and another went from 30% to 20%. PSI adds up (new share − old share) × ln(new share / old share) over bins: 0.1 × ln 1.5 + (−0.1) × ln(2/3) ≈ 0.04 + 0.04 = 0.08, under the common rule-of-thumb alert level of 0.1, but worth watching. Each term is always positive, so shifts in either direction add up, and big relative changes in small bins count heavily.`,
     covers: [
       'Clear definitions with an example each',
       'PSI, KS, chi-square or a domain classifier for inputs',
       'Prediction distribution and base rate for label shift',
       'Concept drift needs labels; what retraining does and does not fix',
+      'Works a population stability index example',
     ],
     redFlags: [
       'Using "drift" for everything',
@@ -132,12 +144,15 @@ The decision log records which model version served that request, with the input
 
 Data is the part most often missing. The training set has to be an immutable snapshot identified by a content hash or a table version, not "the customers table", which has since changed. Table formats with time travel or a data versioning tool give that, together with the query and the feature definitions used. The same applies to the validation data and the reported metrics.
 
-With those I can rebuild the model. I would be honest that bit-for-bit equality is not always achievable on GPUs, because some operations are non-deterministic, so I also keep the original artifact itself and show that the rebuilt model agrees within a stated tolerance. Retention periods and deletion requests need a policy, because old snapshots contain personal data.`,
+With those I can rebuild the model. I would be honest that bit-for-bit equality is not always achievable on GPUs, because some operations are non-deterministic, so I also keep the original artifact itself and show that the rebuilt model agrees within a stated tolerance. Retention periods and deletion requests need a policy, because old snapshots contain personal data.
+
+Why is "the customers table" not enough? Eight months later that table has new rows, corrected values, deleted customers and maybe new columns. Retraining on it gives a different model, and the difference cannot be blamed on anything specific. A snapshot identified by a content hash or table version is a promise that the bytes are the same ones the model saw. Code, config and environment have the same role: each pins one input of the function that produced the model, and one unpinned input is enough to make reproduction impossible.`,
     covers: [
       'Decision to model version to training run lineage',
       'Code commit, config, seeds, environment digest',
       'Immutable, hashed data snapshots, not live tables',
       'Limits of determinism; keep the artifact; retention versus deletion',
+      'Explains why each of the four inputs must be pinned',
     ],
     redFlags: ['"We have the code in git"', 'Pointing at a mutable table as the training data'],
     followUps: [
@@ -159,12 +174,15 @@ For ML specifically I add checks between splits: no entity or time overlap betwe
 
 Thresholds come from history, as a tolerance around normal variation, or every run will alert and people will stop reading.
 
-On failure, severity decides. A broken schema, an empty table or a collapsed label rate stops the pipeline: a stale model is better than one trained on garbage. Mild drift warns and continues. Failing rows can be quarantined so the rest proceeds. Every failure names an owner and shows which check failed with examples, and the checks live in version control beside the pipeline.`,
+On failure, severity decides. A broken schema, an empty table or a collapsed label rate stops the pipeline: a stale model is better than one trained on garbage. Mild drift warns and continues. Failing rows can be quarantined so the rest proceeds. Every failure names an owner and shows which check failed with examples, and the checks live in version control beside the pipeline.
+
+Why does a halved label rate usually mean a broken join? Real-world rates rarely change by half overnight; a churn rate that goes from 4% to 2% in one day is far more likely to mean that half the label rows failed to match, for example after an id format change upstream. A model trained on that data would learn that churn is half as common and that the unmatched customers never churn. The check is cheap and catches a silent data bug before it becomes a confident, wrong model.`,
     covers: [
       'Schema, validity, volume and freshness, distribution',
       'Label-rate check; split overlap; train/serve consistency',
       'Thresholds from historical variation',
       'Blocking versus warning; quarantine; ownership',
+      'Explains why a sudden label-rate change usually signals a pipeline bug',
     ],
     redFlags: ['Only a schema check', 'Training anyway on failure', 'Alerts with no owner'],
     followUps: ['How do you avoid alert fatigue?', 'Where would you check the same things at serving time?'],
@@ -183,12 +201,15 @@ I would first ask who needs the data and for what, and share the minimum: fewer 
 
 Then reduce re-identification risk: generalize quasi-identifiers, for example age bands and partial postcodes, and suppress small groups so each combination covers at least k people. That has known weaknesses when a group shares the same sensitive value. For published statistics or model training, differential privacy gives a mathematical bound by adding calibrated noise, at a cost in accuracy. Free text needs entity redaction and still a manual sample check.
 
-Around that go controls: access on a need-to-know basis, logging, a retention date, and a legal basis for the use. Models can also memorize training data, so the model itself is in scope.`,
+Around that go controls: access on a need-to-know basis, logging, a retention date, and a legal basis for the use. Models can also memorize training data, so the model itself is in scope.
+
+The re-identification risk is not theoretical. A well-known study by Latanya Sweeney estimated that ZIP code, birth date and sex alone uniquely identify about 87% of the US population. So a "de-identified" row with those three fields is, for most people, still their row, and anyone with a voter list or similar can put the name back. Keep pseudonymization and anonymization apart: the first removes the obvious labels, the second makes linking back genuinely hard, and only the second makes data safe to share widely.`,
     covers: [
       'Quasi-identifiers and linkage attacks',
       'Data minimization first',
       'Generalization, suppression, k-anonymity and its limits; differential privacy',
       'Access control, retention, legal basis; model memorization',
+      'Quantifies quasi-identifier risk and separates pseudonymization from anonymization',
     ],
     redFlags: ['"No names, so it is anonymous"', 'Hashing emails and calling it anonymized'],
     followUps: [
@@ -212,13 +233,16 @@ The pipeline. Validate incoming data and stop on failure. Build features with po
 
 Promotion gates: the challenger must beat the champion beyond noise overall and not regress materially on any important slice, and pass checks on latency and artifact size. Then shadow mode for a period, comparing forecasts without acting on them, then a gradual rollout with automatic rollback if live error exceeds a bound.
 
-Everything is recorded: data version, code, metrics, who or what approved. I would add a manual approval step for major changes, and alerts when no model has been promoted for too long.`,
+Everything is recorded: data version, code, metrics, who or what approved. I would add a manual approval step for major changes, and alerts when no model has been promoted for too long.
+
+Why backtest on rolling windows instead of a random split? A forecast is always made from the past about the future. A random split puts next month's demand in training and last month's in test, so the model is graded with knowledge of the future it is supposed to predict. Rolling windows, train up to week 20 and test on 21 to 24, then train up to 24 and test on 25 to 28, recreate the real situation several times and also show whether accuracy is stable across seasons or only good in one period.`,
     covers: [
       'Scheduled plus performance-based triggers; triggers do not deploy',
       'Data validation gate and versioned, point-in-time training data',
       'Backtesting against champion and a naive baseline, by slice',
       'Promotion gates, shadow mode, gradual rollout, rollback',
       'Lineage and approvals',
+      'Explains why time series need rolling-window backtests',
     ],
     redFlags: [
       'Automatically deploying every retrained model',

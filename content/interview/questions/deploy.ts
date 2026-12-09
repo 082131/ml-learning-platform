@@ -16,12 +16,15 @@ The restart loop is a liveness probe that starts checking before the model has l
 
 The fix: a startup probe with enough failure budget to cover the slowest load, say a period of 5 seconds and a threshold of 30. A readiness endpoint that returns success only after the model is loaded and a warm-up inference has run. A liveness probe that checks only that the process is responsive, with no dependence on downstream services, so an outage elsewhere does not restart every pod.
 
-I would also set the rollout so old pods are not removed until new ones are ready.`,
+I would also set the rollout so old pods are not removed until new ones are ready.
+
+The numbers are the point of the startup probe. A period of 5 seconds and a failure threshold of 30 gives the container 5 × 30 = 150 seconds to report started before anything kills it, comfortably more than the 90-second load, with room for a slow node or a cold weight cache. Without it, a liveness probe that checks every 10 seconds and fails after 3 attempts would kill the container about 30 seconds into a 90-second load, every time. Keep the three questions apart: "has it finished starting?", "can it take traffic now?" and "is it stuck and needs a restart?" each get their own probe.`,
     covers: [
       'What each probe does when it fails',
       'Diagnoses the loop: liveness firing during model load',
       'Startup probe sized for load time; readiness tied to "model loaded and warm"',
       'Liveness kept shallow; rollout waits for readiness',
+      'Works the startup probe budget against the load time',
     ],
     redFlags: [
       'Using the same endpoint and settings for all probes',
@@ -47,12 +50,15 @@ Memory is not compressible. A container that exceeds its memory limit is killed 
 
 CPU is compressible. A container at its CPU limit is throttled: paused for the rest of each scheduling period. That shows as latency spikes while the node's average CPU looks low, because the quota is per container and multi-threaded inference burns it in bursts. I would check the throttling metrics, then raise or remove the CPU limit while keeping an honest request, and match the runtime's thread count to the allocation.
 
-GPUs are requested as whole devices through an extended resource and are not shared by default.`,
+GPUs are requested as whole devices through an extended resource and are not shared by default.
+
+The throttling arithmetic explains the "idle node, slow pod" puzzle. A CPU limit of 2 means 200 ms of CPU time per 100 ms scheduling period. An inference server running 8 threads in parallel uses that 200 ms in about 25 ms of wall-clock time, then all its threads are paused for the remaining 75 ms. A request that arrives at the wrong moment waits up to 75 ms doing nothing, while the node's average CPU over a minute looks low. That is why I look at throttled periods, not average usage.`,
     covers: [
       'Requests drive scheduling; limits are enforced at runtime',
       'Memory over limit: killed. CPU over limit: throttled',
       'Diagnoses each case with the right metric',
       'Thread counts versus CPU allocation; GPU as a whole-device resource',
+      'Shows how a CPU quota is burned in a burst and causes pauses',
     ],
     redFlags: [
       'Confusing requests with limits',
@@ -80,12 +86,15 @@ A canary sends a small share of traffic, say 1%, to the new version, compares me
 
 Shadow, or mirroring, copies live requests to the new version and discards its responses. No user is exposed at all. It verifies latency, errors and prediction differences under real load, but cannot measure user reaction, and must not trigger side effects twice.
 
-For a costly-error model I would chain them: shadow first to compare predictions and performance, then a canary with automated analysis and abort thresholds on both system metrics and model metrics, then full rollout, keeping the old version ready for fast rollback. For models, a release can be healthy as a service and wrong as a model, so prediction-quality signals belong in the gate.`,
+For a costly-error model I would chain them: shadow first to compare predictions and performance, then a canary with automated analysis and abort thresholds on both system metrics and model metrics, then full rollout, keeping the old version ready for fast rollback. For models, a release can be healthy as a service and wrong as a model, so prediction-quality signals belong in the gate.
+
+Keep "healthy as a service" and "right as a model" apart, because each strategy tests one or both. Error rates, latency and crashes say whether the new version runs; shadow traffic catches those without exposing anyone. Whether its predictions are good needs model signals: prediction distribution compared with the old version, agreement rate, and later the business or label metrics. A model that returns confident but wrong scores passes every health check, which is why the canary's gate needs both kinds of metric.`,
     covers: [
       'Mechanics and cost of each strategy',
       'Shadow exposes no users but cannot measure outcomes; side-effect caution',
       'Canary with automated abort thresholds',
       'Model-quality metrics in the gate, not only error rate and latency',
+      'Separates service health from model quality in the rollout gate',
     ],
     redFlags: ['Describing only one strategy', 'A canary judged only on HTTP 500s'],
     followUps: [
@@ -107,12 +116,15 @@ I would scale on a signal proportional to load per replica: requests in flight o
 
 The other limit is reaction time. A new replica needs a node, which may need a new GPU machine, then an image of several gigabytes, then weights loaded into memory, which can add up to many minutes. So scaling must anticipate: keep headroom, pre-pull images, cache weights on the node or a fast volume, keep a small pool of warm spare capacity, and use scheduled scaling for known daily peaks.
 
-I would also set a stabilization window so it does not flap, a minimum replica count for availability, and a disruption budget so scale-down and node upgrades do not remove too many pods at once.`,
+I would also set a stabilization window so it does not flap, a minimum replica count for availability, and a disruption budget so scale-down and node upgrades do not remove too many pods at once.
+
+Little's law turns this into a sizing rule. In-flight requests equal arrival rate times time in the system: 50 requests a second that each take 0.4 seconds means about 20 in flight. If one replica handles 4 at its latency target, the service needs 5 replicas, and if traffic doubles to 100 a second, 10. Requests in flight per pod therefore moves in direct proportion to load, which is exactly what an autoscaler needs; CPU and GPU utilization do not.`,
     covers: [
       'Why CPU and GPU utilization mislead',
       'Queue depth, in-flight requests or tokens per replica via custom metrics',
       'Cold-start chain: node, image, weights; mitigations',
       'Stabilization, minimum replicas, disruption budgets',
+      'Uses Little’s law to connect in-flight requests to replica count',
     ],
     redFlags: ['"Lower the CPU threshold"', 'Ignoring model load time'],
     followUps: [
@@ -136,12 +148,15 @@ For the GPU cluster I would keep the weights in safetensors and serve with an en
 
 ONNX fits best for smaller, fixed-graph models such as classifiers, embedders and vision models, where ONNX Runtime or TensorRT give portable, optimized inference; for large generative models the specialized engines are ahead.
 
-I would avoid pickle-based weight files from untrusted sources, since loading them can execute code.`,
+I would avoid pickle-based weight files from untrusted sources, since loading them can execute code.
+
+The laptop choice is mostly arithmetic. A 7-billion-parameter model in 16-bit weights is about 14 GB, more than many laptops can spare. At about 4.5 bits per weight, typical for a 4-bit GGUF quantization with its scales, it is roughly 4 GB, which fits alongside everything else. On the cluster memory is less tight and throughput matters more, so the choice of format is driven by what the serving engine runs fastest rather than by squeezing the file.`,
     covers: [
       'GGUF with llama.cpp for local, CPU-friendly inference; quantization level chosen and verified',
       'safetensors with a batching server for GPU throughput',
       'Where ONNX fits and where it does not',
       'Merging adapters; safety of weight formats',
+      'Computes the memory saving that makes quantized GGUF fit a laptop',
     ],
     redFlags: ['One format for everything', 'No quality check after conversion'],
     followUps: [
@@ -165,12 +180,15 @@ For the rest: a multi-stage build, compiling in one stage and copying only what 
 
 Layer order matters for release speed. Layers are cached and pulled by content, so the rarely changing ones, base and dependencies, go first and application code last; then a release pulls only a small top layer. Pinning the base by digest keeps that cache stable.
 
-On the cluster side: pre-pull images to GPU nodes, keep the registry close to the cluster, and allow more pods to start in parallel during the rollout if capacity permits.`,
+On the cluster side: pre-pull images to GPU nodes, keep the registry close to the cluster, and allow more pods to start in parallel during the rollout if capacity permits.
+
+Why does layer order speed up releases so much? Each layer is identified by its content. If the 3 GB of dependencies sit in a layer below the application code, a code change produces a new top layer of a few megabytes, and every node that already has the old image downloads only that. If the code is copied before the dependencies are installed, any code change invalidates every later layer, and each release pulls gigabytes again. The same image, ordered differently, can roll out in seconds instead of minutes.`,
     covers: [
       'Inspects layers before optimizing',
       'Weights out of the image: versioned artifact, fetched or mounted',
       'Multi-stage build, slim runtime base, minimal dependencies',
       'Layer ordering for cache reuse; pre-pulling; rollout parallelism',
+      'Explains why content-addressed layers make layer order matter',
     ],
     redFlags: ['Only "use Alpine"', 'Baking weights into every image without discussing the trade-off'],
     followUps: [
@@ -193,13 +211,16 @@ A training pipeline is triggered by code changes, new data or a schedule. It val
 
 Continuous delivery then takes a registered model through gates: metric thresholds versus the champion, checks for latency and size, bias and safety checks where relevant, and for sensitive systems a human approval. Deployment is declarative, the desired model version lives in git and a controller applies it, and rollout is progressive: shadow, canary, full.
 
-The loop closes with monitoring of both service health and model quality, which can trigger retraining or rollback. Rollback means re-pointing to the previous registered version, so that must stay deployable.`,
+The loop closes with monitoring of both service health and model quality, which can trigger retraining or rollback. Rollback means re-pointing to the previous registered version, so that must stay deployable.
+
+Why must the previous model stay deployable? Rollback in a model system is not "revert the commit", because the model was produced by data as well as code, and retraining it may not give the same result. The safe rollback is re-pointing serving at the exact artifact that served before, with its preprocessing and dependencies. If that artifact was deleted, or depends on a feature that has since been removed, the rollback plan is fiction, so I treat the last good version as something to test, not just to store.`,
     covers: [
       'Three moving parts: code, data, model; statistical correctness',
       'CI with data checks and a smoke training run',
       'Training pipeline producing a registered artifact with lineage',
       'Gated promotion, declarative deployment, progressive rollout',
       'Monitoring that feeds back to retraining or rollback',
+      'Explains why rollback means re-pointing to a kept, deployable artifact',
     ],
     redFlags: [
       'Describing only build, test, deploy',
@@ -227,13 +248,16 @@ On the cluster: a GPU node pool with taints so only inference pods land there. A
 
 In front: a gateway handling single sign-on, per-user rate limits, request logging with privacy controls, and routing by tokens in flight. Autoscale on queue depth between a floor and the budget cap, with scheduled scale-down at night.
 
-Operations: dashboards for time to first token, tokens per second, queue time and GPU memory; a canary for model or config changes; and a defined overload behaviour, queue briefly then reject with a clear message.`,
+Operations: dashboards for time to first token, tokens per second, queue time and GPU memory; a canary for model or config changes; and a defined overload behaviour, queue briefly then reject with a clear message.
+
+A rough sizing turns the budget into a replica count. If benchmarking shows one GPU sustains about 40 concurrent streams at our latency target, 150 concurrent users at peak need 4 replicas, and I would run 5 for headroom and a node failure. At night the floor of 2 replicas covers the few late users. These are estimates until load-tested with realistic prompt and answer lengths, but they show whether the budget fits before anything is bought.`,
     covers: [
       'Translates headcount into concurrency and latency targets',
       'Model size and quantization chosen by evaluation and measured throughput',
       'GPU node pool, taints, GPU requests, weights cache, probes',
       'Gateway: auth, rate limits, routing; autoscaling signal and cap',
       'Observability, safe rollout, overload behaviour',
+      'Turns concurrency estimates into a replica count',
     ],
     redFlags: [
       'Picking the largest model without sizing',
