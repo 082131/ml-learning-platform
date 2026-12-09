@@ -6,6 +6,7 @@ import { cloudExam } from './cloud';
 import { dataopsExam } from './dataops';
 import { deployExam } from './deploy';
 import { finetuneExam } from './finetune';
+import { forecastExam } from './forecast';
 import { gitExam } from './git';
 import { dataExam } from './data';
 import { inferenceExam } from './inference';
@@ -33,6 +34,7 @@ export const exams: Partial<Record<TrackId, ExamDef>> = {
   nlp: nlpExam,
   cloud: cloudExam,
   rl: rlExam,
+  forecast: forecastExam,
 };
 
 export const getExam = (track: string): ExamDef | undefined => exams[track as TrackId];
