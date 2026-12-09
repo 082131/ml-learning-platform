@@ -109,6 +109,66 @@ export const questions: QuizQuestion[] = [
     explain:
       'Shapes first, then the fixed cost (weights), then the costs that grow with traffic, then the comparison.',
   },
+  {
+    id: 'batch-vs-context',
+    type: 'choice',
+    prompt:
+      'For Llama 3.1 8B in BF16, which uses more KV cache: 4 conversations of 8,192 tokens, or 1 conversation of 32,768 tokens?',
+    options: [
+      {
+        text: 'They use the same, 4.00 GiB, because the cache grows with the total number of stored tokens (seq_len × batch).',
+        correct: true,
+        explain:
+          'seq_len and batch are multiplied together in the formula: 8,192 × 4 = 32,768 × 1 tokens, at 128 KiB each.',
+      },
+      {
+        text: 'The 4 conversations, because each one also needs its own copy of the weights.',
+        correct: false,
+        explain: 'The weights are shared by all requests; they are not part of the KV cache and are not copied per conversation.',
+      },
+      {
+        text: 'The long conversation, because the cache grows with the square of the sequence length.',
+        correct: false,
+        explain: 'The KV cache is linear in sequence length. It is the naive attention score matrix that grows with the square.',
+      },
+    ],
+  },
+  {
+    id: 'which-lever',
+    type: 'choice',
+    prompt:
+      'Llama 3.1 8B already fits on an 80 GiB GPU in BF16, serving about 41 conversations of 8,192 tokens. You want to serve as many more as possible. Which single change helps most?',
+    options: [
+      {
+        text: 'Quantize the KV cache to INT8: each conversation drops from 1.56 to 1.06 GiB, so about 61 fit.',
+        correct: true,
+        explain:
+          'Capacity is (memory left after weights) / (cost per conversation). Once the weights fit, the per-conversation cost is the bigger lever.',
+      },
+      {
+        text: 'Quantize the weights to INT4: they shrink four times, so about four times as many conversations fit.',
+        correct: false,
+        explain:
+          'The weights shrink from 14.96 to 3.74 GiB, which frees 11 GiB, enough for about 7 more conversations (about 48), not four times as many.',
+      },
+      {
+        text: 'Switch the attention kernel to naive, which avoids storing the cache.',
+        correct: false,
+        explain: 'The kernel choice changes the activation peak, not whether keys and values are cached; naive attention makes memory worse.',
+      },
+    ],
+  },
+  {
+    id: 'gqa-cache-numeric',
+    type: 'numeric',
+    prompt:
+      'Suppose Llama 3.1 8B cached all 32 key/value heads instead of 8 (no grouped-query attention). How many GiB of BF16 KV cache would one 8,192-token conversation need?',
+    answer: 4,
+    tolerance: 0.01,
+    hint: '2 × layers × kv_heads × head_dim × seq_len × bytes, then divide by 2^30.',
+    explain:
+      '2 × 32 × 32 × 128 × 8,192 × 2 = 4,294,967,296 bytes = 4.00 GiB, four times the 1.00 GiB with 8 key/value heads. The weights barely change, but a quarter as many conversations fit.',
+  },
 ];
 
 export const kvExercise: Exercise = {

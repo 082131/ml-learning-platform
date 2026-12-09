@@ -76,6 +76,78 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'ridge-cpu-first',
+    type: 'choice',
+    prompt:
+      'Raising the batch for a 4096-wide layer, the laptop CPU becomes compute-bound around batch 16 but the L4 only around batch 194. Why does the CPU switch first?',
+    options: [
+      {
+        text: 'Its ridge point (usable FLOP/s divided by usable bytes/s) is much lower, about 7.5 FLOPs per byte against about 88, so a smaller batch already gives it more arithmetic per byte than it can do.',
+        correct: true,
+        explain:
+          'The layer has the same FLOPs per byte on both chips. What differs is how much arithmetic each chip can do per byte it fetches, and the CPU runs out of arithmetic much sooner.',
+      },
+      {
+        text: 'The CPU has more memory bandwidth than the L4, so its memory is never the limit.',
+        correct: false,
+        explain: 'The laptop CPU has 89.6 GB/s against the L4’s 300 GB/s; it has less bandwidth, not more.',
+      },
+      {
+        text: 'The layer does more FLOPs on a CPU than on a GPU.',
+        correct: false,
+        explain: 'The FLOPs and bytes, 2Bd² and 4(d² + 2Bd), are properties of the layer and the batch, not of the chip.',
+      },
+    ],
+  },
+  {
+    id: 'fix-memory-bound',
+    type: 'choice',
+    prompt:
+      'A single-request decoding service is memory-bound at batch 1. Which change is most likely to make each request faster?',
+    options: [
+      {
+        text: 'Storing the weights in fewer bytes (for example 8-bit instead of 32-bit), so less data is read per call.',
+        correct: true,
+        explain:
+          'When memory is the limit, time is about bytes divided by bandwidth. Fewer bytes per weight cuts that time directly.',
+      },
+      {
+        text: 'Moving to a chip with twice the FLOP/s but the same memory bandwidth.',
+        correct: false,
+        explain: 'The arithmetic was already waiting on memory; doubling it leaves the max(compute, memory) unchanged.',
+      },
+      {
+        text: 'Removing the warm-up call from the benchmark.',
+        correct: false,
+        explain: 'That only makes the measurement worse; it does not change how long a real request takes.',
+      },
+    ],
+  },
+  {
+    id: 'overhead-small-model',
+    type: 'choice',
+    prompt:
+      'With width 256 and 2 layers, the CPU beats the L4 below batch 47, yet with width 4096 and 8 layers the L4 wins even at batch 1. What explains the difference?',
+    options: [
+      {
+        text: 'Launch overheads and PCIe copies are roughly fixed per request. They are a small share of a big model’s time but most of a tiny model’s time, so they decide the small case.',
+        correct: true,
+        explain:
+          'For the big model, memory traffic of 64 MiB per layer dominates and the L4’s faster memory wins. For the tiny model there is almost no work, so the fixed GPU costs are what you pay for.',
+      },
+      {
+        text: 'Small layers are compute-bound on a GPU.',
+        correct: false,
+        explain: 'Small layers at small batch are neither; they are dominated by fixed overhead.',
+      },
+      {
+        text: 'The GPU cannot run layers narrower than 512.',
+        correct: false,
+        explain: 'It can; it just cannot hide its launch and copy costs behind so little work.',
+      },
+    ],
+  },
 ];
 
 export const timingExercise: Exercise = {
