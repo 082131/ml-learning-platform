@@ -12,6 +12,17 @@ and checks that compare each new batch with it. Some differences are bugs (a col
 are the world changing (a new customer segment), and some are noise. This lesson builds the reference, then measures
 change with two standard statistics and shows where each one misleads.
 
+**Why we need this.** The earlier lessons in this track made the training data as good as possible. That data is
+frozen the moment the model is trained, while production data keeps flowing and changing. Without a check, the first
+sign of a units bug or a new kind of customer is a slow drop in business metrics weeks later. With a badly tuned check,
+the team gets an alert every day for differences nobody would act on and soon ignores them all.
+
+**The chain of this lesson.** We start by writing down what "normal" looks like: a baseline with a schema for hard
+rules and statistics for distributions. Schema checks catch broken data and stop it. Distribution checks measure how
+far the data has moved, and we sort the kinds of movement by what moved: the inputs, the class balance, the right
+answer itself, or the way a feature is computed. Then come two statistics, KS and PSI, and the key distinction between
+"is there a difference at all?" and "is the difference big enough to matter?".
+
 </Section>
 
 <Section kind="technical" title="Baselines, kinds of change and two statistics">
@@ -44,6 +55,13 @@ $D$ is between 0 and 1 and works for any continuous distribution. Its <Term id="
 Kolmogorov distribution evaluated at $\lambda \approx D\sqrt{nm/(n+m)}$: for the same $D$, larger samples give a
 smaller p-value.
 
+Why does the sample size change the p-value so much? The p-value asks how often pure noise would produce a gap as
+large as $D$. With few values, the empirical CDFs are jagged and large gaps happen by chance, so a given $D$ is
+unremarkable; with many values, the CDFs are smooth and the same gap is very unlikely to be noise. Take $D = 0.1$
+against a baseline of 1,000 values. With a window of 200, $\lambda = 0.1\sqrt{1000 \cdot 200 / 1200} \approx 1.29$
+and $p \approx 0.07$. With a window of 20,000, $\lambda \approx 3.09$ and $p$ is about $10^{-8}$. Same gap, same
+data shift, wildly different p-values.
+
 **The population stability index** splits the baseline into bins (here 10 bins of equal count), takes the baseline
 share $e_i$ and serving share $a_i$ in each, and sums
 
@@ -55,10 +73,22 @@ The usual reading: below 0.1 stable, 0.1 to 0.25 investigate, above 0.25 a major
 [training-serving lesson](#/learn/data/features/training-serving) introduced <Term id="population-stability-index">PSI</Term>
 for skew; here it watches drift over time.
 
+What does each term of PSI measure? $a_i - e_i$ is how much the bin's share moved; $\ln(a_i / e_i)$ is how large that
+move is *relative* to what the bin used to hold. They always have the same sign, so every term is positive and PSI
+can only add up change. A bin that went from 10% to 15% adds $0.05 \cdot \ln 1.5 \approx 0.020$; a bin that went
+from 10% to 5% adds $0.05 \cdot \ln 2 \approx 0.035$, more, because halving a bin is a bigger relative change than
+growing it by half. A few bins moving like that, some up and some down, quickly reach the "investigate" range.
+
 **Significance is not importance.** A p-value answers "is there any difference at all?". With 20,000 values per
 window, the answer is nearly always yes. PSI and $D$ are effect sizes: they say how big the difference is. Monitoring
 tools alert on an effect-size threshold, and categorical features use the same idea with a chi-squared test or PSI over
 categories.
+
+Keep *data drift* and *concept drift* apart, because only one of them shows up in these checks. Data drift moves the
+inputs: more young customers, longer texts, a new country. The data checks see it at once. Concept drift changes the
+right answer for the same input: the same transaction pattern that used to be normal is now fraud. The inputs look
+exactly as before, so PSI and KS stay quiet while accuracy falls. Only labeled outcomes reveal it, which is why drift
+monitoring is always paired with performance monitoring.
 
 </Section>
 
@@ -78,6 +108,11 @@ Things to try:
   would act on.
 - **+0.25 (43% of a standard deviation):** every window alerts, and PSI rises to 0.19 to 0.33. This is drift worth a
   look.
+
+Read the default and the zero-shift cases together. With a window of 200, the +0.05 shift gave PSI 0.114, and no shift
+at all still gave 0.066. So more than half of the "investigate" signal was just noise from a small window. Before
+choosing a threshold, compute the statistic on windows where you know nothing changed; that is the floor any real
+alert must rise clearly above.
 
 </Section>
 
@@ -171,6 +206,16 @@ TensorFlow Data Validation (`infer_schema`, `validate_statistics`), Great Expect
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: a model only works on data like its training data, so we record what that data looked like
+in a baseline, versioned with the model. The schema part catches broken data (wrong types, new categories, impossible
+values) and blocks it. The statistics part measures movement, and the kind of movement matters: inputs, class
+balance, the right answer itself, or how a feature is computed. KS and PSI measure how far a feature moved, but a
+p-value mostly reflects the sample size, so large windows flag tiny shifts and small windows produce noise. Alerts
+therefore use effect sizes, tuned on windows where nothing changed. And because concept drift leaves the inputs
+untouched, labeled performance has to be watched too.
+
+In short:
+
 
 - A baseline (schema plus statistics from the training data) is the reference every new batch is checked against.
 - Schema failures are broken data and block; distribution changes are drift and are measured.
