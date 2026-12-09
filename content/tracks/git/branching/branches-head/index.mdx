@@ -14,6 +14,17 @@ later.
 <Term id="head-ref">HEAD</Term> is one more note, saying "you are here". Normally it points at a branch, not at a
 commit, so committing moves that branch.
 
+**Why we need this.** ML work is full of experiments that may not work: a new loss, a different split, a refactor of
+the data loader. Doing them on the only line of history means either breaking the version that works or not
+experimenting. Branches let every experiment have its own line, side by side, at no cost. Understanding what a branch
+really is also explains the two situations that confuse people most: a detached HEAD and commits that seem to vanish.
+
+**The chain of this lesson.** The previous lesson showed that commits point to their parents and that a branch is a
+file holding one commit id. Here we follow what that means in practice: committing writes a new commit and moves the
+branch HEAD points to; switching points HEAD at another branch and rewrites the files to match. If HEAD points at a
+commit instead of a branch, nothing moves when you commit, which is the detached HEAD. Finally, since every commit
+knows its parents, ancestry expressions name commits relative to each other and ranges compare two branches.
+
 </Section>
 
 <Section kind="technical" title="Branches, HEAD and ancestry">
@@ -29,9 +40,24 @@ commit, so committing moves that branch.
 snapshot. Uncommitted changes come along if they do not clash with the files being changed; if they would be
 overwritten, Git refuses.
 
+Why does Git refuse sometimes and not others? Switching replaces each file that differs between the two branches
+with the target branch's version. If you have uncommitted edits to a file that the switch leaves alone, Git simply
+carries them over. If you have edits to a file the switch must replace, carrying them over would mean silently
+throwing them away, so Git stops and asks you to commit or stash first.
+
 If HEAD points straight at a commit instead of a branch, you have a <Term id="detached-head">detached HEAD</Term>.
 It happens when you switch to a tag, a remote branch or an old commit to look at it. You can commit there, but no
 branch moves, so the commits are easy to lose.
+
+Why are they easy to lose? Git finds commits by starting from names (branches, tags, HEAD) and following parent links
+backwards. A commit made on a detached HEAD is reachable only through HEAD itself. As soon as you switch to `main`,
+HEAD points elsewhere, nothing names that commit, and it disappears from `git log`. It is still stored, and
+`git reflog` remembers where HEAD has been, but after the reflog entries expire, garbage collection deletes it.
+
+Keep *HEAD* and a *branch* apart. A branch says "this line of work ends here" and moves when you commit on it. HEAD
+says "you are here" and, normally, names a branch rather than a commit. Committing moves the branch HEAD names;
+switching moves HEAD to another branch. Detached HEAD is the one case where HEAD names a commit directly, so committing
+moves HEAD and no branch at all.
 
 <Term id="commit-ancestry">Ancestry</Term> gives names to related commits:
 
@@ -41,6 +67,11 @@ branch moves, so the commits are easy to lose.
 | `M^2` | the second parent of merge commit M (the branch that was merged in) |
 | `main..feature` | commits reachable from feature but not from main |
 | `main...feature` | commits on either side but not both |
+
+Work a range through. `main` has commits A, B, C; `feature` branched from B and added D and E. `main..feature` starts
+from everything reachable from `feature` (A, B, D, E) and removes everything reachable from `main` (A, B, C), leaving
+D and E: what a merge of `feature` would bring into `main`. `feature..main` gives C, and `main...feature` gives C, D
+and E. These are the counts `git status` reports as "ahead 2, behind 1" when you are on `feature`.
 
 </Section>
 
@@ -138,6 +169,15 @@ Leaving a commit behind on a detached HEAD, and rescuing it:
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: experiments need their own line of history, and a branch provides one at no cost because it
+is only a name stuck to a commit. Committing writes a new commit and moves the branch HEAD names; switching points HEAD
+at another branch and rewrites the files, refusing only when that would destroy uncommitted edits. When HEAD names a
+commit directly, new commits belong to no branch and are lost from view once you switch away, though the reflog can
+still find them for a while. Because every commit knows its parents, `~` and `^` walk back through history and ranges
+like `main..feature` list exactly what one branch has that the other lacks.
+
+In short:
+
 
 - A branch is a name for one commit; committing moves the branch HEAD points to.
 - HEAD normally names a branch. Detached, it names a commit, and new commits belong to no branch.
