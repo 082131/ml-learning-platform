@@ -65,6 +65,63 @@ export const questions: QuizQuestion[] = [
     hint: 'Little-endian: the first byte is the least significant.',
     explain: 'Only the lowest byte is non-zero: the file has 2 tensors.',
   },
+  {
+    id: 'padding-calc',
+    type: 'numeric',
+    prompt:
+      'A GGUF file’s header, metadata and tensor infos end at byte 300. With the default alignment of 32 bytes, how many padding bytes come before the data section?',
+    answer: 20,
+    tolerance: 0,
+    hint: 'Find the next multiple of 32 at or after 300.',
+    explain:
+      'The next multiple of 32 is 320, so 320 − 300 = 20 zero bytes. The demo file did the same: 235 to 256, 21 bytes.',
+  },
+  {
+    id: 'new-architecture',
+    type: 'choice',
+    prompt:
+      'A new LLM architecture is released today. Why might its ONNX export run right away while its GGUF conversion fails?',
+    options: [
+      {
+        text: 'ONNX stores the graph, so any runtime that knows the operators can execute it; GGUF stores only settings and tensors, and llama.cpp needs code for that specific architecture before it can run it.',
+        correct: true,
+        explain: 'Stored graph means portability; implemented graph means waiting for support, then getting specialized kernels.',
+      },
+      {
+        text: 'GGUF cannot store new tensor names.',
+        correct: false,
+        explain: 'GGUF stores any tensor names; the problem is that llama.cpp does not know how to wire them together.',
+      },
+      {
+        text: 'ONNX files are always quantized.',
+        correct: false,
+        explain: 'ONNX files are usually full precision; quantization is not why the export runs.',
+      },
+    ],
+  },
+  {
+    id: 'bundle-tokenizer',
+    type: 'choice',
+    prompt:
+      'A team serves a model with a tokenizer file from a different revision of the same model family. It loads and answers fluently, but quality is poor. What does GGUF do to prevent this?',
+    options: [
+      {
+        text: 'It stores the tokenizer vocabulary and chat template in the file’s metadata, so the runtime always uses the ones the model was converted with.',
+        correct: true,
+        explain: 'A mismatched tokenizer maps text to the wrong token ids without raising an error. Bundling removes that whole class of mistake.',
+      },
+      {
+        text: 'It checks the tokenizer’s hash against the internet at load time.',
+        correct: false,
+        explain: 'GGUF loading is offline; the protection comes from having the tokenizer inside the file.',
+      },
+      {
+        text: 'Nothing; GGUF files do not include a tokenizer.',
+        correct: false,
+        explain: 'They do: the full vocabulary is an array of strings in the metadata.',
+      },
+    ],
+  },
 ];
 
 export const headerExercise: Exercise = {
