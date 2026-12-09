@@ -9,6 +9,18 @@ Around them sit a few habits that separate a loop that works from one that quiet
 training and evaluation mode, evaluating without gradients, watching the validation loss, saving the best
 <Term id="checkpoint">checkpoint</Term>, and testing the setup on one batch before spending hours on all of them.
 
+**Why we need this.** Almost every training bug is silent. A forgotten `zero_grad()`, evaluation in training mode or a
+learning rate ten times too large all produce a loss that prints and a model that saves; the only symptom is a worse
+model, often discovered hours later. Knowing why each line of the loop is there, and what each curve shape means, is
+how you spot those bugs in the first minutes instead of the last.
+
+**The chain of this lesson.** We start with the five-line batch step, where the previous lesson's accumulating
+gradients explain why `zero_grad()` must come first. Then we separate two switches people mix up: train/eval mode
+(how layers behave) and `no_grad` (whether a graph is built). With the loop running, we track the loss correctly and
+look at the two settings that shape the curves most, learning rate and batch size. Reading the curves tells us when
+to stop, checkpoints let us keep the best moment, and the overfit-one-batch test checks the whole setup before any of
+it costs real time.
+
 </Section>
 
 <Section kind="technical" title="Anatomy of the loop">
@@ -18,22 +30,53 @@ training and evaluation mode, evaluating without gradients, watching the validat
 `backward()`. `step()` reads `p.grad` and updates `p`: for plain SGD, `p -= lr * p.grad`; Adam also keeps running
 averages of past gradients per parameter.
 
+Why this exact order? Each line needs the one before. The forward pass builds the graph and the loss; `zero_grad()`
+clears last step's gradients so they cannot mix in; `backward()` fills fresh gradients using the graph; `step()` reads
+those gradients to move the weights. Move `step()` before `backward()` and it uses last step's gradient; drop
+`zero_grad()` and it uses the sum of every past gradient. A worked step with the previous lesson's numbers: $w = 2$
+with gradient $-21$ and plain SGD at `lr=0.01` gives $w = 2 - 0.01 \times (-21) = 2.21$, a small move toward the
+target. Keep the loss and the gradient apart: the loss says *how wrong* the model is, the gradient says *which way and
+how strongly* each weight should move.
+
 **Train and eval modes.** `model.train()` and `model.eval()` switch layers that behave differently in training,
 such as dropout (on in training, off in eval) and batch norm (batch statistics in training, stored running
 statistics in eval). They do not turn gradients on or off. That is `torch.no_grad()` (or the decorator
 `@torch.no_grad()`), which skips building the graph during evaluation and inference.
 
+Keep these two switches apart, because they answer different questions. `model.eval()` answers "should the layers
+act as in production?": dropout off, batch norm using its stored averages. `torch.no_grad()` answers "do I need
+gradients?": no graph, less memory, faster. Evaluation needs *both* answers set: realistic layers *and* no graph.
+Using only `no_grad` gives fast but wrong validation numbers; using only `eval()` gives correct numbers but wastes
+memory on a graph nobody will use.
+
 **Tracking the loss.** Accumulate `loss.item()`, a Python float. Summing the loss tensors themselves would keep
 every batch’s graph alive. Weight by `len(xb)` so a short last batch counts correctly in the epoch mean.
+
+Why weight by batch size? Each batch loss is already a *mean* over that batch. With batches of 4, 4 and 2 examples
+whose mean losses are 0.5, 0.5 and 0.2, averaging the three means gives $(0.5 + 0.5 + 0.2) / 3 = 0.4$, which treats
+the 2 examples of the last batch as if they were worth 4. Weighting gives
+$(4 \times 0.5 + 4 \times 0.5 + 2 \times 0.2) / 10 = 0.44$, the true mean over all 10 examples.
 
 **Learning rate and batch size.** The <Term id="learning-rate">learning rate</Term> sets the step size. Too small
 and the loss crawls; too large and it jumps around or diverges. The batch size sets how many steps an epoch has
 and how noisy each gradient is: with 480 examples, batch size 8 gives 60 steps per epoch and batch size 480 gives
 one. Compare runs by steps taken, not only by epochs.
 
+Why can a too-large learning rate make things worse rather than just faster? The gradient only describes the slope
+right where the weights are. A small step follows that slope downhill; a huge step leaps past the bottom of the
+valley onto the other side, possibly higher than where it started, and the next step leaps back. That is the jumping
+validation loss at `lr=10.0` in the explorer. Keep *epochs* and *steps* apart: an epoch is one pass over the data,
+a step is one weight update. Learning happens per step, so 20 epochs at batch size 480 (20 steps) and 20 epochs at
+batch size 8 (1,200 steps) are very different amounts of training.
+
 **Reading the curves.** Both losses falling: keep training. Training loss falling while validation loss rises:
 <Term id="overfitting">overfitting</Term>, so keep the checkpoint with the lowest validation loss. Training loss
 flat from the start: learning rate too small, or a bug.
+
+Why does the validation loss rise while the training loss keeps falling? The model has started learning details that
+are true only of the training examples (their noise), which helps on those examples and hurts on new ones. The
+validation set plays "new data", so its lowest point is the moment the model was most useful, which is why we save
+the checkpoint there rather than at the last epoch.
 
 **Checkpoints.** Save `state_dict()`s, dictionaries from parameter names to tensors, for the model and the
 optimizer, plus the epoch: `torch.save({"model": model.state_dict(), "opt": opt.state_dict(), "epoch": e}, path)`.
@@ -43,6 +86,11 @@ training where it stopped.
 **Overfit one batch first.** Before a long run, train on a single small batch for a few hundred steps. A working
 model and loop drive that loss to nearly zero. If it cannot memorize eight examples, something is broken
 (the shapes, the loss, the output layer, the order of calls), and more data will not fix it.
+
+Why is memorizing one batch such a good test? It removes every excuse except bugs. Eight examples are far too few
+to generalize from, but any working model with enough parameters can simply learn them by heart, so the loss *must*
+reach nearly zero. If it stalls instead, as the ReLU-after-output model below does at exactly $\ln 2 = 0.6931$, the
+problem is in the code, and you found it in seconds rather than after a full training run.
 
 </Section>
 
@@ -154,6 +202,15 @@ logits can never be negative, the optimizer pushes them to 0, and there the ReLU
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: each batch step runs forward, loss, `zero_grad()`, `backward()` and `step()` in that order,
+because `backward()` adds to `.grad` and `step()` reads whatever is there. Evaluation flips two separate switches,
+`model.eval()` for how layers behave and `torch.no_grad()` for skipping the graph. The loss is tracked as Python
+floats weighted by batch size, and the learning rate and batch size decide how big and how many updates the model
+gets, so runs are compared by steps. The validation curve shows when the model stops getting better on new data, the
+checkpoint keeps that moment, and overfitting one batch first proves the whole setup works before a long run.
+
+In short:
 
 - Per batch: forward, loss, `zero_grad()`, `backward()`, `step()`. `backward()` adds to `.grad`.
 - `model.train()` / `model.eval()` switch dropout and batch norm; `torch.no_grad()` switches off the graph.

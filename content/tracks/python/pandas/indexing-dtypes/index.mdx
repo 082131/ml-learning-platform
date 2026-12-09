@@ -11,6 +11,17 @@ Most pandas confusion comes from mixing labels with positions, from changes that
 you did not expect), and from types: a column of numbers that became floats or text. This lesson works through
 all three, with pandas 3 behavior.
 
+**Why we need this.** In NumPy, "row 3" means "the fourth row in memory right now", and that changes the moment
+you sort or filter. Real tables are sorted, filtered and joined all the time, so positions are a fragile way to
+refer to data. A label is like a name tag that stays on the row whatever you do to the table, which is exactly
+what you want when you compare this month's numbers with last month's or attach predictions back to customers.
+
+**The chain of this lesson.** Because rows carry labels, pandas gives us two ways to select: by label (`loc`) and
+by position (`iloc`), and we need to keep them apart. Labels also drive arithmetic: two tables are matched by
+label, not by row order, which is called alignment. Then we look at *changing* data: with pandas 3's
+copy-on-write, a change only sticks if it is made in one step on the DataFrame itself. Finally, dtypes decide how
+each column is stored, which explains why integer columns with gaps turn into floats and how to choose better types.
+
 </Section>
 
 <Section kind="technical" title="loc, iloc, alignment, copy-on-write and dtypes">
@@ -20,10 +31,24 @@ all three, with pandas 3 behavior.
 exclude the end. `df["col"]` picks a column and `df[mask]` filters rows. For a Series, `s[key]` means a label in
 pandas 3; there is no fallback to positions, so use `s.iloc[i]` for those.
 
+Keep `loc` and `iloc` apart with a worked case. The table in the explorer has row labels 10, 20, 30, 40.
+`df.loc[20:30]` means "from the row *named* 20 to the row *named* 30", and includes both: two rows.
+`df.iloc[1:3]` means "positions 1 and 2" (the second and third rows), excluding position 3: the same two rows here,
+but for a different reason. Sort the table descending and run both again: `iloc[1:3]` still gives the second and
+third rows (now labels 30 and 20), while `loc[20:30]` now has no rows between them going forward. Why does a label
+slice include its end? With labels there is no "next label" to stop before (what comes after `"mon"`?), so pandas
+uses the end you wrote as the last one kept.
+
 **Alignment.** When two Series or DataFrames meet in arithmetic, pandas matches rows by index label, keeps the
 union of labels, and puts NaN where one side has no value (<Term id="index-alignment">index alignment</Term>).
 `s.add(t, fill_value=0)` treats a missing label as 0 instead. Assigning a Series as a new column aligns it to the
 DataFrame’s index, so labels the DataFrame lacks are dropped.
+
+Why does pandas align instead of just going row by row? Because row order is an accident and labels are meaning.
+If `sales` lists Monday then Tuesday and `returns` lists Tuesday then Monday, subtracting by position would take
+Tuesday's returns off Monday's sales. Aligning by label gets the right pairs whatever the order, and the NaN for a
+day that appears on only one side is pandas saying "I have nothing to pair this with", rather than inventing a 0.
+`fill_value=0` is you deciding that, for this data, "no returns recorded" really does mean zero.
 
 **Copy-on-write.** In pandas 3, every selection behaves like a copy
 (<Term id="pandas-copy-on-write">copy-on-write</Term>): pandas shares memory until one side is modified, and then copies.
@@ -32,12 +57,27 @@ So the rule is simple. To change `df`, assign in **one step on df itself**: `df.
 `df` alone, and pandas warns. A filtered subset you keep (`hot = df[mask]`) can be changed freely without
 affecting `df`.
 
+Why did pandas move to copy-on-write? In older versions, a selection was sometimes a view and sometimes a copy
+(the same view-or-copy question as NumPy, but much harder to predict), so the same line could change the original
+on one table and not on another. Copy-on-write replaces that guessing with one rule: anything you select acts
+as its own object, and only a single-step assignment on `df` changes `df`. Keep the chained form apart from the
+one-step form by counting brackets: `df[mask]["col"] = 0` first *builds* a new table with `df[mask]`, then changes
+that new table, which is thrown away; `df.loc[mask, "col"] = 0` hands pandas the row choice and the column in one
+call, so pandas writes straight into `df`.
+
 **dtypes that fit the data.** pandas reads numbers as `int64` or `float64` and text as `str`. A missing value in
 an integer column turns it into `float64`, because NaN is a float; the nullable `"Int64"` dtype keeps integers
 and shows missing values as `<NA>`. A <Term id="categorical-dtype">categorical dtype</Term> stores each distinct
 value once plus a small integer code per row, which saves memory on repetitive text and, when `ordered=True`,
 gives a meaningful sort order. `pd.to_datetime` turns date text into `datetime64`, which unlocks `.dt` accessors
 and date arithmetic.
+
+Why does one missing value turn integers into floats? A NumPy `int64` column has no bit pattern for "missing", but
+`float64` does (NaN), so pandas upgrades the whole column to a type that can hold a gap. A `count` column of
+`[3, NaN, 5]` therefore shows as `3.0, NaN, 5.0`. The nullable `"Int64"` (capital I) adds a separate "is missing"
+mask next to the integers, so it shows `3, <NA>, 5`. A category does something similar for text: a column with a
+million rows of `"S"`, `"M"` and `"L"` stores those three strings once plus a million tiny integer codes, instead of
+a million separate strings.
 
 </Section>
 
@@ -140,6 +180,16 @@ The ordered category makes `max` return `L` and sorting follow S, M, L instead o
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: pandas rows and columns carry labels, which survive sorting, filtering and joining.
+That gives two ways to select, `loc` by label (slice ends included) and `iloc` by position (ends excluded), and in
+pandas 3 `s[key]` always means a label. Labels also decide arithmetic: tables are matched by label, and a label
+present on only one side gives NaN unless you say what the gap means with `fill_value`. When changing data,
+copy-on-write makes every selection act as its own object, so a change sticks only if it is one step on `df`
+itself. Finally, dtypes decide how each column is stored: a gap turns `int64` into `float64` unless you use
+`"Int64"`, and categories and datetimes give repeated text and dates the right behavior.
+
+In short:
 
 - `loc` is by label (slices include the end), `iloc` by position (slices exclude it); `s[key]` is a label in
   pandas 3.

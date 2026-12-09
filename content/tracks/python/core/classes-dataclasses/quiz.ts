@@ -129,6 +129,77 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'class-attr-shared',
+    type: 'choice',
+    prompt:
+      '`class Log: entries = []` and `def add(self, x): self.entries.append(x)`. You make `a = Log()` and `b = Log()`, then call `a.add(1)`. What is `b.entries`?',
+    options: [
+      {
+        text: '[1]',
+        correct: true,
+        explain:
+          'entries is a class attribute: one list on the class, reached through every instance. append mutates that one list.',
+      },
+      {
+        text: '[]',
+        correct: false,
+        explain:
+          'That would need an instance attribute set in __init__ (self.entries = []), so each object had its own list.',
+      },
+      {
+        text: 'AttributeError',
+        correct: false,
+        explain: 'Instances can read class attributes; Python looks on the instance first, then on the class.',
+      },
+    ],
+  },
+  {
+    id: 'dunder-plugs-in',
+    type: 'choice',
+    prompt:
+      'Your Dataset defines `__len__` (returns 10) and `__getitem__`, but no `__iter__`. Why can a DataLoader still produce batches from it?',
+    options: [
+      {
+        text: 'The DataLoader asks len(ds) for the size and then calls ds[i] for each index it picks',
+        correct: true,
+        explain:
+          'A map-style Dataset only needs those two methods. The loader builds index lists (shuffled or not) and calls __getitem__ for each.',
+      },
+      {
+        text: 'Dataset generates __iter__ automatically, like a dataclass generates __init__',
+        correct: false,
+        explain: 'Dataset does not write methods for you. The loader simply never needs __iter__ from a map-style dataset.',
+      },
+      {
+        text: 'It cannot: without __iter__ the loader raises TypeError',
+        correct: false,
+        explain: '__len__ and __getitem__ are the whole map-style protocol.',
+      },
+    ],
+  },
+  {
+    id: 'self-binding',
+    type: 'choice',
+    prompt: 'Which call is exactly equivalent to `kitchen.mean()`?',
+    options: [
+      {
+        text: 'Readings.mean(kitchen)',
+        correct: true,
+        explain: 'Calling through the instance passes the instance as the first argument, self.',
+      },
+      {
+        text: 'Readings.mean()',
+        correct: false,
+        explain: 'Without an instance, mean has no self and does not know whose values to use: TypeError.',
+      },
+      {
+        text: 'mean(kitchen)',
+        correct: false,
+        explain: 'mean is defined inside the class, so there is no global name mean to call.',
+      },
+    ],
+  },
 ];
 
 export const vocabExercise: Exercise = {

@@ -11,6 +11,17 @@ And one trap that matters for ML above all: a feature that quietly uses tomorrow
 beautifully in testing and fails in production, because tomorrow is never available when you predict. pandas
 makes both the right and the wrong version a one-liner, so this lesson is about telling them apart.
 
+**Why we need this.** Ordinary tables let you shuffle rows freely; a time series does not, because "before" and
+"after" carry meaning. A model that predicts tomorrow's demand must be built only from what was known today, and a
+weekly report must put each sale in the right week, in the right time zone. Get the order or the clock wrong and the
+numbers still look reasonable, which is what makes time bugs so expensive: they are rarely caught by an error.
+
+**The chain of this lesson.** First we turn text into real timestamps, because nothing else works on strings, and
+store them in UTC so the clock never jumps. With real timestamps we can *resample*, putting rows into calendar bins
+such as days or weeks. Then we look along the rows with shifts and rolling windows, which is where the future can
+leak into a feature, so we learn the rule "shift first, then window". Gaps close the chain: once data is on a regular
+grid, missing times become visible, and we choose on purpose how to fill them.
+
 </Section>
 
 <Section kind="technical" title="Datetimes, resampling, windows and gaps">
@@ -25,10 +36,22 @@ with strings (`df.loc["2026-03-05"]` gives every row on that day) and use the `.
 display local time. On 29 March 2026, 00:30 UTC is 01:30 in Oslo and one hour later it is 03:30 there: local
 clocks skipped an hour, UTC did not.
 
+Why does that skipped hour matter for data? If you count events per local hour on that night, the 02:00 hour simply
+does not exist, and a naive "one row per hour" check sees a gap that is not a real outage. In autumn the opposite
+happens: one local hour occurs twice, so two hours of events land in one bin. UTC runs at an even pace all year, so
+durations, differences and bins computed in UTC are always right; local time is for showing people, not for
+computing.
+
 **Resampling.** `s.resample("D").sum()` puts rows into calendar bins (here days) and aggregates each bin
 (<Term id="resampling">resampling</Term>). Every bin in the range appears, including empty ones: `sum` and
 `count` give 0 for them, `mean` gives NaN. Common rules: `"h"` hour, `"D"` day, `"W-SUN"` weeks ending Sunday,
 `"MS"` month start.
+
+Keep resampling and grouping apart. `groupby` makes one group per *value that appears*; `resample` makes one bin per
+*calendar slot in the range*, whether or not anything happened in it. That is its strength (a missing day shows up as
+a row instead of vanishing) and its trap (a sensor that was offline looks like a day with 0 sales, because an empty
+sum is 0). Why does `mean` give NaN instead? An average of nothing has no sensible value, while a total of nothing is
+genuinely 0.
 
 **Windows and shifts.** `s.shift(1)` moves each value one row later, so row *t* sees row *t − 1*;
 `s.diff(1)` is `s - s.shift(1)`. `s.rolling(n).mean()` averages the *n* rows ending at each row
@@ -37,10 +60,24 @@ clocks skipped an hour, UTC did not.
 predicting row *t*** may only use what is known before *t*: shift first, then window. `center=True` and
 negative shifts read the future and belong in plots and analysis, never in features.
 
+Why "shift first, then window"? Picture standing on the evening of 4 March, trying to predict 5 March. You know the
+sales up to 4 March, nothing more. With the week in the explorer (10, 12, 9, 30, 11, 13, 12 from 2 to 8 March),
+`rolling(3).mean()` on 5 March averages 3, 4 *and 5* March, $(12 + 9 + 30) / 3 = 17$, so it already contains the
+spike you are trying to predict. `shift(1)` first moves every value one day later, so the row for 5 March holds 4
+March's 9; the rolling mean of that shifted column is $(10 + 12 + 9) / 3 = 10.33$, built only from days you knew.
+Keep the two questions apart: a *smoothed curve for a chart* may look both ways in time, a *feature for a model*
+may only look back.
+
 **Gaps.** `s.asfreq("h")` reindexes to a regular frequency and exposes missing timestamps as NaN rows. Then
 choose: `ffill()` repeats the last value (right for a state that persists, such as a price), and
 `interpolate(method="time")` draws a straight line (right for a smooth physical signal). Either way, count what
 you filled.
+
+Why does the choice matter? The two fills tell different stories about the missing time. Forward fill says "nothing
+changed until the next reading", which is true of a price or a setting that stays put until someone changes it.
+Interpolation says "the value moved smoothly between the readings", which suits a temperature. With 5.0 at 01:00 and
+8.0 at 04:00, forward fill gives 5.0, 5.0 for 02:00 and 03:00, while time interpolation gives 6.0, 7.0. Neither
+is measured data, which is why you count the filled rows and report them.
 
 </Section>
 
@@ -144,6 +181,16 @@ missing hours differently. Between 5.0 at 01:00 and 8.0 at 04:00, interpolation 
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: time series need real timestamps, so we parse text to `datetime64` and keep UTC, which
+never skips or repeats an hour. Sorted timestamps let us resample into calendar bins, where every slot appears, so an
+empty day shows up (and sums to 0, which can hide an outage). Shifts and rolling windows then look along the rows in
+time order, and for a model feature only the past is allowed, so we shift first and window second; centered windows
+and negative shifts are for charts. Finally, putting data on a regular grid exposes gaps, and we fill them with the
+method whose story fits the data, forward fill for values that persist, interpolation for smooth signals, and count
+what we filled.
+
+In short:
 
 - Parse to `datetime64`, keep UTC, and sort by time before any window.
 - `resample` bins by calendar time; empty bins exist and sum to 0.

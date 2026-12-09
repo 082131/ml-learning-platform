@@ -120,6 +120,64 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'shape-prediction',
+    type: 'numeric',
+    prompt:
+      'orders has 1,000 rows. users has 300 distinct user_id values, but 5 of them appear twice. Every order matches a user, and the duplicated users have 4 orders each. How many rows does `orders.merge(users, on="user_id")` return?',
+    answer: 1020,
+    tolerance: 0,
+    hint: 'Only the orders of duplicated users are paired twice.',
+    explain:
+      '5 users × 4 orders = 20 orders each match 2 user rows, adding 20 extra rows: 1,000 + 20 = 1,020. validate="many_to_one" would have raised instead.',
+  },
+  {
+    id: 'transform-for-share',
+    type: 'choice',
+    prompt:
+      'Why does `df["amount"] / df.groupby("region")["amount"].transform("sum")` give each row its share, while using `.sum()` instead does not?',
+    options: [
+      {
+        text: 'transform returns one value per original row with the same index, so the division lines up row by row',
+        correct: true,
+        explain:
+          'sum() returns one row per region, indexed by region names, which do not align with the row labels 0..n-1, so the division gives NaN.',
+      },
+      {
+        text: 'sum() skips NaN values but transform does not',
+        correct: false,
+        explain: 'Both skip NaN in the summed column. The difference is the shape and index of the result.',
+      },
+      {
+        text: 'transform sorts the groups, sum() does not',
+        correct: false,
+        explain: 'It is the other way round: aggregations sort by key, transforms keep the original row order.',
+      },
+    ],
+  },
+  {
+    id: 'how-vs-validate',
+    type: 'choice',
+    prompt:
+      'A left join with `validate="many_to_one"` succeeds, and the result has as many rows as the left table. What do you know?',
+    options: [
+      {
+        text: 'Each key appears at most once on the right, so no left row was duplicated; unmatched left rows were kept with NaN',
+        correct: true,
+        explain: 'how="left" keeps every left row; validate guarantees none is multiplied. Together the count must equal the left count.',
+      },
+      {
+        text: 'Every left row found a match on the right',
+        correct: false,
+        explain: 'A left join keeps unmatched rows too. Use indicator=True to see which rows matched.',
+      },
+      {
+        text: 'The right table has as many rows as the left table',
+        correct: false,
+        explain: 'The right side can be much smaller; many left rows can point to the same right row.',
+      },
+    ],
+  },
 ];
 
 export const shareExercise: Exercise = {

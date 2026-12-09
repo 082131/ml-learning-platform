@@ -11,6 +11,19 @@ pandas has one tool for each: `groupby`, `merge` and `pivot_table`/`melt`. They 
 get subtly wrong: a join that silently duplicates rows, a group total that silently drops missing keys. This
 lesson shows the shape of each result, so you can predict it before you run it.
 
+**Why we need this.** Raw data almost never arrives in the shape a question needs. Orders come one row per order,
+but the question is "how much per customer?". User details sit in another table, but the model needs them next to
+each order. Monthly sales sit in a long list, but the report wants months side by side. These three verbs are the
+bridge from "the data I have" to "the table that answers the question", and because they change the number of
+rows, a mistake in any of them quietly changes every number computed afterwards.
+
+**The chain of this lesson.** We start with grouping, and the key idea that the operation decides the *shape*:
+an aggregation shrinks each group to one row, a transform keeps every row. Then we join tables, where the key
+idea is again about row counts: a join can keep, drop or multiply rows depending on how the keys match. Reshaping
+closes the chain: it does not add or remove information, it just moves values between rows and columns so the next
+tool (a plot, a model, a groupby) gets the layout it expects. In all three, the habit is the same: predict the
+number of rows before you run the line.
+
 </Section>
 
 <Section kind="technical" title="groupby, merge and reshape">
@@ -25,6 +38,14 @@ and combines the answers (<Term id="split-apply-combine">split-apply-combine</Te
   original order, which is how you add "share of my group’s total" as a column.
 - `filter(lambda g: ...)` keeps or drops whole groups.
 
+Why does the operation decide the shape? Ask what answer you want. "Total sales per region" is one number per
+region, so the result has one row per region: an aggregation. "This sale's share of its region's total" is one
+number per *sale*, so the result must line up with the original rows: a transform, which computes the group total
+and then copies it back onto every row of that group. Keep the two apart by the row count: with 6 sales in 3
+regions, `sum()` gives 3 rows, `transform("sum")` gives 6. That is why `df["share"] = df["amount"] /
+df.groupby("region")["amount"].transform("sum")` works (6 divided by 6, row by row) and the same line with
+`.sum()` would not line up.
+
 Group by several keys with a list, and name outputs with `agg(total=("sales", "sum"))`. Rows with a missing key
 are dropped unless you pass `dropna=False`.
 
@@ -34,10 +55,25 @@ keeps everything. Each duplicate key on one side **multiplies** the matching row
 merge with `validate="many_to_one"` (or `one_to_one`), which raises `MergeError` when keys are not unique, and
 use `indicator=True` to see which rows matched.
 
+Why does a duplicate key multiply rows? A join pairs *every* matching left row with *every* matching right row.
+If user 7 has 3 orders and appears once in `users`, that is $3 \times 1 = 3$ rows, as you expect. If user 7 was
+accidentally entered twice in `users`, it becomes $3 \times 2 = 6$ rows, and summing the order amounts afterwards
+counts each of those orders twice. Nothing raises an error, because pandas cannot know the duplicate was a mistake.
+`validate="many_to_one"` is how you tell it: "the right side must have each key once", so the mistake becomes a
+loud `MergeError` instead of an inflated total. Keep `how` and `validate` apart: `how` chooses which unmatched
+rows to keep, `validate` checks how many matches a key is allowed to have.
+
 **Reshape.** In <Term id="long-format">long format</Term> each row is one observation (store, month, sales);
 wide format has a column per month. `pivot_table(index, columns, values, aggfunc)` goes long to wide, aggregating
 duplicates; `melt(id_vars, var_name, value_name)` goes wide to long. Plotting libraries and `groupby` usually want
 long format.
+
+Why have two layouts for the same data? Each suits a different job. Wide format suits reading: a person can scan
+across a row and compare January with February for one store. Long format suits computing: every column has one
+meaning (store, month, sales), so `groupby("month")`, a filter on months or a plot coloured by store is one short
+line. A worked case: 2 stores × 3 months is 6 rows of `(store, month, sales)` in long format, or 2 rows × 3 month
+columns in wide format. Same 6 numbers, different arrangement, and `pivot_table` and `melt` convert one into the
+other.
 
 </Section>
 
@@ -140,6 +176,15 @@ Reshaping: long to wide and back, a named aggregation, and each row’s share of
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: grouping splits rows by a key, applies an operation and combines the results, and the
+operation decides the shape, one row per group for an aggregation, one value per original row for a transform.
+Joining then attaches columns from another table by key, and the key counts decide the row count: unmatched rows are
+kept or dropped by `how`, and duplicate keys multiply rows, which `validate` turns into an error. Reshaping moves
+the same values between long format (good for computing and plotting) and wide format (good for reading), with
+`pivot_table` aggregating any duplicates. Across all three, check the row count you expect before trusting a sum.
+
+In short:
 
 - Aggregations give one row per group; transforms give one value per row, in the original order.
 - Merges multiply rows on duplicate keys: always pass `validate`, and check row counts.

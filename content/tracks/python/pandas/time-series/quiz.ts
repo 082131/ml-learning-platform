@@ -106,6 +106,77 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'diff-leak',
+    type: 'choice',
+    prompt:
+      'Daily sales are 10, 12, 9, 30, 11 (2 to 6 March). You add `df["change"] = df["sales"].diff(1)` as a feature to predict that day’s sales. What is it on 5 March, and is it safe?',
+    options: [
+      {
+        text: '21, and it leaks: it is 30 − 9, so it contains the value being predicted',
+        correct: true,
+        explain:
+          'diff(1) is today minus yesterday. To use it as a feature, shift first: diff(1).shift(1) gives 9 − 12 = −3 on 5 March.',
+      },
+      {
+        text: '21, and it is safe because diff only looks one row back',
+        correct: false,
+        explain: 'It looks back one row but also uses today’s row, which you do not know when predicting today.',
+      },
+      {
+        text: '−3, and it is safe',
+        correct: false,
+        explain: 'That is the shifted version. Plain diff(1) on 5 March is 30 − 9 = 21.',
+      },
+    ],
+  },
+  {
+    id: 'resample-vs-groupby',
+    type: 'choice',
+    prompt:
+      'Events exist on 1, 2 and 4 March only. How many rows do `events.resample("D").size()` and `events.groupby(events.index.date).size()` return?',
+    options: [
+      {
+        text: '4 and 3',
+        correct: true,
+        explain:
+          'resample creates a bin for every day from the first to the last, including empty 3 March (size 0). groupby only has groups for dates that appear.',
+      },
+      {
+        text: '3 and 3',
+        correct: false,
+        explain: 'resample fills in the calendar, so 3 March gets a row with 0.',
+      },
+      {
+        text: '4 and 4',
+        correct: false,
+        explain: 'groupby cannot invent a group for a date with no rows.',
+      },
+    ],
+  },
+  {
+    id: 'fill-choice',
+    type: 'choice',
+    prompt:
+      'A product price is 4.00 until a change to 5.00 is logged at 15:00, and the 12:00-14:00 hourly readings are missing. Which fill gives the right 13:00 value?',
+    options: [
+      {
+        text: 'ffill, giving 4.00, because a price stays put until it is changed',
+        correct: true,
+        explain: 'Interpolation would invent a value between 4.00 and 5.00, a price that never existed.',
+      },
+      {
+        text: 'interpolate, because it is more accurate',
+        correct: false,
+        explain: 'Interpolation is right for smooth signals. Prices jump, so a straight line between readings is wrong.',
+      },
+      {
+        text: 'Leave it NaN; fills are never correct',
+        correct: false,
+        explain: 'Sometimes NaN is the honest choice, but here the meaning of a price makes the last value correct.',
+      },
+    ],
+  },
 ];
 
 export const lagExercise: Exercise = {

@@ -11,6 +11,19 @@ The same goes for randomness. Training shuffles data, initializes weights and dr
 cannot reproduce those random numbers, you cannot reproduce a result. This lesson covers the limits of
 fixed-size numbers, the special value <Term id="nan">NaN</Term>, and seeded random generators.
 
+**Why we need this.** Both topics are about results you can trust. A wrapped integer or a lost decimal does not
+crash; it just gives a slightly or wildly wrong number, and a NaN that slips into a mean turns the whole result
+into NaN. Unseeded randomness is the same kind of problem from another side: your model scores 0.91 today and 0.88
+tomorrow, and you cannot tell whether a code change helped or the shuffle was just luckier. Knowing the limits
+of stored numbers and controlling the random stream are what make a number on your screen mean something.
+
+**The chain of this lesson.** We start with *why* NumPy uses fixed-size numbers (speed and memory) and what that
+costs: integers that wrap when they overflow. Mixing types then decides which fixed size a result gets.
+Floats have their own limit, a fixed number of significant digits, which is why we compare them with a tolerance.
+NaN is the value floats use for "missing or undefined", and it spreads through arithmetic unless we skip it.
+Randomness closes the lesson: a random generator is a fixed sequence of numbers chosen by its seed, so recording
+the seed is what makes a run repeatable.
+
 </Section>
 
 <Section kind="technical" title="dtypes, floating point and seeds">
@@ -20,26 +33,56 @@ When a result does not fit, NumPy integers wrap around (<Term id="integer-overfl
 without raising an error: `int8` 120 + 10 is −126. Images are often `uint8`, so `img + 100` can wrap; convert with
 `img.astype(np.float32)` first. NumPy’s default integer is 64-bit on most computers and 32-bit in this browser.
 
+Why accept this risk at all? Because a fixed size is what makes arrays fast and compact. A million `float64`
+values take exactly 8 MB, laid out side by side, so the CPU can stream through them; a million Python ints are a
+million separate objects scattered in memory. Picture a car's odometer with three digits: it is cheap and fast,
+but after 999 it shows 000. `int8` is an odometer that goes from −128 to 127, so $120 + 10 = 130$ rolls over to
+$130 - 256 = -126$.
+
 **Mixing types (NumPy 2).** A Python number combined with an array adopts the array’s dtype when it is the same
 kind (int with int, float with float), and raises `OverflowError` if the value does not fit. Mixing kinds
 promotes: an `int8` array plus `0.5` becomes `float64`. Two arrays of different dtypes promote to a type that
 holds both.
+
+Why does NumPy 2 refuse `int8 + 300` but allow `int8 + 10` to wrap? Keep the two cases apart. With `+ 300`, the
+*input* number itself cannot be stored as `int8`, so NumPy knows up front that something is wrong and raises.
+With `+ 10`, both inputs fit; only the *result* 130 does not, and checking every result of every operation would
+slow down all array math, so NumPy wraps silently. The first is a typo it can catch; the second is your job.
 
 **Floating point.** A float stores about 7 significant decimal digits in `float32` and about 16 in `float64`,
 in binary, so most decimals (0.1, 0.2) are stored inexactly (<Term id="floating-point">floating point</Term>).
 Never compare floats with `==`; use `np.isclose(a, b)` or `np.allclose` for arrays. `float32` cannot even count
 past $2^{24} = 16{,}777{,}216$ in steps of 1. `astype(int)` truncates toward zero; `//` floors.
 
+Why is 0.1 inexact? Floats are stored in binary, and in binary 0.1 is an endless fraction, like 1/3 is endless
+in decimal ($0.333\ldots$). The stored value is the nearest binary number, so `0.1 + 0.2` gives
+`0.30000000000000004`, and `== 0.3` is False. `np.isclose` asks the right question instead: "are these within
+a tiny tolerance of each other?" Keep *truncate* and *floor* apart with a negative number: `np.array([-2.7]).astype(int)`
+gives `-2` (cut off the decimals, toward zero), while `-2.7 // 1` gives `-3.0` (round down, toward minus
+infinity). For positive numbers they agree, which is why the difference surprises people.
+
 **NaN and infinity.** NaN ("not a number") marks undefined or missing values. Every comparison with NaN is
 False, even `nan == nan`, so test with `np.isnan`. Arithmetic with NaN gives NaN, so `mean` of an array with one
 NaN is NaN; `np.nanmean`, `np.nanmax` and friends skip them. Dividing by zero gives `inf` (or `nan` for 0/0) with
 a `RuntimeWarning`, not an exception.
+
+Why does one NaN ruin a mean? The mean is a sum divided by a count, and NaN + anything is NaN, so
+`np.mean([1.0, np.nan, 3.0])` is `nan`. That is deliberate: NumPy refuses to guess what the missing value was.
+`np.nanmean` makes a different, explicit choice, "ignore the missing ones", and gives $(1 + 3) / 2 = 2.0$. Which
+one is right depends on your data, which is why the choice is yours to write down.
 
 **Randomness.** `rng = np.random.default_rng(seed)` creates a Generator whose stream is fixed by the seed
 (<Term id="random-seed">random seed</Term>). Use its methods (`rng.random`, `rng.integers`, `rng.normal`,
 `rng.permutation`, `rng.choice`) and pass `rng` to functions that need randomness. The older
 `np.random.seed(0)` seeds one hidden global generator that every library shares, which is why new code avoids it.
 Libraries have their own generators too: PyTorch needs `torch.manual_seed`.
+
+Why does a seed make random numbers repeatable? A random generator is not really random: it is a formula that
+produces a long, fixed sequence of numbers that *look* random, and the seed chooses where in that sequence to
+start. Same seed, same start, same numbers, on any machine with the same library version. Keep the *global*
+generator and your *own* generator apart: with `np.random.seed(0)`, any other code that draws a random number in
+between (a library, a helper) moves the shared position, so your shuffle changes even though your seed did not.
+A `default_rng(0)` that only your code uses cannot be moved by anyone else.
 
 </Section>
 
@@ -143,6 +186,16 @@ and only the first two printed lines change.
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: NumPy is fast because every element has the same fixed-size dtype, and the cost is that
+integers wrap silently when a result does not fit. When types mix, NumPy 2 keeps the array's dtype if the Python
+number fits and promotes when kinds differ. Floats also have a fixed size, so they keep only a limited number of
+digits, store most decimals approximately and must be compared with a tolerance. NaN is how floats mark missing or
+undefined values; it spreads through arithmetic, so we find it with `np.isnan` and skip it on purpose. Finally,
+random numbers come from a seeded formula, so one generator you own, created with a recorded seed, makes every
+shuffle and split repeatable.
+
+In short:
 
 - Each array has one fixed-size dtype; integers wrap silently, and Python numbers adopt the array’s dtype if they
   fit (NumPy 2).

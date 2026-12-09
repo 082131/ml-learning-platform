@@ -12,6 +12,19 @@ Other operations must gather scattered elements into a new block: a list of posi
 `flatten()`. Those are copies. Knowing which is which explains both speed (views cost nothing) and some nasty
 bugs (writing into what you thought was a copy).
 
+**Why we need this.** This is the previous chapter's aliasing problem again, but harder to see. With lists, `b = a`
+at least *looks* like sharing. With arrays, `first = X[:100]` looks like "take the first 100 rows out", yet it is
+a window onto `X`, and `first -= 1` changes `X`. Meanwhile `X[[0, 1, 2]]` looks almost identical and is an
+independent copy. Training code splits, shuffles and normalizes arrays all the time, so knowing which operations
+share memory is the difference between a correct pipeline and one that quietly edits its own input.
+
+**The chain of this lesson.** We start with what an array really is (one block of numbers plus a description of
+how to walk it), because that is what makes views possible. From there, indexing splits into two families:
+basic indexing changes only the description, so it gives views; fancy indexing and masks pick scattered elements,
+so they must copy. Reshaping follows the same logic. Then we use axes to say *which direction* an operation
+collapses, and `keepdims` to make the result line up with the original again, which is what standardizing
+columns or rows needs.
+
 </Section>
 
 <Section kind="technical" title="Indexing, views, copies and axes">
@@ -20,10 +33,22 @@ bugs (writing into what you thought was a copy).
 <Term id="array-view">array view</Term>. Each integer index removes an axis: `a[1]` of a `(3, 4)` array has shape
 `(4,)`, while the slice `a[1:2]` keeps it, `(1, 4)`.
 
+Why can a slice be free? Take `a = np.arange(12).reshape(3, 4)`, stored as 12 int64 numbers of 8 bytes each in a
+row. Its strides are `(32, 8)`: 32 bytes to the next row (4 numbers of 8 bytes), 8 bytes to the next column.
+`a[:, ::2]` (every other column) needs no new numbers at all; NumPy just says "start at the same place, jump 32
+bytes per row and 16 bytes per column". A new description over the old block is a view, which is why it costs
+nothing however big `a` is, and why writing through it changes `a`.
+
 **<Term id="fancy-indexing">Fancy indexing</Term>** uses an array or list of positions, `a[[0, 2]]`, and
 **boolean masks**, `a[a > 8]`, which keep the elements where the mask is True. Both always return copies. A mask
 result is always 1-D, because the kept elements need not form a rectangle. Assigning *through* either form, as in
 `a[a > 8] = 0`, writes into `a`.
+
+Why must these copy? Rows 0 and 2 of `a` (`a[[0, 2]]`) are not one evenly spaced stretch you can describe with a
+start and a stride, and the elements greater than 8 can sit anywhere. There is no simple "jump N bytes" rule that
+walks exactly those elements, so NumPy gathers them into a new block. Keep *reading* and *writing* apart here:
+`b = a[a > 8]` reads into a new array, so changing `b` later leaves `a` alone; `a[a > 8] = 0` is a single write
+statement that NumPy carries out on `a` itself. Same brackets, different action.
 
 **Reshaping.** `reshape`, `.T` (transpose) and `ravel()` return views when the memory layout allows and copies
 otherwise; `flatten()` and `.copy()` always copy. `np.shares_memory(a, b)` settles any doubt.
@@ -33,8 +58,20 @@ otherwise; `flatten()` and `.copy()` always copy. `np.shares_memory(a, b)` settl
 `axis=1` one per row. `keepdims=True` keeps the collapsed axis with length 1, so `(4, 3)` becomes `(4, 1)`, which
 broadcasts straight back against the original.
 
+A worked case with `a = np.arange(12).reshape(3, 4)`: `a.sum(axis=0)` collapses the 3 rows and leaves one total
+per column, `[12, 15, 18, 21]` (for column 0, $0 + 4 + 8 = 12$). `a.sum(axis=1)` collapses the 4 columns and leaves
+one total per row, `[6, 22, 38]`. A reliable way to remember it: the axis you name is the one that *disappears*
+from the shape, so `(3, 4)` with `axis=0` becomes `(4,)` and with `axis=1` becomes `(3,)`. Why does `keepdims`
+matter? `a.mean(axis=1)` has shape `(3,)`, which broadcasting lines up with the last axis (length 4), so
+`a - a.mean(axis=1)` fails. With `keepdims=True` the shape is `(3, 1)`, which stretches across the 4 columns and
+subtracts each row's own mean.
+
 **Combining masks.** Use `&`, `|` and `~` with parentheses around each comparison. Python’s `and`, `or` and
 chained comparisons such as `25 <= ages < 50` need a single True or False and raise `ValueError` on arrays.
+
+Why the parentheses? `&` binds more tightly than `>=` in Python, so `ages >= 25 & ages < 50` is read as
+`ages >= (25 & ages) < 50`, which is not what you meant. Wrapping each comparison, `(ages >= 25) & (ages < 50)`,
+makes each one produce a boolean array first, and then `&` combines them element by element.
 
 </Section>
 
@@ -137,6 +174,15 @@ Masks, sorting positions and assigning through a mask:
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: an array is one block of numbers plus a description of how to walk it. Basic indexing,
+reshape, `.T` and `ravel` only change that description, so they give views that share memory, and writing through
+a view changes the original. Fancy indexing and masks pick elements no single stride can reach, so they gather a
+copy, while assigning through them still writes into the original. Reductions then collapse the axis you name,
+and `keepdims=True` keeps that axis as length 1 so the result broadcasts back against the original, which is
+exactly what per-row or per-column standardization needs.
+
+In short:
 
 - Basic indexing, reshape, `.T` and `ravel` give views (shared memory); fancy indexing, masks, `flatten` and
   `copy` give copies.

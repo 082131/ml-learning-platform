@@ -114,6 +114,63 @@ export const questions: QuizQuestion[] = [
     explain:
       'The IQR barely moves (14.0 in the recorded run), while one point nearly doubled the standard deviation.',
   },
+  {
+    id: 'gap-means-skew',
+    type: 'choice',
+    prompt:
+      'A column’s mean is 52.7 and its median is 31.0. Before plotting, what is the most likely shape?',
+    options: [
+      {
+        text: 'A long right tail: a few large values pull the mean above the middle value',
+        correct: true,
+        explain: 'The median ignores how far the extremes are; the mean does not. A mean well above the median points to right skew.',
+      },
+      {
+        text: 'Symmetric, because both are reasonable averages',
+        correct: false,
+        explain: 'For symmetric data the mean and median nearly agree. A gap of 21.7 is a strong sign of a tail.',
+      },
+      {
+        text: 'A long left tail',
+        correct: false,
+        explain: 'Extreme small values would pull the mean below the median, not above it.',
+      },
+    ],
+  },
+  {
+    id: 'r-zero-curve',
+    type: 'numeric',
+    prompt:
+      'x = −2, −1, 0, 1, 2 and y = x². What is the Pearson correlation between x and y?',
+    answer: 0,
+    tolerance: 0.001,
+    hint: 'Compare how y moves on the left half and on the right half.',
+    explain:
+      'y falls then rises symmetrically, so the straight-line trends cancel and r = 0, even though y is fully determined by x.',
+  },
+  {
+    id: 'std-vs-iqr-outlier',
+    type: 'choice',
+    prompt:
+      'You add one value of 400 to 500 normal values around 50. Why does the standard deviation jump while the IQR stays the same?',
+    options: [
+      {
+        text: 'The standard deviation squares every distance from the mean, so one huge distance dominates; the IQR only uses the 25th and 75th percentiles',
+        correct: true,
+        explain: 'One extra value barely moves the quartiles of 501 values, but its squared distance (about 350²) swamps the sum.',
+      },
+      {
+        text: 'The IQR ignores the value because it is above 100',
+        correct: false,
+        explain: 'Nothing is ignored. The quartiles simply sit in the middle of the data, where one extreme value cannot reach.',
+      },
+      {
+        text: 'pandas drops outliers before computing the IQR',
+        correct: false,
+        explain: 'quantile uses every value; it is just robust to a few extremes.',
+      },
+    ],
+  },
 ];
 
 export const summaryExercise: Exercise = {

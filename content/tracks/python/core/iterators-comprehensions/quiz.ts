@@ -112,6 +112,63 @@ export const questions: QuizQuestion[] = [
     hint: 'The key sorts by the second item of each tuple, ascending.',
     explain: 'Sorted by the numbers, ("b", 1) comes first, and [0][1] is its number, 1.',
   },
+  {
+    id: 'list-of-iterator',
+    type: 'choice',
+    prompt:
+      '`it = iter([1, 2, 3]); next(it); total = sum(it); again = sum(it)`. What are total and again?',
+    options: [
+      {
+        text: '5 and 0',
+        correct: true,
+        explain:
+          'next took 1, sum used up 2 and 3, and the same iterator is now empty. The list itself still holds 1, 2, 3, but it is not being read here.',
+      },
+      {
+        text: '6 and 6',
+        correct: false,
+        explain: 'it is an iterator, not the list. It remembers its position and does not restart.',
+      },
+      {
+        text: '5 and 5',
+        correct: false,
+        explain: 'Only iterables like lists hand out a fresh iterator. An iterator passed to sum is consumed.',
+      },
+    ],
+  },
+  {
+    id: 'when-generator',
+    type: 'choice',
+    prompt:
+      'You compute the mean of a 20 GB column file by `total = sum(vals); n = len(vals)`. Which version of vals works and why?',
+    options: [
+      {
+        text: 'Neither as written: a list does not fit in memory, and a generator has no len() and is empty after sum',
+        correct: true,
+        explain:
+          'The fix is a single loop that keeps a running total and count, so the generator is read once and memory stays flat.',
+      },
+      {
+        text: 'A generator, because it uses constant memory',
+        correct: false,
+        explain: 'Memory is fine, but len() fails on a generator, and a second pass would find it empty anyway.',
+      },
+      {
+        text: 'A list, because it can be read twice',
+        correct: false,
+        explain: 'Reading twice works, but 20 GB of Python floats will not fit in memory.',
+      },
+    ],
+  },
+  {
+    id: 'comp-order',
+    type: 'numeric',
+    prompt: 'What is `sum(x * 10 for x in [3, -2, 5, 0] if x >= 0)`?',
+    answer: 80,
+    tolerance: 0,
+    hint: 'Filter first (which x pass?), then apply the value expression, then add.',
+    explain: 'The filter keeps 3, 5 and 0. Each is multiplied by 10: 30 + 50 + 0 = 80.',
+  },
 ];
 
 export const batchesExercise: Exercise = {

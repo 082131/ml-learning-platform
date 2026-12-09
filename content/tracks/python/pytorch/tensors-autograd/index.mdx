@@ -12,6 +12,18 @@ walks the graph in reverse, applying the chain rule, and leaves the <Term id="gr
 loss in `.grad` of every parameter: <Term id="autograd">autograd</Term>. Everything a training loop does is
 built on those two ideas.
 
+**Why we need this.** Training a model means nudging thousands or billions of weights in the direction that lowers
+the loss, and that direction is the gradient. Working out gradients by hand is possible for $w x + b$ (you will do it
+in the exercise) but hopeless for a real network. Autograd removes that work: you write only the forward computation,
+the way you would in NumPy, and PyTorch derives every gradient for you. The GPU part matters for the same reason at
+a different scale: the same arithmetic, run in parallel on thousands of cores.
+
+**The chain of this lesson.** Because tensors behave like NumPy arrays, we first reuse what you know: creating
+them, their dtypes (where PyTorch's default differs from NumPy's) and their shapes. Then we add the first new idea,
+the device, and the rule that all tensors in one operation must share it. The second new idea, autograd, comes last:
+tensors that require gradients record a graph as you compute, `backward()` walks it to fill `.grad`, and because it
+*adds* to `.grad`, training must clear it each step.
+
 PyTorch does not run in your browser, so in this chapter the code runs on a computer instead: every output shown
 was recorded from PyTorch 2.14.1 on a CPU, and the examples run unchanged on yours.
 
@@ -25,6 +37,12 @@ was recorded from PyTorch 2.14.1 on a CPU, and the examples run unchanged on you
 `float32`, and integers are `int64` in both. Models expect `float32` inputs (class labels for
 `CrossEntropyLoss` are `int64`).
 
+Keep `torch.tensor` and `torch.from_numpy` apart: it is the copy-or-share question from the references lesson
+again. `torch.tensor(arr)` makes an independent copy, so later changes to `arr` do not reach it. `from_numpy(arr)`
+puts a tensor label on the same memory, so `arr[0] = 99` shows up in the tensor too. Why does PyTorch default to
+`float32`? It uses half the memory of `float64` and runs much faster on GPUs, and 7 significant digits are plenty
+for weights that are nudged by noisy gradients anyway.
+
 **Shapes.** `x.shape` is a `torch.Size`; `dim=` plays the role of NumPy’s `axis=`. `@` is matrix
 multiplication and needs matching inner sizes; broadcasting aligns shapes from the right.
 `unsqueeze(0)` adds a dimension of size 1 (often a batch dimension) and `squeeze` removes them.
@@ -32,15 +50,35 @@ multiplication and needs matching inner sizes; broadcasting aligns shapes from t
 memory without copying and fails on non-contiguous tensors such as a transpose; `reshape` copies when needed.
 `permute` reorders dimensions, for example images from `(H, W, C)` to `(C, H, W)`.
 
+Why does `view` fail on a transpose? `view` only changes the shape description over memory that is laid out row
+after row, just like a NumPy view. `x` of shape `(2, 3)` holding 0 to 5 is stored as `0 1 2 3 4 5`. Its
+transpose has the same memory but reads it column-wise, `0 3 1 4 2 5`; there is no single stride that turns that
+memory into a flat run of 6 in this new order, so `view(6)` refuses, and `reshape(6)` copies the numbers into the
+new order instead. Keep `stack` and `cat` apart by the shape: two `(3,)` tensors stacked give `(2, 3)` (a new
+dimension appears), concatenated give `(6,)` (the existing one grows).
+
 **Devices.** `x.to("cuda")` moves a tensor to a GPU (`"mps"` on Apple silicon). Every tensor in an operation must
 be on the same device, so code picks one at the start:
 `device = "cuda" if torch.cuda.is_available() else "cpu"`.
+
+Why can't PyTorch just move tensors for you? A GPU has its own memory, separate from the computer's RAM, and copying
+between them is slow compared with the arithmetic. Silent automatic copies would hide a major speed cost in every
+line, so PyTorch makes you move data explicitly, once, and raises an error if you forget.
 
 **Autograd.** A tensor created with `requires_grad=True` (every model parameter is) records each operation
 applied to it. `loss.backward()` computes $\partial \text{loss} / \partial w$ for every such tensor and **adds** it
 to `w.grad`. Because gradients accumulate, training loops clear them every step with `optimizer.zero_grad()`.
 Code inside `with torch.no_grad():` is not recorded: use it for evaluation and manual updates. `t.detach()`
 returns a tensor cut off from the graph, and `t.item()` turns a one-element tensor into a Python number.
+
+Follow the numbers in the program below to see what `backward()` computes. With $w = 2$, $b = 0.5$, input $x = 3$
+and target $y = 10$, the prediction is $2 \times 3 + 0.5 = 6.5$ and the loss $(6.5 - 10)^2 = 12.25$. The chain rule
+asks two questions. How does the loss change when the prediction changes? $2(6.5 - 10) = -7$. How does the
+prediction change when $w$ changes? By $x = 3$. Multiply them: $\partial L / \partial w = -7 \times 3 = -21$, and
+for $b$, whose effect on the prediction is 1, $\partial L / \partial b = -7$. The negative sign says "increase $w$ to
+lower the loss", which makes sense, since the prediction is too low. Why does `.grad` add instead of overwrite?
+Adding lets you sum gradients from several small batches before one update; the price is that a second
+`backward()` without zeroing gives $-21 + (-21) = -42$, the "accumulated" value you will see in the program.
 
 </Section>
 
@@ -144,6 +182,16 @@ Moving between NumPy and PyTorch, and choosing a device. This run had no GPU, so
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: tensors start as NumPy arrays under another name, with the same shapes and broadcasting,
+but with `float32` as the default float and an explicit choice between copying (`torch.tensor`) and sharing
+(`from_numpy`). Shape tools follow the same view-or-copy logic as NumPy: `view` only re-describes contiguous memory,
+`reshape` copies when it has to. Tensors also live on a device, and every operation needs its inputs on one device.
+The key addition is autograd: tensors that require gradients record a graph, `backward()` applies the chain rule
+through it and adds each gradient to `.grad`, so a training step zeroes the gradients first and evaluation runs
+under `torch.no_grad()`.
+
+In short:
 
 - Tensors follow NumPy’s shape and broadcasting rules; `dim=` is `axis=`. Use `float32` for model inputs.
 - `view` never copies and needs contiguous memory; `reshape` copies when it must; `stack` adds a dimension,

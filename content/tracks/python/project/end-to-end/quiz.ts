@@ -120,6 +120,76 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'baseline-meaning',
+    type: 'choice',
+    prompt:
+      'Your model reaches 0.80 accuracy on validation. The baseline that predicts "no churn" for everyone reaches 0.777. What does that tell you?',
+    options: [
+      {
+        text: 'The model gains only 2.3 points over knowing the churn rate, so accuracy alone says little; log loss and AUC show more',
+        correct: true,
+        explain:
+          'With 22% churn, doing nothing already scores 0.777. That is why the project compares log loss and AUC against the baseline.',
+      },
+      {
+        text: 'The model is good, because 0.80 is a high accuracy',
+        correct: false,
+        explain: 'A score is only meaningful relative to what a trivial model gets on the same data.',
+      },
+      {
+        text: 'The baseline is broken, because a constant predictor should score 0.5',
+        correct: false,
+        explain: '0.5 is the AUC of a constant predictor. Its accuracy equals the share of the majority class.',
+      },
+    ],
+  },
+  {
+    id: 'dupes-before-split',
+    type: 'choice',
+    prompt:
+      'You split 2,040 raw rows 60/20/20 first and remove the 40 duplicate rows afterwards, within each split. What can go wrong?',
+    options: [
+      {
+        text: 'A customer and their copy can land in train and test, so the model is tested on a row it has already seen',
+        correct: true,
+        explain: 'Removing duplicates within each split cannot catch pairs that were split apart. Deduplicate first, then split.',
+      },
+      {
+        text: 'Nothing: the duplicates are removed either way',
+        correct: false,
+        explain: 'Only duplicates that ended up in the same split are removed. Pairs across splits survive and leak.',
+      },
+      {
+        text: 'The splits become too small to train on',
+        correct: false,
+        explain: '40 rows out of 2,040 hardly change the sizes. The problem is leakage, not size.',
+      },
+    ],
+  },
+  {
+    id: 'val-vs-test-gap',
+    type: 'choice',
+    prompt:
+      'Validation AUC is 0.798 and test AUC is 0.828. Should you report the model as 0.828 and stop worrying about the gap?',
+    options: [
+      {
+        text: 'Report 0.828 as the test estimate, and note that a 0.03 gap is within normal sample wobble for 400 customers',
+        correct: true,
+        explain: 'The test set was used once, so its number is the honest estimate; its difference from validation is noise, not improvement.',
+      },
+      {
+        text: 'No: report the validation number, because it is lower and safer',
+        correct: false,
+        explain: 'The validation score helped choose the model, so it is the slightly biased one. The test score is the estimate to report.',
+      },
+      {
+        text: 'Retrain on the test set to close the gap',
+        correct: false,
+        explain: 'Then the test set would no longer measure unseen data, and you would have no honest estimate left.',
+      },
+    ],
+  },
 ];
 
 export const planExercise: Exercise = {

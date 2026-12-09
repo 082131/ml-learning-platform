@@ -119,6 +119,77 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'read-vs-write-mask',
+    type: 'choice',
+    prompt:
+      '`a = np.array([5, 9, 12]); b = a[a > 8]; b[:] = 0`. Then separately `a[a > 8] = 0` on a fresh copy of the same array. What does a look like after each?',
+    options: [
+      {
+        text: 'First a is unchanged [5, 9, 12]; second a is [5, 0, 0]',
+        correct: true,
+        explain:
+          'Reading through a mask builds a copy, so writing into b cannot reach a. Assigning through a mask is one write NumPy performs on a itself.',
+      },
+      {
+        text: 'Both give [5, 0, 0]',
+        correct: false,
+        explain: 'b is a copy because a mask result cannot be a view. Only the second statement writes into a.',
+      },
+      {
+        text: 'Both leave a unchanged',
+        correct: false,
+        explain: 'a[mask] = value is a write into a, not into a temporary copy.',
+      },
+    ],
+  },
+  {
+    id: 'axis-disappears',
+    type: 'choice',
+    prompt:
+      'X holds 500 images by 784 pixels, shape (500, 784). You want the average brightness of each pixel position across images. Which call and result shape?',
+    options: [
+      {
+        text: 'X.mean(axis=0), shape (784,)',
+        correct: true,
+        explain: 'Averaging across images collapses axis 0 (the images), leaving one value per pixel position.',
+      },
+      {
+        text: 'X.mean(axis=1), shape (784,)',
+        correct: false,
+        explain: 'axis=1 collapses the pixels, leaving one average per image: shape (500,).',
+      },
+      {
+        text: 'X.mean(axis=0, keepdims=True), shape (500, 1)',
+        correct: false,
+        explain: 'keepdims with axis=0 gives (1, 784). The collapsed axis is the one that becomes length 1.',
+      },
+    ],
+  },
+  {
+    id: 'split-then-normalize',
+    type: 'choice',
+    prompt:
+      '`train = X[:800]` and then `train -= train.mean(axis=0)`. Later you compute `X[800:].mean(axis=0)` for the validation rows. Is the validation data affected?',
+    options: [
+      {
+        text: 'No: X[800:] does not overlap the train view, but X[:800] itself has been changed in place',
+        correct: true,
+        explain:
+          'The slice is a view onto rows 0-799 only, so those rows of X were centered. Rows 800 and up were never touched.',
+      },
+      {
+        text: 'Yes: -= on any view changes all of X',
+        correct: false,
+        explain: 'A write through a view changes exactly the elements that view covers, not the whole array.',
+      },
+      {
+        text: 'No, and X[:800] is unchanged too, because train is a copy',
+        correct: false,
+        explain: 'Basic slices are views, so the -= wrote into X.',
+      },
+    ],
+  },
 ];
 
 export const standardizeExercise: Exercise = {

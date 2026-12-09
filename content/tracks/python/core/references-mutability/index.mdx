@@ -11,6 +11,17 @@ That difference is invisible for numbers and strings, and very visible for lists
 DataFrames and PyTorch tensors. It explains the shared default list from the last lesson, the "my backup changed"
 bug, and why some functions change the data you pass them.
 
+**Why we need this.** In data work you constantly keep "the original" next to "the changed version": raw data
+and cleaned data, the best weights so far and the current weights. If both names quietly point at one object,
+your "original" is not an original at all, and nothing raises an error to warn you. The only defence is a clear
+picture of when Python makes a new object and when it just adds another label.
+
+**The chain of this lesson.** We start with what `=` really does (it attaches a label, it never copies). That
+raises the question of what happens when the object behind two labels changes, which depends on whether the
+object *can* change (mutable or immutable). Two labels on one changeable object is aliasing, and function
+arguments are a case of it. From there we separate *rebinding* a name from *changing* an object, and finish
+with copies: the tool for when you really do want a second, independent object.
+
 </Section>
 
 <Section kind="technical" title="Objects, references and mutability">
@@ -18,10 +29,19 @@ bug, and why some functions change the data you pass them.
 **Assignment binds.** `name = expression` evaluates the expression to an object and binds the name to it.
 Nothing is copied. A list or dict also holds references, not copies, to its items.
 
+Why does Python work this way instead of copying? Copying is expensive and usually unnecessary. A DataFrame
+can hold millions of numbers; if `df2 = df` copied them, every assignment and every function call would cost
+time and memory. Attaching a label costs nothing. The price is that *you* must ask for a copy when you want one.
+
 **Mutable or not.** A <Term id="mutable-object">mutable object</Term> (list, dict, set, NumPy array,
 DataFrame, tensor) can change in place: `append`, `x[i] = v`, `sort()`, `+=` on a list or array. Immutable
 objects (int, float, str, tuple, frozenset) never change; `y += 1` on an int builds a new int and rebinds `y`.
 A tuple cannot change which objects it holds, but a list inside a tuple can still change.
+
+Why does mutability decide everything here? If an object can never change, it does not matter how many labels
+it has: nobody can alter it behind your back. For an `int`, `y = x; y += 1` gives `y` a new object (6) and
+leaves `x` on the old one (5). For a list, `b = a; b.append(1)` changes the one object both names share, so `a`
+"changes" too. Same-looking code, different outcome, and the only difference is whether the object can change.
 
 **Aliasing.** When two names refer to one mutable object, any in-place change through one name is visible
 through the other. This is <Term id="aliasing">aliasing</Term>. Function arguments are aliases too: the
@@ -31,12 +51,30 @@ caller’s list.
 **Rebinding is not changing.** `b = b + [3]` builds a new list and moves the label `b`; `b += [3]` extends the
 existing list. With an alias around, those two lines give different results.
 
+Keep these two actions apart, because the code looks almost the same. **Rebinding** moves a label to another
+object: `=` and `b = b + [3]` do this, and the old object (still labelled `a`) is untouched. **Mutating**
+changes the object itself: `append`, `x[i] = v`, `sort()` and `+=` on a list or array do this, and every label
+on that object sees it. A worked case: `a = [1, 2]; b = a`. After `b = b + [3]`, `a` is `[1, 2]` and `b` is
+`[1, 2, 3]` (two objects now). After `b += [3]` instead, both print `[1, 2, 3]` (still one object). The question
+to ask of any line is: "does this make a new object, or change the one I have?"
+
 **Copies.** A <Term id="shallow-copy">shallow copy</Term> (`list(x)`, `x.copy()`, `x[:]`, `dict(d)`) is a
 new outer container that shares its items. `copy.deepcopy(x)` copies all the way down. For NumPy arrays,
 `arr.copy()` copies the numbers (they are not separate objects); for DataFrames, `df.copy()` does the same.
 
+Why is a shallow copy not always enough? Because "copy" only goes one level down. `b = a.copy()` makes a new
+outer list, but its slots still hold the very same inner lists `a` holds. Picture photocopying a page of
+addresses: you get a new page, but the addresses still lead to the same houses. So `b.append(...)` (changing the
+outer list) leaves `a` alone, while `b[0].append(...)` (changing an inner list) shows up in `a[0]` too. For a
+list of numbers or strings a shallow copy is enough, since the items cannot change; for a list of lists or
+dicts, you need `deepcopy` or a comprehension that builds new inner objects.
+
 **Checking.** `a is b` is True when both names refer to one object; `a == b` compares values. `id(x)` is a
 number unique to an object while it lives. Use `is` mainly for `x is None`.
+
+Keep `is` and `==` apart: `==` asks "do these hold equal values?", `is` asks "are these the same object?". After
+`b = a.copy()`, `a == b` is True (same contents) but `a is b` is False (two objects). `is` is the question that
+predicts aliasing: if it is True, a change through one name will appear through the other.
 
 </Section>
 
@@ -137,6 +175,15 @@ The same rules in NumPy, where in-place operators such as `*=` are common in tra
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: assignment and argument passing attach labels to objects and never copy. Whether
+sharing an object is dangerous depends on whether the object can change: immutable values are safe to share,
+mutable ones are seen changing through every label (aliasing). So for each line, ask whether it rebinds a name
+to a new object or mutates the existing one, since `x = x + y` and `x += y` differ exactly there. When you need
+an independent object, copy, and remember that a shallow copy only separates the outer container, so nested
+mutable items need a deep copy. This is also why the shared default list from the last lesson behaved as it did.
+
+In short:
 
 - A name is a label on an object; assignment and argument passing never copy.
 - Mutable objects can change in place, and every alias sees the change; immutable ones never change.

@@ -12,6 +12,18 @@ plausibly be from your estimate. A **p-value** says how often chance alone would
 This lesson computes both by simulation, shuffling and resampling with NumPy, so you can see where they come
 from instead of trusting a formula, and then turns them into the rules of a sound A/B test.
 
+**Why we need this.** Decisions based on a single sample are decisions based partly on luck. Ship every variant that
+happens to look 0.5 minutes better and you will ship plenty of changes that do nothing, and sometimes changes that
+hurt. The same goes for models: "0.91 beats 0.90" means little if a different test set could easily flip it.
+Inference gives the wobble a size, so you can tell a real improvement from noise before you act on it.
+
+**The chain of this lesson.** We start with the wobble itself: any number computed from a sample changes from
+sample to sample, and the standard error measures by how much. A confidence interval uses that wobble to give a
+range of plausible true values. A permutation test asks the opposite question, "how big a gap does chance alone
+produce?", and the p-value compares our gap with that. Both depend on sample size, which is why an A/B test has to
+fix its size and its single metric *before* it starts, and why peeking or testing many metrics breaks the
+p-value's promise.
+
 </Section>
 
 <Section kind="technical" title="Standard error, intervals, tests and A/B design">
@@ -20,11 +32,25 @@ from instead of trusting a formula, and then turns them into the rules of a soun
 sample to sample. Its standard deviation across samples is the <Term id="standard-error">standard error</Term>.
 For a mean, $\mathrm{SE} = \sigma / \sqrt{n}$: four times the data halves the uncertainty.
 
+Read the formula part by part. $\sigma$ is how much individual values vary: noisy data gives noisy averages.
+$\sqrt{n}$ is how much averaging calms that down: in a bigger sample, high and low values cancel more. Why the
+square root and not $n$ itself? Random errors partly cancel rather than add up in a straight line, so going from
+100 to 400 users (×4) only halves the standard error (÷2). With $\sigma = 19.91$ minutes, 100 users give
+$19.91 / 10 = 1.99$ minutes, and 400 users give $19.91 / 20 = 1.00$. That is why reaching high precision gets
+expensive quickly.
+
 **Bootstrap confidence interval.** Resample your data **with replacement** many times, recompute the statistic
 each time, and take the 2.5th and 97.5th percentiles of the results. That gives a 95%
 <Term id="confidence-interval">confidence interval</Term>. The 95% describes the method: across many samples,
 95% of intervals built this way contain the true value. It works for medians and other statistics without a
 formula.
+
+Why does resampling your own data work? You cannot rerun the world to get new samples, but your sample is the best
+picture you have of the population. Drawing from it with replacement creates new samples of the same size that
+differ in the way real resamples would: some users appear twice, some not at all. The spread of the statistic across
+those fake samples estimates the spread across real ones. Keep the *data's spread* and the *estimate's spread*
+apart: single visits vary a lot from user to user, while the interval for their mean is much narrower, because
+averages wobble much less than single values (by the factor $\sqrt{n}$ from above).
 
 **Permutation test.** The null hypothesis says the label (control or variant) does not matter. So shuffle the
 labels many times and record the difference each shuffle produces: that is the distribution of differences
@@ -33,12 +59,27 @@ as the one observed (<Term id="permutation-test">permutation test</Term>). A sma
 be surprising if there were no effect. It is **not** the probability that there is no effect, and it says
 nothing about how big the effect is: always report the estimate and its interval too.
 
+Why shuffle labels? If the variant truly does nothing, the labels "control" and "variant" are just names stuck on
+users at random, and any other random sticking would be just as likely. Shuffling creates thousands of such
+alternative worlds and records the gap each one produces by chance. If 3% of shuffles produce a gap at least as large
+as yours, p = 0.03: your result would be unusual, but not impossible, in a world with no effect. Keep the two
+directions apart: p is the chance *of this data, given no effect*, not the chance *of no effect, given this data*.
+And keep *significant* and *large* apart: with a million users, a 0.01-minute gain can be very significant and still
+not worth shipping.
+
 **A/B tests.** An <Term id="ab-test">A/B test</Term> randomly assigns users to versions and compares one primary
 metric chosen in advance. Before starting, fix the significance level (usually 5%), the smallest lift worth
 detecting, and the sample size that gives enough **power** (usually 80%) to detect it. Then avoid three traps:
 **peeking** (stopping the first time p dips below 0.05 inflates false positives), **many metrics** (test 20 and
 about one will look significant by chance; correct with Bonferroni, dividing 0.05 by the number of tests), and
 **unequal groups** (check that assignment really was 50/50).
+
+Why does peeking break the test? A 5% significance level promises that, with no real effect, a single test crosses
+the line 5% of the time. Checking every day gives noise a new chance every day, and you stop at the first lucky
+crossing, so the real false-positive rate is much higher than 5%. Multiple metrics break it the same way: each extra
+metric is another 5% chance. Why fix power and sample size first? With too few users, a real effect is likely to give
+a large p, as in the explorer where 20 users per group gave p = 0.749 for a real 0.5-minute effect. Deciding the size
+in advance means "not significant" will mean "probably no effect this big" rather than "we did not look hard enough".
 
 </Section>
 
@@ -150,6 +191,15 @@ chance, and Bonferroni removes them:
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: every statistic from a sample wobbles, and the standard error measures that wobble,
+shrinking with the square root of the sample size. A bootstrap interval resamples our own data to turn the wobble into
+a range of plausible true values. A permutation test shuffles labels to show what gaps chance alone produces, and the
+p-value is the share of those chance gaps at least as large as ours: a measure of surprise under "no effect", not the
+probability of no effect and not a size. Because all of this depends on sample size and on testing once, an A/B test
+fixes its metric, significance level and sample size in advance, and corrects when it tests many things.
+
+In short:
 
 - Estimates wobble from sample to sample; the standard error ($\sigma / \sqrt{n}$ for a mean) measures it.
 - A bootstrap interval resamples the data; a permutation test shuffles the labels. Both need only NumPy.

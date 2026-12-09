@@ -110,6 +110,62 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'se-quadruple',
+    type: 'numeric',
+    prompt:
+      'With 100 users per group the standard error of the mean is 2.0 minutes. How many users per group give a standard error of 0.5 minutes?',
+    answer: 1600,
+    tolerance: 0,
+    hint: 'SE shrinks with the square root of n. How many times smaller must it get?',
+    explain: '0.5 is 4 times smaller than 2.0, so √n must grow 4 times, which means n grows 16 times: 100 × 16 = 1,600.',
+  },
+  {
+    id: 'same-effect-different-p',
+    type: 'choice',
+    prompt:
+      'Two A/B tests measure the same true effect. Test 1 (20 users per group) gives p = 0.75; test 2 (500 per group) gives p = 0.04. What explains it?',
+    options: [
+      {
+        text: 'The larger sample has a smaller standard error, so the same effect stands out from chance gaps',
+        correct: true,
+        explain: 'The effect is the same size; the wobble shrank. That is why sample size is fixed before a test, based on power.',
+      },
+      {
+        text: 'Test 1 proves there is no effect and test 2 proves there is one',
+        correct: false,
+        explain: 'Test 1 is inconclusive: its interval was wide enough to include both 0 and the real effect.',
+      },
+      {
+        text: 'The effect is bigger in the larger sample',
+        correct: false,
+        explain: 'The true effect is the same. Only the test’s ability to see it changed.',
+      },
+    ],
+  },
+  {
+    id: 'bootstrap-vs-permutation',
+    type: 'choice',
+    prompt: 'Which question does each method answer?',
+    options: [
+      {
+        text: 'Bootstrap: how far might the true value be from my estimate? Permutation: how often would chance alone give a gap this large?',
+        correct: true,
+        explain:
+          'The bootstrap resamples the data to measure the estimate’s wobble. The permutation test shuffles labels to build the world with no effect.',
+      },
+      {
+        text: 'Both answer whether the effect is real; the bootstrap is just faster',
+        correct: false,
+        explain: 'They answer different questions: one gives a range for the effect, the other a p-value under no effect.',
+      },
+      {
+        text: 'Bootstrap gives a p-value; permutation gives a confidence interval',
+        correct: false,
+        explain: 'It is the other way round.',
+      },
+    ],
+  },
 ];
 
 export const bootstrapExercise: Exercise = {

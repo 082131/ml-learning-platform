@@ -11,6 +11,18 @@ Cleaning is not a single function call. It is a short list of decisions, each of
 what counts as missing, which row of a duplicate to keep, how to fill a gap. Good cleaning code makes every
 decision visible, counts what it changed, and fails loudly when the data breaks a rule.
 
+**Why we need this.** Every number downstream inherits the cleaning decisions upstream. If a customer appears twice,
+their purchases count twice in revenue and twice as many training examples. If missing incomes are filled with 0,
+the "average customer" gets poorer on paper. Because none of this raises an error, the only protection is to make
+each decision on purpose, write it down in code, and check the result.
+
+**The chain of this lesson.** We start by *looking* (the audit), because you cannot fix what you have not
+measured, and the audit numbers become the "before" you compare against. Then we make each column the right type,
+which turns hidden problems (text in a number column) into visible missing values we can count. Next come
+duplicates, where the decision is which copy to keep. Then the missing values, where the decision is drop, fill or
+flag, and each choice changes the statistics in a different way. Validation closes the chain: assertions check that
+the rules we just enforced really hold before the data moves on.
+
 </Section>
 
 <Section kind="technical" title="Audit, coerce, deduplicate, fill, validate">
@@ -20,15 +32,32 @@ means some value is not a number), `df.isna().sum()`, `df.duplicated().sum()` (w
 `df[key].duplicated().sum()` (key duplicates), `describe()` for impossible ranges, and `value_counts()` on text
 columns for spelling variants.
 
+Why audit before changing anything? Because every cleaning step changes the counts, and once the data is changed
+you can no longer tell which problems were there at the start. A worked case: the audit says `age` has dtype `str`
+and 2 missing values. After `to_numeric(..., errors="coerce")`, it has 5 missing values. The difference, 3, is
+exactly the number of ages that were present but unreadable (`"n/a"`, `"forty"`, `"?"`). Without the "before"
+number, those 3 would blend in with the 2 that were genuinely blank.
+
 **Coerce types.** `pd.to_numeric(col, errors="coerce")` and `pd.to_datetime(col, errors="coerce",
 format=...)` convert what they can and turn the rest into NaN or NaT. They never complain, so compare missing
 counts before and after: the difference is the number of parse failures. Clean the text first where the fix is
 known (remove thousands separators), and treat impossible values (age 230, a negative fee) as missing with
 `where`.
 
+Keep *missing* and *invalid* apart, then see how cleaning joins them. A missing value was never recorded; an invalid
+one was recorded but cannot be true (an age of 230). Both mean "we do not know the real value", so after counting
+each kind separately we store both as NaN and handle them with one missing-value policy. Why not just delete invalid
+rows? Because the row's other columns (the user's country, their purchases) are often perfectly good.
+
 **Duplicates.** `drop_duplicates()` removes rows identical in every column. When a key should be unique,
 decide which row wins: usually the latest, by sorting with `sort_values("updated")` and then calling
 `drop_duplicates(subset="user_id", keep="last")`.
+
+Why sort before deduplicating? `keep="last"` keeps the last row *in the current order*, not the newest by date. If
+the export is in random order, "last" is a random row. Sorting by `updated` first makes "last" mean "most recent",
+so the decision is about meaning, not about file order. Keep *whole-row* duplicates and *key* duplicates apart: a
+whole-row duplicate is the same record loaded twice and is safe to drop; a key duplicate is two different versions of
+one entity, and you must choose one.
 
 **Missing values.** Ask why a value is missing before choosing (<Term id="missing-value">missing value</Term>).
 Dropping rows is simple but discards their other columns and can bias the sample. Filling
@@ -37,9 +66,20 @@ such as 0 is right only when it is the true meaning ("no purchases"). For a mode
 <Term id="missingness-indicator">missingness indicator</Term> so the fact that a value was missing is not lost.
 In an ML pipeline, compute fill statistics on the training split only.
 
+Why does the median resist outliers while the mean does not? The mean adds every value, so one huge value pulls it
+far away: with incomes 48,000, 52,000, 55,000, 61,000 and 1,200,000, the mean is 283,200, a number no actual user
+earns. The median just takes the middle value after sorting, 55,000, and the 1,200,000 could be 12 million without
+moving it. Why keep an indicator? Being missing is often information: users who skip the income question may differ
+from those who answer it. The indicator column (1 where income was filled, 0 otherwise) lets a model use that,
+while the filled number keeps the row usable.
+
 **Validate.** End with assertions about what must be true (<Term id="data-validation">data validation</Term>):
 unique keys, ranges, allowed categories, no missing labels. A failed assertion stops the pipeline with a
 message, which is far cheaper than a wrong number in a report.
+
+Why assert at the end and not only audit at the start? The audit describes the data you received; the assertions
+describe the data you promise to hand on. If next month's export contains a new duplicated user or an age of -1,
+the assertion catches it the moment it arrives, instead of a reader noticing a strange chart weeks later.
 
 </Section>
 
@@ -141,6 +181,16 @@ Keeping the newest record per user, then checking the result with assertions:
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: we audit first, so every later step has a "before" to compare with. Coercing types turns
+unreadable values into NaN, and the change in missing counts tells us how many failed to parse; impossible values
+join them as missing. Duplicates are removed on purpose, sorting first so "keep last" means "keep newest". Missing
+values then get a policy chosen for the data: the median resists outliers, dropping costs the row's other columns,
+filling with 0 is right only when 0 is the true meaning, and a flag keeps the fact that a value was missing. In a
+model pipeline the fill values come from training data only. Assertions at the end check that what we enforced
+really holds, so bad data stops the pipeline instead of reaching a report.
+
+In short:
 
 - Audit before you change anything: dtypes, missing counts, whole-row and key duplicates, ranges.
 - Coerce with `errors="coerce"` and count the NaN it created; turn impossible values into missing ones.

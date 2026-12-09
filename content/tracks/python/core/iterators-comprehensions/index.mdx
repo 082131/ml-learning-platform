@@ -11,6 +11,17 @@ Python has two tools built on that question. **Comprehensions** build a whole li
 readable expression. **Generators** produce values one at a time, only when asked, so they can work through a
 file much larger than memory.
 
+**Why we need this.** Real data does not always fit in memory. A 40 GB log file, a table with a billion rows or
+an endless stream of training batches cannot be loaded into one list first. If your code only ever asks "next
+value, please", it works the same on ten rows and ten billion. And when the data *does* fit, comprehensions let
+you build the cleaned list in one line that reads like a sentence, instead of five lines of loop setup.
+
+**The chain of this lesson.** We start with the one question every loop asks ("what is next?") and the two kinds
+of objects involved: iterables, which can hand out a fresh iterator, and iterators, which walk through once.
+Comprehensions then use that question to *build* a whole collection at once. Generators use the same question
+but answer it only on demand, which saves memory and brings one catch: they can be walked through only once.
+The helpers at the end (`enumerate`, `zip`, `sorted`) are ready-made loops built on the same protocol.
+
 </Section>
 
 <Section kind="technical" title="Iterables, iterators, comprehensions, generators">
@@ -20,10 +31,22 @@ files. `iter(x)` returns an <Term id="iterator">iterator</Term>, and `next(it)` 
 raises `StopIteration` when it is done. `for v in x` does exactly this. A list gives a fresh iterator every
 time, so you can loop over it again; an iterator is its own iterator, so once it is used up it stays empty.
 
+Keep *iterable* and *iterator* apart with an analogy: a book is iterable, a bookmark is an iterator. You can
+start as many bookmarks in a book as you like, each from page one. A bookmark only moves forward, and when it
+reaches the last page it stays there. A list is the book (each `for` starts a new bookmark); a generator or an
+open file *is* the bookmark (the second `for` finds it already at the end). That is why `for` loops over a list
+twice work, and twice over a generator give nothing the second time.
+
 **Comprehensions.** A <Term id="comprehension">comprehension</Term> writes a building loop as one expression:
 `[f(x) for x in xs if cond(x)]` for a list, `{k: v for k, v in pairs}` for a dict, `{x % 2 for x in xs}` for a
 set. Read it as "f(x), for each x in xs, if cond(x)". Nested `for` clauses run in the same order as nested loops.
 Use a plain loop once a comprehension needs more than one condition or a side effect such as printing.
+
+Why use a comprehension instead of `result = []` plus a loop plus `append`? The comprehension says in one line
+*what* the result is ("the squares of the positive readings"), while the loop version makes the reader track a
+list that grows over several lines. A worked case: from `readings = [4, -1, 7, 9, -3]`,
+`[2 * r for r in readings if r > 0]` keeps 4, 7 and 9 and doubles them, giving `[8, 14, 18]`. Read it in the
+order "value, loop, filter": `2 * r`, for each `r` in `readings`, if `r > 0`.
 
 **Generators.** Parentheses instead of brackets give a generator expression: the same syntax, but nothing is
 computed until someone asks. A function that contains `yield` is a generator function: calling it returns a
@@ -31,10 +54,22 @@ computed until someone asks. A function that contains `yield` is a generator fun
 its local variables kept. This is <Term id="lazy-evaluation">lazy evaluation</Term>: memory stays constant
 however long the sequence is.
 
+Why would anyone want lazy values? Compare the memory: `[x * x for x in range(10_000_000)]` stores ten million
+results at once (hundreds of megabytes), while `(x * x for x in range(10_000_000))` stores only where it is and
+what comes next, a few hundred bytes. `sum(...)` over either gives the same answer. The trade-off is the bookmark
+rule from above: a generator has no stored results to go back to, so a second pass finds it empty. Keep the two
+apart by asking one question: "do I need to read these values more than once?" If yes, build a list; if no
+(one sum, one write to disk, one pass of training), a generator is cheaper.
+
 **The everyday helpers.** `enumerate(xs, start=1)` gives `(index, value)` pairs. `zip(a, b)` walks two
 sequences together and stops at the shorter one (`strict=True` raises an error on a length mismatch instead).
 `sorted(xs, key=f)` sorts by `f(x)` and returns a new list. `any` and `all` stop as soon as the answer is known.
 `itertools.islice(it, n)` takes the next `n` values; `itertools.chain` joins iterables.
+
+Why learn these instead of writing index loops? Each one removes a common bug. `enumerate` removes the
+`i += 1` you forget to write; `zip` removes the `a[i], b[i]` that breaks when lengths differ (and `strict=True`
+turns a silent length mismatch into an error); `sorted(key=...)` removes a hand-written sort. They all accept any
+iterable, so they work on lists, files and generators alike.
 
 </Section>
 
@@ -140,6 +175,15 @@ nothing, because the generator is already used up:
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: every `for` loop asks an iterator for the next value until it runs out. Iterables
+such as lists can hand out a fresh iterator each time, so they can be read again; iterators such as generators
+and files are walked once. Comprehensions use that loop to build a full list, dict or set in one readable
+expression. Generators answer the same question lazily, which keeps memory flat for huge or endless data, at
+the cost of being one-pass. So choose by asking whether you need the values more than once, and reach for
+`enumerate`, `zip` and `sorted(key=...)` instead of hand-written index loops.
+
+In short:
 
 - `for` asks an iterator for the next value until `StopIteration`; lists restart, iterators do not.
 - Comprehensions build lists, dicts and sets in one expression: value, loop, filter.

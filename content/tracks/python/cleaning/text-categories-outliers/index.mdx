@@ -10,6 +10,18 @@ Numbers have their own version of the problem: a few values far from the rest. S
 95 minutes because a timer was left running), some are the most interesting rows in the table. Cleaning has to
 **find** them reliably and then **decide** what they are, and the second part is not a formula.
 
+**Why we need this.** Grouping and counting only work if "the same thing" is written the same way. With `Pro`,
+`pro ` and `PRO` as three plan names, a report shows three small plans instead of one big one, and a model learns
+three unrelated categories. Outliers matter for a related reason: a single wrong 95-minute timer can double an
+average, while deleting a real but extreme customer hides the most important row. Both problems need the same
+attitude: make the rule explicit, and look at what it caught before acting.
+
+**The chain of this lesson.** We start with text, cleaning each value in a fixed order so that spellings of one thing
+become identical. Regular expressions then pull structured pieces (a number, a code) out of free text. With clean
+text we can map values onto a fixed list of categories and, crucially, report anything that did not map. Numbers come
+next: outlier rules *flag* unusual values, and we compare rules by whether the outliers themselves can hide from
+them. The chain ends with the human step: decide whether each flagged value is an error or a real extreme.
+
 </Section>
 
 <Section kind="technical" title="Text, categories and outliers">
@@ -18,15 +30,30 @@ Numbers have their own version of the problem: a few values far from the rest. S
 `strip`, `lower`, `replace`, `contains`, `startswith`, `split`, `len`. Normalize in a fixed order: strip
 whitespace, lowercase, remove punctuation, then unify known aliases with an explicit dictionary.
 
+Why that order? Each step makes the next one simpler. After stripping and lowercasing, `" New York "`, `"new york"`
+and `"NEW YORK"` are already one value, so the alias table needs only one entry per real variant (`"nyc"` to
+`"new york"`) instead of one per capitalisation and spacing. Doing aliases first would need dozens of entries and
+would still miss the next odd spacing.
+
 **Regular expressions.** A <Term id="regular-expression">regular expression</Term> describes a text pattern:
 `\d+` one or more digits, `\s` whitespace, `\w` a letter, digit or underscore, `[-\s]?` an optional hyphen or
 space, `(...)` a group to capture, `(?i)` ignore case. `s.str.extract(pattern)` returns one column per captured
 group, with NaN where the pattern does not match; `s.str.contains(pattern)` gives a mask. Write the raw string
 form, `r"\d+"`, so Python does not interpret the backslashes.
 
+Read a pattern piece by piece, like a recipe. `r"([A-Z]+)[-\s]?(\d+)"` on `"AB-1234"` says: capture one or more
+capital letters (`AB`), then allow an optional hyphen or space (`-`), then capture one or more digits (`1234`).
+`str.extract` returns those two captured groups as two columns. A code with no digits does not match, and both
+columns get NaN, which is the regex way of saying "I could not find the pattern here" rather than guessing.
+
 **Categories.** Map spellings to a fixed set with `s.map(table)`, which turns anything not in the table into NaN,
 and then **report** the unmapped values instead of letting them vanish. `replace` leaves unknown values as they
 were, which hides new spellings. Finish with a categorical dtype listing the allowed values.
+
+Keep `map` and `replace` apart by what happens to a value you did not list. `map` says "I only accept what is in the
+table", so an unexpected `"trial"` becomes NaN, and a check right after can report it. `replace` says "change these,
+leave everything else", so `"trial"` slips through and becomes a fourth plan nobody decided on. When the set of
+allowed values is fixed, you want the strict one, because new data will bring spellings you have never seen.
 
 **Outliers.** An <Term id="outlier">outlier</Term> rule flags values; it does not judge them. Three common
 rules:
@@ -38,9 +65,22 @@ rules:
   deviation include the outliers, which can hide them (masking), especially in small samples.
 - **Robust z**: $0.6745\,(x - \text{median}) / \text{MAD} > 3.5$, using the median absolute deviation.
 
+Why can the plain z-score miss obvious outliers? It measures distance in units of the standard deviation, and the
+standard deviation is computed *including* the outliers. In the explorer's twelve durations, 95 and 120 inflate the
+standard deviation to 36.84 minutes, so 120 ends up only 2.46 "units" from the mean and passes the test. The
+outliers widen the ruler that is supposed to measure them; that is called masking. The IQR rule and the robust z
+avoid it because quartiles, the median and the MAD look at the middle of the data, which two extreme values cannot
+move. Read the robust z formula left to right: distance from the median, divided by the typical distance from the
+median (MAD), and $0.6745$ rescales it so a value of 1 means roughly one standard deviation for normal data.
+
 **Then decide.** Impossible values (a negative age, a heart rate of 0) are errors: set them to missing. Possible
 but extreme values are data: keep them, and if a method is sensitive to them, cap with `clip` at chosen
 percentiles (winsorizing) or use a robust statistic. Never drop rows only because a rule flagged them.
+
+Keep *flagging* and *deciding* apart. A rule answers a statistical question ("is this far from the rest?"); only
+knowledge of the data answers the real one ("could this be true?"). A 120-minute task may be a timer left running
+(an error: set to missing) or a genuinely hard job (real: keep it). Both look the same to the rule, which is why the
+rule produces a flag column and a person, or a written domain rule, makes the call.
 
 </Section>
 
@@ -143,6 +183,16 @@ percentiles:
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: text values only group correctly once spellings of one thing are identical, so we strip,
+lowercase, remove punctuation and then apply a small alias table, in that order. Regular expressions pull structured
+fields out of free text and give NaN where the pattern is absent. Clean text is then mapped onto a fixed set of
+categories with `map`, and anything unmapped is reported rather than silently kept. For numbers, an outlier rule
+flags values far from the rest; rules built on the median and quartiles cannot be fooled by the outliers themselves,
+while the plain z-score can. A flag only says "unusual", so the last step is a decision: fix impossible values, and
+keep or cap real extremes.
+
+In short:
 
 - Normalize text in a fixed order (strip, lowercase, punctuation, aliases) with the `.str` accessor.
 - `str.extract` with a raw-string regex pulls fields out of free text; non-matches become NaN.

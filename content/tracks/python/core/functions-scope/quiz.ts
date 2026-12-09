@@ -155,6 +155,78 @@ export const questions: QuizQuestion[] = [
     explain:
       'Positional first, then keywords by name. Extra keywords go to **kwargs. Then defaults fill the gaps, and anything still missing is an error.',
   },
+  {
+    id: 'binding-before-body',
+    type: 'choice',
+    prompt:
+      '`def f(a, *, b): print("start")`. You call `f(1, 2)`. What appears on screen, and why?',
+    options: [
+      {
+        text: 'Only a TypeError: binding fails before the body runs, so "start" is never printed',
+        correct: true,
+        explain:
+          'Python matches arguments to parameters first. b is keyword-only, so 2 has no slot and the call stops before the first line of the body.',
+      },
+      {
+        text: '"start", then a TypeError when b is used',
+        correct: false,
+        explain: 'Binding errors happen before the body. The body never starts, so print never runs.',
+      },
+      {
+        text: '"start": the 2 is ignored',
+        correct: false,
+        explain: 'Python never silently drops an argument. A leftover positional value is a TypeError.',
+      },
+    ],
+  },
+  {
+    id: 'default-vs-scope',
+    type: 'choice',
+    prompt:
+      '`def add(x, seen=[]): seen.append(x); return len(seen)`. You call `add(5)` three times. Which explanation of the result (1, 2, 3) is correct?',
+    options: [
+      {
+        text: 'The default list was created once when def ran, and each call appends to that same list',
+        correct: true,
+        explain: 'Defaults are stored on the function object. Leaving seen out reuses the stored list every time.',
+      },
+      {
+        text: 'seen is a global variable, so it keeps its value between calls',
+        correct: false,
+        explain:
+          'seen is a parameter, so it is local to each call. The local name is new every call; the object it points to is the same stored default.',
+      },
+      {
+        text: 'append makes seen local for the whole body',
+        correct: false,
+        explain:
+          'append changes the object; it does not assign the name. Only assignments (=, +=) decide local scope, and seen is local anyway as a parameter.',
+      },
+    ],
+  },
+  {
+    id: 'star-gather-spread',
+    type: 'choice',
+    prompt: '`cfg = {"fill": 3}`. Which call behaves exactly like `describe([1, None], fill=3)`?',
+    options: [
+      {
+        text: 'describe([1, None], **cfg)',
+        correct: true,
+        explain: 'In a call, ** spreads the dict into keyword arguments before binding, giving fill=3.',
+      },
+      {
+        text: 'describe([1, None], *cfg)',
+        correct: false,
+        explain:
+          'A single * spreads an iterable into positions. Iterating a dict gives its keys, so this passes the string "fill" as the second positional argument.',
+      },
+      {
+        text: 'describe([1, None], cfg)',
+        correct: false,
+        explain: 'Without a star the whole dict is one positional argument, so fill would be the dict itself.',
+      },
+    ],
+  },
 ];
 
 export const normalizeExercise: Exercise = {

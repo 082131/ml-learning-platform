@@ -12,6 +12,19 @@ On the other side sits the model: an <Term id="nn-module">nn.Module</Term> that 
 and says, in `forward`, how input becomes output. Get the shapes right where these pieces meet and the training
 loop in the next lesson is a few lines.
 
+**Why we need this.** A model does not learn from a whole table at once, nor from one row at a time: it learns from
+small random batches, over and over. Something has to turn your table into that endless supply of shuffled,
+correctly shaped batches, and something has to hold the model's weights so the optimizer can find and update them.
+Writing that plumbing by hand for every project is slow and error-prone; Dataset, DataLoader and nn.Module are
+PyTorch's standard answer, and every PyTorch codebase you read will use them.
+
+**The chain of this lesson.** The Dataset comes first: it knows only how many examples exist and how to fetch one.
+The DataLoader builds on that: it picks indices, fetches the examples and stacks them into batches, which adds a
+batch dimension at the front of every shape. The nn.Module is the model that receives those batches, holding its
+layers so their parameters can be found and moved together. The chain ends where the pieces meet, at shapes: a
+batch from the loader must fit the model's first layer, and the model's output must match the target's shape in the
+loss.
+
 </Section>
 
 <Section kind="technical" title="Dataset, DataLoader and nn.Module">
@@ -22,10 +35,22 @@ example, usually `(features, label)` as tensors. Do the expensive conversion onc
 `TensorDataset(X, y)` does the job. `random_split(ds, [0.8, 0.2])` splits a Dataset, but splitting the DataFrame
 first lets you fit preprocessing on the training rows only.
 
+Why separate "how to get one example" from "how to batch"? Because they change for different reasons. The Dataset
+depends on your data (a CSV, a folder of images, a database); batching, shuffling and parallel loading are the same
+for every dataset. Keeping them apart means one DataLoader works with any Dataset you write. Why fit preprocessing
+on training rows only? The validation set stands in for future data you have never seen. If its mean helped choose
+the scaling, the model has had a small peek at the "future", and validation scores come out slightly too good.
+
 **DataLoader.** `DataLoader(ds, batch_size=32, shuffle=True)` yields batches: it samples indices, calls
 `ds[i]` for each, and stacks the results, so a batch of feature vectors of shape `(4,)` becomes `(32, 4)` and the
 labels `(32,)`. The last batch is smaller unless `drop_last=True`. `shuffle=True` for training,
 `shuffle=False` for evaluation. `num_workers` loads batches in parallel processes.
+
+Work out the batch count before running anything: it is the number of examples divided by the batch size, rounded up,
+or rounded down with `drop_last=True`. With 10 examples and `batch_size=4`, $10 / 4 = 2.5$, so 3 batches (4, 4, 2), or
+2 with `drop_last`. Why shuffle only for training? Training benefits from a new random order each epoch, so batches do
+not always mix the same examples; evaluation computes one average over all examples, which order cannot change, and a
+fixed order makes predictions easy to match back to rows.
 
 **nn.Module.** Subclass `nn.Module`, call `super().__init__()` first, assign layers as attributes in
 `__init__`, and write `forward(self, x)`. Assigned layers are registered automatically, so
@@ -33,10 +58,23 @@ labels `(32,)`. The last batch is smaller unless `drop_last=True`. `shuffle=True
 `model(x)`, which runs `forward` inside `nn.Module.__call__`. `nn.Sequential` chains layers when `forward` would
 just call them in order. `nn.Linear(in, out)` has `in × out` weights and `out` biases.
 
+Why does assigning layers as attributes matter so much? `nn.Module` watches attribute assignment: when you write
+`self.fc = nn.Linear(4, 3)`, it records `fc` in its list of sub-modules. That list is how `model.parameters()` knows
+which tensors the optimizer should update and how `model.to(device)` knows what to move. Layers kept in a plain Python
+list are not registered, so their weights would silently never train (`nn.ModuleList` is the registered version). Keep
+`model(x)` and `model.forward(x)` apart too: calling the model runs PyTorch's bookkeeping around `forward` (hooks, for
+example), so always call the model itself.
+
 **Shapes at the boundary.** Every layer works on a batch: `nn.Linear(4, 3)` maps `(batch, 4)` to
 `(batch, 3)`. Check the shapes of one batch through the model before you train: `xb.shape`, `model(xb).shape`,
 `yb.shape`. Losses are strict about them (for example `BCEWithLogitsLoss` wants outputs and targets with the
 same shape), which is why the classifier below squeezes `(batch, 1)` down to `(batch,)`.
+
+Why do shapes break silently in a loss? Broadcasting, the same rule from NumPy. An output of shape `(32, 1)` and a
+target of shape `(32,)` line up from the right as `(32, 1)` against `(1, 32)`, which stretches to `(32, 32)`: 1,024
+comparisons of every prediction with every target instead of 32 matched pairs. The loss still prints a number, the
+model still "trains", and it learns to predict the batch average. PyTorch's warning is the only hint, which is why the
+habit of printing one batch's shapes before training is worth the five seconds.
 
 </Section>
 
@@ -137,6 +175,16 @@ written as an `nn.Module` subclass. {recordedNote}
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: a Dataset answers two questions, how many examples and which one is number *i*, and does
+its expensive conversion once in `__init__`. A DataLoader builds on those answers, picking indices (shuffled for
+training), fetching examples and stacking them so every shape gains a batch dimension; its batch count is the
+example count divided by the batch size, with the short last batch kept or dropped. The nn.Module receives those
+batches: layers assigned as attributes are registered, so the optimizer and `.to(device)` can find their parameters,
+and `forward` says how a batch becomes output. Where the pieces meet, shapes must match, including in the loss, where
+broadcasting can silently compare everything with everything. Preprocessing statistics come from training rows only.
+
+In short:
 
 - A Dataset is `__len__` plus `__getitem__`; convert to `float32` tensors once, in `__init__`.
 - A DataLoader shuffles, batches and stacks; the last batch is short unless `drop_last=True`.
