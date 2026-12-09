@@ -125,6 +125,63 @@ export const questions: QuizQuestion[] = [
     explain:
       'Each step is done by a different component watching the API server. A pod stuck between steps shows where: Pending (scheduler), ContainerCreating or ImagePullBackOff (kubelet), Running but not Ready (probe).',
   },
+  {
+    id: 'score-calc',
+    type: 'numeric',
+    prompt:
+      'Using the LeastAllocated score with integer division, a pod requesting 1000m CPU and 4 GiB goes onto an empty node with 4 CPUs (4000m) and 16 GiB. What is the score?',
+    answer: 75,
+    tolerance: 0,
+    hint: 'CPU part: (4000 − 1000) · 100 / 4000. Memory part: (16 − 4) · 100 / 16. Average them.',
+    explain:
+      'CPU: 3000 · 100 / 4000 = 75. Memory: 12 · 100 / 16 = 75. Score = (75 + 75) / 2 = 75: three quarters of the node is still free on both resources.',
+  },
+  {
+    id: 'booked-not-used',
+    type: 'choice',
+    prompt:
+      'Two model pods each request 1500m CPU on a 4-CPU node and use about 300m each. A third identical pod stays Pending with "Insufficient cpu". Why, when the node is mostly idle?',
+    options: [
+      {
+        text: 'The scheduler adds up requests, not usage: 3000m is booked, leaving 1000m, less than the 1500m the third pod asks for.',
+        correct: true,
+        explain: 'Requests reserve capacity so every pod can use it under load. To fit more pods, lower the request to match measured steady usage.',
+      },
+      {
+        text: 'The node’s CPUs are throttled by the other pods’ limits.',
+        correct: false,
+        explain: 'Limits act on running containers; scheduling only looks at requests.',
+      },
+      {
+        text: 'Kubernetes allows at most two replicas per node.',
+        correct: false,
+        explain: 'There is no such limit; the filter is purely about free requested resources and taints.',
+      },
+    ],
+  },
+  {
+    id: 'toleration-not-request',
+    type: 'choice',
+    prompt:
+      'A pod has a toleration for the GPU taint but no nvidia.com/gpu request. Where can it land, and does it get a GPU?',
+    options: [
+      {
+        text: 'On any node, including the GPU node, but it gets no GPU: the toleration only allows placement there; only a request reserves a GPU.',
+        correct: true,
+        explain: 'A GPU pod needs both. A CPU pod with the toleration can take a GPU node’s CPU and memory, which is why tolerations are given only to GPU workloads.',
+      },
+      {
+        text: 'Only on the GPU node, with its GPU reserved.',
+        correct: false,
+        explain: 'A toleration does not reserve anything or force placement; it removes one reason to be filtered out.',
+      },
+      {
+        text: 'Nowhere, because a toleration without a request is invalid.',
+        correct: false,
+        explain: 'The manifest is valid; the pod is simply a CPU pod that may also run on tainted nodes.',
+      },
+    ],
+  },
 ];
 
 export const quantityExercise: Exercise = {
