@@ -47,6 +47,63 @@ export const questions: QuizQuestion[] = [
     items: ['Take the lock (or skip if a run is active)', 'Read the checkpoint', 'Process the next chunk', 'Commit the chunk and the new checkpoint together', 'Release the lock and report'],
     explain: 'The lock prevents overlap; reading the checkpoint first makes the run resumable; committing data and progress together keeps them consistent.',
   },
+  {
+    id: 'checkpoint-gap-rows',
+    type: 'numeric',
+    prompt:
+      'A job appends 12 items to a table and saves a checkpoint every 4 items. It crashes right after writing item 10 and is resumed from the last checkpoint. How many rows does the table hold when the rerun finishes?',
+    answer: 14,
+    tolerance: 0,
+    hint: 'Find the last checkpoint before the crash, then count which items were written after it.',
+    explain:
+      'The last checkpoint says 8 items done, so the rerun starts at item 9. Items 9 and 10 were already appended after that checkpoint and are appended again: 12 + 2 = 14 rows.',
+  },
+  {
+    id: 'idempotent-vs-checkpoint',
+    type: 'choice',
+    prompt:
+      'A team adds upserts by key to a nightly job but no checkpoints. The job crashes at 90% and is rerun. What is true?',
+    options: [
+      {
+        text: 'The final data is correct, but the rerun redoes all the work from the start: idempotence buys correctness, checkpoints buy speed.',
+        correct: true,
+        explain: 'The two ideas solve different problems; this job has one of them.',
+      },
+      {
+        text: 'The data is duplicated, because there is no checkpoint.',
+        correct: false,
+        explain: 'Upserts by key leave one row per key however many times it is written.',
+      },
+      {
+        text: 'The rerun resumes from 90%, because upserts remember progress.',
+        correct: false,
+        explain: 'Upserts make repeated writes harmless; they do not record where the job stopped.',
+      },
+    ],
+  },
+  {
+    id: 'rename-same-folder',
+    type: 'choice',
+    prompt:
+      'A job writes its output to /tmp/out.part on a local disk, then renames it to /data/report.parquet on a network mount. Why is this not an atomic write?',
+    options: [
+      {
+        text: 'The two paths are on different file systems, so the "rename" becomes a copy, and readers can see a half-copied file; the temporary file should be in the same folder as the target.',
+        correct: true,
+        explain: 'os.replace is only atomic within one file system.',
+      },
+      {
+        text: 'Because .part files are ignored by readers.',
+        correct: false,
+        explain: 'The problem is the target file during the copy, not the temporary name.',
+      },
+      {
+        text: 'It is atomic: renames always are.',
+        correct: false,
+        explain: 'Across file systems a rename cannot be one step; os.replace fails, and tools such as mv fall back to copying.',
+      },
+    ],
+  },
 ];
 
 export const rerunExercise: Exercise = {
