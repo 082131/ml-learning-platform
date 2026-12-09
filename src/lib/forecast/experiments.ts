@@ -488,31 +488,31 @@ export interface PinballState {
 }
 export interface PinballResult {
   curve: [number, number][];
+  /** The lowest and highest constant forecasts that reach the minimum loss (with an even number of days the median is a range). */
   best: number;
+  bestHi: number;
   sampleQuantile: number;
+}
+/** Average pinball loss of every whole-loaf constant forecast from 120 to 185 on the test days, and the minimisers. */
+export function pinballCurve(q: number): PinballResult {
+  const curve: [number, number][] = [];
+  for (let c = 120; c <= 185; c += 1) curve.push([c, pinball(TEST, Array(TEST.length).fill(c), q)]);
+  const min = Math.min(...curve.map(([, l]) => l));
+  const at = curve.filter(([, l]) => l <= min + 1e-9).map(([c]) => c);
+  return { curve, best: at[0]!, bestHi: at[at.length - 1]!, sampleQuantile: quantile(TEST, q) };
 }
 export function pinballExperiment(id: string): ExperimentDef<PinballState, PinballResult> {
   return {
     id,
     initial: { q: 0.5 },
     controls: [{ kind: 'slider', id: 'q', label: 'Quantile level q', min: 0.1, max: 0.9, step: 0.1, get: (s) => s.q, set: (_s, v) => ({ q: Math.round(v * 10) / 10 }), format: (v) => v.toFixed(1) }],
-    compute: (s) => {
-      const curve: [number, number][] = [];
-      let best = 0;
-      let bestLoss = Infinity;
-      for (let c = 120; c <= 185; c += 1) {
-        const loss = pinball(TEST, Array(TEST.length).fill(c), s.q);
-        curve.push([c, loss]);
-        if (loss < bestLoss - 1e-12) {
-          bestLoss = loss;
-          best = c;
-        }
-      }
-      return { curve, best, sampleQuantile: quantile(TEST, s.q) };
-    },
+    compute: (s) => pinballCurve(s.q),
     readout: (s, r) => [
-      { label: `Constant forecast with the lowest pinball loss (q = ${s.q.toFixed(1)})`, value: `${r.best} loaves` },
-      { label: `${Math.round(s.q * 100)}th percentile of the 14 test days`, value: f1(r.sampleQuantile) },
+      {
+        label: `Constant forecast with the lowest pinball loss (q = ${s.q.toFixed(1)})`,
+        value: r.best === r.bestHi ? `${r.best} loaves` : `any value from ${r.best} to ${r.bestHi} loaves (a tie)`,
+      },
+      { label: `${Math.round(s.q * 100)}th percentile of the 14 test days (NumPy’s interpolation)`, value: f1(r.sampleQuantile) },
     ],
   };
 }

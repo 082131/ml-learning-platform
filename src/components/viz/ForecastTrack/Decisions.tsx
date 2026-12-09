@@ -51,7 +51,7 @@ export function FcPinball() {
         height={220}
         series={[{ id: 'loss', label: 'pinball loss', points: r.curve, tone: 'accent', inTable: false }]}
         overlay={(x, y) => <line className={s.markRule} x1={x(r.best)} x2={x(r.best)} y1={y(Math.min(...r.curve.map((p) => p[1])))} y2={y(Math.max(...r.curve.map((p) => p[1])))} />}
-        caption={`Lowest loss at ${r.best} loaves; the ${Math.round(state.q * 100)}th percentile of the 14 test days is ${f1(r.sampleQuantile)}. Under-forecasts cost ${state.q.toFixed(1)} per loaf, over-forecasts ${(1 - state.q).toFixed(1)}.`}
+        caption={`Lowest loss at ${r.best === r.bestHi ? `${r.best} loaves` : `every value from ${r.best} to ${r.bestHi} loaves (flat bottom)`}; the ${Math.round(state.q * 100)}th percentile of the 14 test days is ${f1(r.sampleQuantile)}. Under-forecasts cost ${state.q.toFixed(1)} per loaf, over-forecasts ${(1 - state.q).toFixed(1)}.`}
       />
     </div>
   );

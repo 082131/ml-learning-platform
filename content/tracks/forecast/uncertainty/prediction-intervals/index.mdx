@@ -1,0 +1,269 @@
+import { intervalDef, intervalsPy, pinballDef, pinballPy, statsmodelsIntervals, yourIntervals } from './code';
+import { intervalExercise, questions } from './quiz';
+
+<Section kind="intuition" title="“About 152” is not enough to decide">
+
+The forecast for next Sunday is 152 loaves. The baker asks the obvious question: how sure are you? If Sundays
+always land within a loaf or two of the forecast, baking 153 is fine. If they swing by 20 either way, baking 152 means
+running out on many Sundays, and maybe 165 is the better number to bake.
+
+A single number cannot answer that. What the baker needs is a **range with a promise**: "between 143 and 161, and that
+range will hold 8 Sundays out of 10." That is a prediction interval. Its width is the honest answer to "how sure",
+and its promise ("8 out of 10") is something we can check: wait for the Sundays, count how many landed inside.
+
+This lesson builds such ranges three ways, checks each promise on the bakery's history, and finds that the checking
+matters more than the method. Then it turns the question around: instead of a range around one forecast, forecast the
+"high" and "low" values directly (quantile forecasts), with a loss function made for exactly that. The next lessons
+use these ranges to spot unusual days and to decide how much to bake.
+
+</Section>
+
+<Section kind="technical" title="Intervals, coverage and quantiles">
+
+### The big picture
+
+Collect the method's **past errors** at each horizon → describe how big they usually are (a standard deviation, or
+percentiles) → put that range around the new forecast → **backtest the promise**: on later forecasts, how often did
+the actual land inside? → adjust (wider for longer horizons, recalibrate when the errors change) → or learn the ends
+directly as **quantile forecasts**, trained with pinball loss.
+
+### What the interval promises
+
+A <Term id="prediction-interval">prediction interval</Term> at 80% is a range built so that the actual future value
+falls inside it 80% of the time. The share of actuals that really fell inside, measured on a backtest, is the
+interval's <Term id="interval-coverage">coverage</Term>. An honest 80% interval has coverage near 80%:
+
+- **Much lower** (say 65%): the interval is **overconfident**. Decisions built on it (a buffer of extra loaves) run out
+  far more often than planned.
+- **Much higher** (say 99%): the interval is **wider than needed**. It is safe, but every buffer built on it is
+  wasteful. Any interval reaches 100% if you make it wide enough, so coverage alone is not the goal: the goal is the
+  narrowest interval that keeps its promise.
+
+Do not confuse it with a <Term id="confidence-interval">confidence interval</Term>, which you met in statistics. A
+confidence interval brackets a fixed unknown number, such as the **average** Saturday's sales; it shrinks as you
+collect more Saturdays, because the average becomes better known. A prediction interval brackets **one future
+Saturday**, which has its own day-to-day noise on top. More data makes the forecast's centre better known, but
+cannot remove the noise of the day itself, so a prediction interval never shrinks to nothing and is usually much
+wider. (Confusingly, statsmodels calls its forecast intervals `conf_int`; for a forecast they are prediction
+intervals.)
+
+### Method 1: a normal interval from the error spread
+
+The simplest recipe assumes forecast errors (actual − forecast) follow a normal distribution around zero with some
+standard deviation σ. For a normal distribution, 80% of values lie within 1.28 standard deviations of the centre (95%
+within 1.96). So:
+
+**80% interval = forecast ± 1.28 × σ**
+
+- **forecast** is the centre: the point forecast you already have.
+- **σ** is how big the errors typically are. We estimate it from the method's past errors.
+- **1.28** converts "typical size" into "80% of the time" for a normal shape.
+
+For the bakery's seasonal naive forecast, the errors of the first-week forecasts made from days 14 to 70 have σ = 6.83
+loaves. So the 80% interval is the forecast ± 8.75: about 17.5 loaves wide. For the Sunday forecast of 152: 143.2 to
+160.8.
+
+We then score it on **later** forecasts, from days 84 to 126 (43 forecast origins, each forecasting 14 days). Scoring
+on the same errors we used to build it would be grading our own homework.
+
+### Method 2: wider for longer horizons
+
+Method 1 used the same width for every day of the two weeks. Backtested, it covers **76.4%** in week 1 but only
+**57.5%** in week 2. Why would week 2 be worse?
+
+Think about what seasonal naive does for a day 10 days ahead: it copies the same weekday from the last observed week,
+which is now two weeks before the target day. Two weeks of changes have happened in between, not one. If each week's
+change is an independent error with spread σ, two of them add up to a spread of σ × √2 (variances add, standard
+deviations add "in quadrature"). That is the general rule for this method: for days in the k-th week ahead, the spread
+is σ × √k.
+
+With that widening, the interval covers **76.4%** in week 1 and **84.7%** in week 2, **80.6%** overall: almost exactly
+the promise. The lesson reaches beyond seasonal naive: **uncertainty grows with the horizon** for every forecasting
+method, and an interval that does not widen is overconfident about the far future.
+
+### Method 3: empirical quantiles of past errors
+
+Methods 1 and 2 assume a symmetric normal shape. But look at the bakery's errors: the business grows, so a copy of last
+week usually comes in a little low. The errors average +1.8 loaves in week 1 and +3.9 in week 2: actuals land above
+the forecast more often than below.
+
+The empirical method drops the normal assumption: take the 10th and 90th percentiles of the past errors at each
+horizon, and add them to the forecast. For one day ahead that gives −4.8 and +10.4: a lopsided interval that reaches
+further up than down, matching the growth. This is also the core of <Term id="conformal-prediction">conformal
+prediction</Term>: intervals from the quantiles of a model's held-out errors, which work with any model.
+
+Backtested, it covers only **66.4%**. The data-driven method did worse than the simple widening one. Why?
+
+Because every interval is a bet that **future errors look like past errors**. The errors after day 84 have a standard
+deviation of about 8.0, against 6.8 in the calibration period: the bakery grew from about 100 to about 150 loaves a
+day, and day-to-day swings grew with it. Intervals calibrated on the calmer early weeks are too narrow for the busier
+later weeks. The normal-widening interval happened to be wide enough in week 2 to absorb this; that was partly luck.
+
+The fixes follow from the cause: calibrate on **recent** errors (a rolling window, which is what adaptive conformal
+methods do), or calibrate on **relative** errors (percentages) when noise grows with the level. And the general
+lesson: no interval method is honest by construction. **Coverage on a backtest is the only test of the promise.**
+
+| 80% interval | Coverage | Week 1 | Week 2 | Average width |
+| --- | --- | --- | --- | --- |
+| normal, same width | 66.9% | 76.4% | 57.5% | 17.5 |
+| normal, widening | 80.6% | 76.4% | 84.7% | 21.1 |
+| empirical quantiles | 66.4% | 66.1% | 66.8% | 16.2 |
+| SARIMA's own intervals (statsmodels) | 74.1% | 72.4% | 75.7% | about 14 |
+
+The last row is worth a note. A model's built-in intervals assume the model is the true process and its fitted
+parameters are exact. They leave out the uncertainty of choosing and estimating the model, and of the world changing.
+That is why model-based intervals are commonly too narrow, and why they too need a backtest.
+
+### Quantile forecasts and pinball loss
+
+There is another way to get the ends of an interval: forecast them directly. A <Term id="quantile-forecast">quantile
+forecast</Term> for q = 0.9 is a number the actual should stay below 90% of the time. Forecast the 0.1 and 0.9
+quantiles and you have an 80% interval; forecast the 0.5 quantile and you have the median.
+
+How do you train a model to produce a 0.9 quantile, when every training target is just one actual value? You change the
+loss. MAE treats an error of 10 loaves the same whether you were too high or too low; its best constant forecast is the
+median. <Term id="pinball-loss">Pinball loss</Term> charges two different prices:
+
+- **under-forecast** (actual above forecast): q × (actual − forecast)
+- **over-forecast** (actual below forecast): (1 − q) × (forecast − actual)
+
+With q = 0.9, being 10 loaves short costs 0.9 × 10 = 9, while being 10 loaves over costs 0.1 × 10 = 1. A forecast that
+minimises this average loss keeps moving up until being short is rare enough to balance the cheap over-forecasts, and
+that balance point is exactly where 90% of actuals lie below: the 0.9 quantile. (At the minimum, a small step up costs
+1 − q on the share of days below and saves q on the share above; the two balance when q of the days are below.)
+
+The explorer below shows this on the 14 test days: the constant forecast with the lowest pinball loss at q = 0.9 is
+171 loaves, with 12 of the 14 days below it; at q = 0.1 it is 132. At q = 0.5 the loss is flat from 142 to 152, because
+with an even number of days any value between the two middle ones is a median.
+
+In practice, LightGBM (`objective="quantile", alpha=0.9`), scikit-learn's gradient boosting (`loss="quantile"`) and most
+neural forecasters (DeepAR, the foundation models) can train on pinball loss, so they output quantiles directly. Pinball
+loss is also how quantile forecasts are scored: the M5 uncertainty competition ranked entries by a scaled pinball loss
+over nine quantiles. One practical catch: quantiles trained separately can **cross** (a 0.9 forecast below the 0.8
+one); sort them or train them jointly.
+
+</Section>
+
+<Section kind="visual" title="Try it: check the promise, then find the quantile">
+
+Choose an interval method and a nominal level. The chart shows the interval around the real 14-day test forecast; the
+readout shows its coverage over all 43 backtest origins (green when within 5 points of the promise).
+
+<Experiment def={intervalDef} title="Prediction interval explorer">
+  <FcIntervals />
+  <Readout title="Interval coverage" />
+</Experiment>
+
+Things to try:
+
+- **Normal, same width, 80%:** week 1 76.4%, week 2 57.5%. The far half of the forecast is overconfident.
+- **Normal, widening:** 80.6% overall. Same σ, only the week-2 width changed.
+- **Empirical:** lopsided around the forecast, yet only 66.4%. The past errors it learned from were smaller than the
+  later ones.
+- **95%, any method:** none reaches 95%; widening comes closest (90.7%). The higher the level, the more the tails of the
+  error distribution matter, and the less data you have about them.
+
+Now the pinball loss of every constant forecast over the 14 test days:
+
+<Experiment def={pinballDef} title="Pinball loss explorer">
+  <FcPinball />
+  <Readout title="Pinball loss" />
+</Experiment>
+
+Slide q from 0.1 to 0.9 and watch the minimum walk up through the sorted test values: 132, 139, the flat 142 to 152,
+163, 171. The curve is lopsided: steep on the side whose mistakes cost more.
+
+</Section>
+
+<Section kind="code" title="Intervals and their coverage, from scratch and in statsmodels">
+
+The three interval methods for seasonal naive, calibrated on days 14 to 70 and scored on origins 84 to 126 (the
+explorer's numbers):
+
+<PythonRunner example={intervalsPy} title="intervals.py" />
+
+Pinball loss and its best constant forecast:
+
+<PythonRunner example={pinballPy} title="pinball.py" />
+
+A SARIMA model's own 80% intervals, backtested over the same origins (recorded output, statsmodels 0.15.0):
+
+<Code example={statsmodelsIntervals} title="sarima_intervals.py" />
+
+The explorer's settings:
+
+<Experiment def={intervalDef} title="your settings as code" controls={false}>
+  <Code example={yourIntervals} title="settings.py" />
+</Experiment>
+
+</Section>
+
+<Section kind="mistakes" title="Interval mistakes">
+
+<CommonMistake
+  title="Using a confidence interval as a forecast range"
+  wrong="Mean Saturday sales: 165 to 172 (95% CI), so next Saturday will be in that range."
+  error="(misconception) far fewer than 95% of Saturdays land in it"
+  cause="A confidence interval brackets the average; a single day adds its own noise."
+  fix="Use a prediction interval: forecast ± z × σ of the errors of single days, or quantiles of past errors."
+/>
+
+<CommonMistake
+  title="The same width at every horizon"
+  wrong="interval = forecast ± 1.28 * sigma   # for days 1 to 14"
+  error="(no error) 57.5% coverage in week 2 for an 80% promise"
+  cause="Errors grow with the horizon; one-step σ understates them further out."
+  fix="Use horizon-specific errors (empirical by horizon) or the method's widening rule (σ√k for seasonal naive)."
+/>
+
+<CommonMistake
+  title="Never checking coverage"
+  wrong="pred = res.get_forecast(14).conf_int(alpha=0.2)   # ship it"
+  error="(no error) the 80% interval covers 74% in a backtest"
+  cause="Model-based intervals assume the model and its parameters are exactly right."
+  fix="Backtest coverage at each horizon before anyone sizes a buffer on the interval."
+/>
+
+<CommonMistake
+  title="Calibrating on old errors when the noise has grown"
+  wrong="Use every error since the shop opened to set the interval."
+  error="(no error) coverage drifts down as the business grows"
+  cause="Noise often grows with the level, so early errors are smaller than today's."
+  fix="Calibrate on a recent window, or on relative errors (percent of the forecast)."
+/>
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={intervalExercise}>
+  Build an empirical interval from past errors and measure its coverage.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain of this lesson: a point forecast hides how sure we are, so we add a **prediction interval**, a range with a
+promise ("80% of the time"), wider than a confidence interval because it covers one future value with its own noise.
+We built it from the method's **past errors**: a normal spread (± 1.28σ), widened with the horizon because errors
+accumulate (σ√k), or empirical quantiles that can be lopsided. Then we **checked the promise** by backtest coverage, and
+the check decided: the flat interval failed in week 2, and even the data-driven one failed, because the errors had
+grown with the business. Every interval is a bet that future errors look like past ones; coverage on recent forecasts
+is how you find out whether the bet still holds.
+
+**Quantile forecasts** reach the same goal from the other side: train the model on **pinball loss**, which charges q
+for being short and 1 − q for being over, and its best answer is the q-th quantile. Those quantiles become the ends of
+intervals, and in lesson 12 they become order quantities directly.
+
+First, the same "expected range" idea gives a way to spot days that should not have happened.
+
+Next: [Anomaly detection](#/learn/forecast/uncertainty/anomaly-detection).
+
+</Section>
