@@ -109,6 +109,62 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'chain-rule-number',
+    type: 'numeric',
+    prompt:
+      'pred = w·x + b with w = 1, b = 0, x = 4 and target y = 6. The loss is (pred − y)². What value does `loss.backward()` put in w.grad?',
+    answer: -16,
+    tolerance: 0,
+    hint: 'dL/dpred = 2(pred − y), and dpred/dw = x.',
+    explain: 'pred = 4, so dL/dpred = 2(4 − 6) = −4. Multiplying by x = 4 gives −16.',
+  },
+  {
+    id: 'from-numpy-shared',
+    type: 'choice',
+    prompt:
+      '`arr = np.zeros(3, dtype=np.float32); t = torch.from_numpy(arr); u = torch.tensor(arr); arr[0] = 7`. What are t[0] and u[0]?',
+    options: [
+      {
+        text: 't[0] is 7, u[0] is 0',
+        correct: true,
+        explain: 'from_numpy shares the array’s memory; torch.tensor copies it at creation time.',
+      },
+      {
+        text: 'Both are 7',
+        correct: false,
+        explain: 'torch.tensor made an independent copy before arr changed.',
+      },
+      {
+        text: 'Both are 0',
+        correct: false,
+        explain: 'from_numpy is a second label on the same memory, so the write shows up in t.',
+      },
+    ],
+  },
+  {
+    id: 'why-zero-grad',
+    type: 'choice',
+    prompt:
+      'A training loop forgets `optimizer.zero_grad()`. The loss and data are the same every step. What happens to w.grad over 3 steps (ignoring the weight changes)?',
+    options: [
+      {
+        text: 'It grows roughly as g, 2g, 3g, so each update uses the sum of all past gradients',
+        correct: true,
+        explain: 'backward adds into .grad. Without zeroing, old gradients stay and every step overshoots more.',
+      },
+      {
+        text: 'It stays g, because backward overwrites .grad',
+        correct: false,
+        explain: 'backward accumulates on purpose, so gradients from several batches can be summed.',
+      },
+      {
+        text: 'It raises an error on the second backward',
+        correct: false,
+        explain: 'A second backward through a fresh graph is fine; it just adds to the existing gradient.',
+      },
+    ],
+  },
 ];
 
 export const gradExercise: Exercise = {

@@ -148,6 +148,48 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'sgd-step-number',
+    type: 'numeric',
+    prompt: 'A weight is 0.5, its gradient is 4.0, and plain SGD uses lr = 0.05. What is the weight after `opt.step()`?',
+    answer: 0.3,
+    tolerance: 0.0001,
+    hint: 'p -= lr * p.grad',
+    explain: '0.5 − 0.05 × 4.0 = 0.5 − 0.2 = 0.3. A positive gradient means the loss rises with w, so the step lowers w.',
+  },
+  {
+    id: 'weighted-epoch-loss',
+    type: 'numeric',
+    prompt:
+      'An epoch has batches of 8, 8 and 4 examples with mean losses 0.6, 0.6 and 0.3. What is the correct epoch mean loss over all examples?',
+    answer: 0.54,
+    tolerance: 0.001,
+    hint: 'Multiply each batch mean by its size, add, then divide by the total number of examples.',
+    explain: '(8 × 0.6 + 8 × 0.6 + 4 × 0.3) / 20 = 10.8 / 20 = 0.54. Averaging the three means would give 0.5.',
+  },
+  {
+    id: 'eval-and-nograd',
+    type: 'choice',
+    prompt:
+      'A model with dropout is evaluated with `model.eval()` but without `torch.no_grad()`. What is the result?',
+    options: [
+      {
+        text: 'Correct validation numbers, but extra memory and time spent building an unused graph',
+        correct: true,
+        explain: 'eval() fixes how layers behave; no_grad only saves the graph. Both are needed for correct and efficient evaluation.',
+      },
+      {
+        text: 'Wrong validation numbers, because dropout is still on',
+        correct: false,
+        explain: 'eval() is what turns dropout off. no_grad has no effect on dropout.',
+      },
+      {
+        text: 'The weights change during evaluation',
+        correct: false,
+        explain: 'Weights only change in opt.step(). Building a graph does not update anything.',
+      },
+    ],
+  },
 ];
 
 export const loopExercise: Exercise = {

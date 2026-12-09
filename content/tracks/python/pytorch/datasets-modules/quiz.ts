@@ -94,6 +94,62 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'batches-1000',
+    type: 'numeric',
+    prompt:
+      'A Dataset has 1,000 examples. With `DataLoader(ds, batch_size=64, drop_last=False)`, how many batches does one epoch have?',
+    answer: 16,
+    tolerance: 0,
+    hint: '1,000 / 64 = 15.6. What happens to the remainder?',
+    explain: '15 full batches of 64 hold 960 examples; the remaining 40 form a 16th, shorter batch. With drop_last=True it would be 15.',
+  },
+  {
+    id: 'plain-list-layers',
+    type: 'choice',
+    prompt:
+      'In `__init__` you write `self.layers = [nn.Linear(4, 8), nn.Linear(8, 3)]` (a plain list). Training runs without errors but the loss never improves. Why?',
+    options: [
+      {
+        text: 'Layers inside a plain list are not registered, so model.parameters() is empty and the optimizer updates nothing',
+        correct: true,
+        explain: 'nn.Module only registers modules assigned directly or held in nn.ModuleList / nn.Sequential.',
+      },
+      {
+        text: 'Lists make the layers run in reverse order',
+        correct: false,
+        explain: 'forward decides the order. The problem is that the optimizer never sees these weights.',
+      },
+      {
+        text: 'nn.Linear needs super().__init__() inside the list',
+        correct: false,
+        explain: 'Each Linear initializes itself. The registry of the outer model is what misses them.',
+      },
+    ],
+  },
+  {
+    id: 'loss-broadcast',
+    type: 'choice',
+    prompt:
+      'Model output has shape (8, 1), targets have shape (8,). How many prediction-target differences does `mse_loss` average over without squeezing?',
+    options: [
+      {
+        text: '64, because (8, 1) and (8,) broadcast to (8, 8)',
+        correct: true,
+        explain: 'Every prediction is compared with every target. squeeze(1) gives (8,) and the intended 8 pairs.',
+      },
+      {
+        text: '8, because PyTorch matches them row by row',
+        correct: false,
+        explain: 'Broadcasting aligns from the right: (8, 1) against (1, 8) stretches to (8, 8).',
+      },
+      {
+        text: 'None: it raises a shape error',
+        correct: false,
+        explain: 'It only warns. That is what makes this bug dangerous.',
+      },
+    ],
+  },
 ];
 
 export const scaleExercise: Exercise = {

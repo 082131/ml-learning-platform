@@ -12,6 +12,17 @@ a few people who left a tab open all day, or sit in the gap between two very dif
 the data tells you which. So EDA always pairs a statistic with a picture, and every chart starts from a
 question.
 
+**Why we need this.** Every later step trusts that you know what the data looks like. A model trained on a column
+you thought was "minutes" but is partly "seconds", a report that quotes an average dragged up by three extreme
+users, a feature you dropped because its correlation was 0 while the real relationship was a curve: each of these
+comes from skipping the look. EDA is cheap insurance, ten minutes of charts that stop days of wrong conclusions.
+
+**The chain of this lesson.** We start with the two most common summaries, center and spread, and see that the
+right one depends on the *shape* of the data, which is why we need a picture. Then we pick the picture from the
+question we are asking: one variable, groups, two variables or time. With two variables we meet correlation, a
+single number for a relationship, and learn what it cannot see. The chain ends with writing each finding down, so a
+look becomes a reusable result.
+
 </Section>
 
 <Section kind="technical" title="Statistics that fit the shape, charts that fit the question">
@@ -22,6 +33,16 @@ For symmetric data they agree. When a long tail pulls them apart
 standard deviation, which squares distances and is dominated by extremes. pandas’ `describe()` gives count, mean,
 std, min, quartiles and max in one call; `std()` in pandas uses $n - 1$ (`ddof=1`), NumPy’s uses $n$ unless you
 pass `ddof=1`.
+
+Keep the mean and the median apart by what they answer. The mean answers "if everyone had the same amount, how much
+would that be?", so every value, however extreme, pulls on it. The median answers "what does the person in the
+middle have?", so only the order matters. A worked case: session lengths of 10, 12, 14, 15 and 600 minutes have a
+median of 14 and a mean of 130.2. The 600 (a tab left open) moves the mean by more than 100 minutes and the median
+by nothing. When the two are close, the data is roughly symmetric and either is fine; when they are far apart, the
+gap itself is a finding: there is a long tail. Why does the $n$ versus $n - 1$ difference exist? For data 2, 4, 6
+the squared distances from the mean add to 8; dividing by $n = 3$ gives a standard deviation of 1.63, dividing by
+$n - 1 = 2$ gives 2.0. The $n - 1$ version corrects for estimating the mean from the same small sample, and
+pandas uses it by default, so the same data can print two different standard deviations in pandas and NumPy.
 
 **One chart per question.**
 
@@ -35,10 +56,23 @@ pass `ddof=1`.
 Label axes with units, start bar charts at zero, and use a log scale for strongly right-skewed data. Bins change
 how a histogram looks: try a few.
 
+Why start from the question? Each chart type is built to make one comparison easy. A histogram puts values along a
+line so you can see where they pile up; a box plot shrinks each group to its median and quartiles so several groups
+fit side by side; a scatter plot shows every pair so you can see a trend or a curve; a line chart connects points in
+order so change over time stands out. Choosing the chart first ("I like scatter plots") tends to produce a pretty
+picture that answers nothing.
+
 **Relationships.** `df.corr()` gives Pearson <Term id="correlation">correlation</Term> $r$ between numeric
 columns: $+1$ and $-1$ are perfect straight lines, 0 is no **linear** trend. Correlation misses curves, can be
 created or destroyed by one extreme point, and never says which variable causes the other. Spearman correlation
 (the correlation of ranks) is less swayed by extremes. Look at the scatter plot every time.
+
+Why can a perfect relationship have $r = 0$? Pearson $r$ asks one question: "as x goes up, does y go up (or down)
+along a straight line?" Take x = −2, −1, 0, 1, 2 and y = x², which gives 4, 1, 0, 1, 4. y is completely determined
+by x, but on the left half y falls as x rises and on the right half it rises, so the two halves cancel and $r$ is
+exactly 0. Keep *no linear trend* and *no relationship* apart: $r$ near 0 rules out the first, never the second.
+And keep *relationship* and *cause* apart: ice-cream sales and sunburns correlate because both follow the weather,
+not because one causes the other.
 
 **Write it down.** Each EDA step is a question, the chart or statistic that answers it, and one sentence of
 finding with numbers, such as "pro users spend a median of 51.9 minutes a month, about twice free users’ 24.8".
@@ -144,6 +178,16 @@ What a correlation coefficient can and cannot see:
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: a summary number only means what you think if it fits the shape of the data, so EDA pairs
+every statistic with a picture. For symmetric data the mean and median agree; a long tail or extreme values pull
+the mean away, so we report the median and IQR instead, and the gap between mean and median is itself a sign of
+skew. Each picture is chosen from the question: distribution, comparison of groups, relationship or change over
+time. For relationships, correlation compresses a scatter plot into one number that only sees straight lines, can
+be moved by one point and never shows cause, so we look at the scatter plot too. Writing each finding as a question,
+a number and a sentence turns the look into a result others can use.
+
+In short:
 
 - Match the statistic to the shape: median and IQR for skewed data or data with extremes.
 - Choose the chart from the question: distribution, comparison, relationship or trend.
