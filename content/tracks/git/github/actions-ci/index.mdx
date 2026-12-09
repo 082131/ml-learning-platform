@@ -12,6 +12,18 @@ the repository; GitHub runs them on a fresh virtual machine for every push and p
 on the PR as a <Term id="status-check">status check</Term>. Combined with branch protection, a red check means the
 change cannot merge.
 
+**Why we need this.** The pull-request lesson made "required status checks" one of the merge rules, but a check is only
+as good as what produced it. If tests run only on the author's laptop, they inherit everything special about that
+laptop: an installed library, a cached file, an environment variable. A clean, automatic run on every change is what
+makes a green check mean something, and it is the only way to test several Python versions or operating systems
+without owning all of them.
+
+**The chain of this lesson.** A workflow file says when to run (triggers) and what to run (jobs made of steps), and
+GitHub provides a fresh machine, a runner, for each job. A build matrix multiplies one job across versions and
+systems, through three rules applied in order: cross product, exclude, include. Then come the settings that decide
+whether the result can be trusted: which checks are required, how caching is keyed, how secrets reach jobs and why
+forks get none, and how little permission each job should have.
+
 </Section>
 
 <Section kind="technical" title="Workflows, jobs, steps, runners">
@@ -32,6 +44,13 @@ systems, library versions. GitHub expands it in three steps:
 3. Each `include` entry is merged into every original combination it does not contradict. If it fits none, it
    becomes a new job.
 
+Work an example. Python 3.11, 3.12 and 3.13 on ubuntu, windows and macos give $3 \times 3 = 9$ jobs. Excluding
+`{os: windows, python: 3.11}` removes the one job that matches both values: 8. An include of `{python: 3.12,
+experimental: true}` does not contradict the three 3.12 jobs (they have no `experimental` key), so it is merged into
+them and still 8 jobs. An include of `{python: 3.14, os: ubuntu}` contradicts every job's `python` value, so it fits
+none and becomes a ninth job. The order matters: excludes act on the cross product, and includes are applied after
+them, so an exclude never removes an include.
+
 A few things decide whether CI is trustworthy:
 
 - **Required checks.** Only checks marked required in branch protection block the merge.
@@ -39,6 +58,20 @@ A few things decide whether CI is trustworthy:
 - **Secrets** live in repository settings and reach jobs as environment variables. Pull requests from forks get
   none.
 - **Least privilege:** set `permissions:` so the job's token can only do what the job needs.
+
+Why do pull requests from forks get no secrets? The workflow runs code from the pull request. If that PR came from a
+stranger's fork, the stranger wrote the code, and they could add a step that prints `${{ secrets.API_KEY }}` to the
+log or sends it to their server. Withholding secrets from fork PRs means an untrusted change can be tested but cannot
+read anything that matters.
+
+Why key the cache on a hash of the lock file? The cache is only correct while the dependencies it holds match what the
+project asks for. Hashing the lock file gives a key that stays the same as long as the dependencies do, so the cache
+is reused, and changes the moment anyone changes a version, so a stale cache is never restored. It is the same idea
+as the content-addressed keys in Git objects and pipeline steps.
+
+Keep a *check that ran* and a *required check* apart. Every job reports a check on the PR, but branch protection only
+blocks the merge on checks listed as required. A failing optional check is just a red mark that a busy reviewer can
+merge past.
 
 </Section>
 
@@ -134,6 +167,15 @@ To make the checks block merging, add them as required status checks in the bran
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: a check is only trustworthy if it runs on a clean machine for every change, so CI does
+exactly that from workflow files in the repository. Triggers decide when a workflow runs, jobs run their steps on
+fresh runners in parallel, and a matrix multiplies one job by taking the cross product, removing excludes, then
+merging or adding includes. What makes the result trustworthy is the setup around it: checks marked required so a red
+one blocks the merge, caches keyed on the lock file so they are never stale, secrets withheld from untrusted code, and
+tokens with only the permissions each job needs.
+
+In short:
+
 
 - CI runs every change on a clean machine; GitHub Actions does it from YAML workflows in `.github/workflows/`.
 - Workflows have triggers and jobs; jobs have steps and run on runners; a matrix multiplies a job.
