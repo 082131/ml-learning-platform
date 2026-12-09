@@ -14,6 +14,7 @@ import { pythonScreen } from './python';
 import { sqlScreen } from './sql';
 import { statsScreen } from './stats';
 import { rlScreen } from './rl';
+import { forecastScreen } from './forecast';
 
 /** One timed coding screen per role, in curriculum order. */
 export const screens: ScreenDef[] = [
@@ -32,6 +33,7 @@ export const screens: ScreenDef[] = [
   nlpScreen,
   cloudScreen,
   rlScreen,
+  forecastScreen,
 ];
 
 export const getScreen = (id: string): ScreenDef | undefined => screens.find((s) => s.id === id);
