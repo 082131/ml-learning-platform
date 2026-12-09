@@ -26,6 +26,23 @@ The learned rule is called a <Term id="model">model</Term>. Using the trained mo
 model is a neural network with many layers; you will build one in the Deep Learning chapter. So deep learning is
 part of machine learning, which is part of AI.
 
+Why would anyone choose the learning route, which needs a pile of labeled examples, over just writing rules? Because
+for many problems people can **recognize** the answer far more easily than they can **explain** it. You know spam
+when you see it, but writing down every rule you use is nearly impossible, and the rules change as spammers adapt.
+Labeling a thousand emails is tedious but easy. Machine learning turns that easy work (labeling) into the hard work
+(writing the rule).
+
+Here is the big picture of how every ML system in this course works, as one flow:
+
+1. **Collect examples with answers** (emails marked spam or ham).
+2. **Turn each example into numbers** (features: which words it contains).
+3. **Train**: a procedure adjusts the model's numbers until its answers match the labels on those examples.
+4. **Test on examples it never saw**, because that is the only honest measure of whether it learned something
+   general.
+5. **Use it** on new inputs (inference).
+
+This lesson walks through all five steps with a filter small enough to check by hand.
+
 </Section>
 
 <Section kind="technical" title="What the spam filter learns">
@@ -38,6 +55,12 @@ The filter below learns from 10 labeled training emails, 5 spam and 5 ham. Train
 "free" appears in 4 spam emails and 1 ham email ("are you free to talk later today"), so its score is
 $4 - 1 = 3$. "the" appears in 2 ham emails and no spam, so its score is $-2$. These scores are the model's
 learned numbers.
+
+Why does counting work as "learning"? A word that keeps showing up in spam and rarely in ham is evidence for spam,
+and the count measures how much evidence it carries. A word that appears in both equally (like "you") ends up near
+0: it tells you nothing either way, so it gets no say. Nobody told the program that "prize" is suspicious; it
+discovered that from the labels. That is the core of machine learning in miniature: the data decides which
+features matter and by how much.
 
 To judge an email, the model adds up the scores of its words (a word it never saw counts 0) and compares the sum
 with a threshold $t$:
@@ -56,10 +79,29 @@ ham. The hand-written rule sees "free" and says spam.
 at $6$, so every whole-number threshold from $-3$ to $5$ gets all 10 right. The program takes the middle one,
 $t = 1$, so that a small change in an email's score does not flip the answer.
 
+Why the middle and not the edge? Think of a new spam email that is a little less spammy than the training ones and
+scores 4. A threshold of 5, at the edge of the gap, would miss it; a threshold of 1 still catches it. Leaving the
+same safety margin on both sides is a bet that new emails will look roughly like the old ones, give or take a
+little. That idea, "leave room for examples you have not seen", comes back in many models.
+
 **Judging a model.** Getting the training emails right is easy: the model was built from them. What matters is
 <Term id="generalization">generalization</Term>, how it does on emails it has never seen. That is why the lesson
 keeps 6 new emails out of training and measures both filters on them. Accuracy below means the share of emails a
 filter labels correctly.
+
+An exam analogy helps here. A student who memorizes last year's answers scores 100% on last year's paper and may
+fail this year's. Scoring a model on its training emails is like grading the student on the paper they memorized:
+it tells you about memory, not understanding. Held-out emails are this year's paper.
+
+Three pairs of words that are easy to blur:
+
+- **Training** versus **inference**: training builds the model from labeled examples (done once, or now and then);
+  inference uses the finished model on a new input (done every time an email arrives).
+- **The training procedure** versus **the model**: the procedure is the recipe (count words, pick the middle
+  threshold); the model is what the recipe produces (a table of word scores and $t = 1$). Same recipe, different
+  data, different model.
+- **Features** versus **labels**: features are what the model gets to look at (the words); the label is the answer
+  it must learn to predict (spam or ham).
 
 <Callout kind="simplification">
   Real spam filters learn from millions of emails, use many more features than single words (links, sender
@@ -163,6 +205,16 @@ judged on examples kept out of training. The rest of this track teaches each ste
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: some rules are easier to recognize than to write down, so instead of writing them we
+collect labeled examples and let a training procedure find the rule. In the spam filter, training counts how often
+each word appears in spam versus ham, which turns evidence into a score per word, and picks a threshold in the
+middle of the gap so that slightly unusual new emails still land on the right side. The result, word scores plus a
+threshold, is the model; using it on new email is inference. Because the model was built from its training emails,
+scoring it on them only measures memory, so we always judge it on emails it never saw. Every later lesson refines
+one of these steps: better features, better models, better training, more honest testing.
+
+In short:
 
 - AI is the broad field. Machine learning is AI that learns its behavior from data. Deep learning is machine
   learning with many-layered neural networks.

@@ -119,6 +119,59 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'accuracy-mask',
+    type: 'numeric',
+    prompt: 'pred = np.array([1, 0, 1, 1]) and y = np.array([1, 1, 1, 0]). What is (pred == y).mean()?',
+    answer: 0.5,
+    tolerance: 0.0001,
+    hint: 'Compare element by element, then remember True counts as 1 and False as 0.',
+    explain: 'The mask is [True, False, True, False]. Its mean is 2 / 4 = 0.5: the fraction of correct predictions, which is the accuracy.',
+  },
+  {
+    id: 'axis-collapses',
+    type: 'choice',
+    prompt: 'X holds 50 examples by 4 features, shape (50, 4). Which call gives each example’s average feature value, and what shape is it?',
+    options: [
+      {
+        text: 'X.mean(axis=1), shape (50,): it collapses the feature axis, one result per example.',
+        correct: true,
+        explain: 'Read axis as "the axis that disappears". Collapsing axis 1 (features) leaves one number per row.',
+      },
+      {
+        text: 'X.mean(axis=0), shape (50,)',
+        correct: false,
+        explain: 'axis=0 collapses the 50 rows and gives 4 numbers, one per feature, shape (4,).',
+      },
+      {
+        text: 'X.mean(), shape (50, 4)',
+        correct: false,
+        explain: 'Without an axis, mean collapses everything into a single number.',
+      },
+    ],
+  },
+  {
+    id: 'why-feature-means-broadcast',
+    type: 'choice',
+    prompt: 'X has shape (50, 4). Why does X − X.mean(axis=0) work while X − X.mean(axis=1) raises an error?',
+    options: [
+      {
+        text: 'Shapes line up from the right: (4,) sits under the 4 features, but (50,) sits under the 4 features too and 50 ≠ 4.',
+        correct: true,
+        explain: 'One value per feature matches the last axis automatically. One value per row needs reshape(-1, 1) to become (50, 1).',
+      },
+      {
+        text: 'Because NumPy only allows subtracting column means.',
+        correct: false,
+        explain: 'NumPy knows nothing about columns or means; it only compares shapes, from the right.',
+      },
+      {
+        text: 'Because axis=1 gives a single number.',
+        correct: false,
+        explain: 'It gives 50 numbers, one per row. Their shape just lines up with the wrong axis.',
+      },
+    ],
+  },
 ];
 
 export const standardizeExercise: Exercise = {

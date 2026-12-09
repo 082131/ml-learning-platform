@@ -11,6 +11,17 @@ A <Term id="dataframe">DataFrame</Term> from the pandas library is that table in
 and its own type, and underneath each column is an array, so whole-column arithmetic is as fast as NumPy. On top,
 pandas adds what spreadsheets do: read a CSV file, filter rows, sort, and summarize groups, each in one line.
 
+Why do we need pandas when NumPy is so fast? Remember the one-type promise from the NumPy lesson: an array has a
+single dtype for every element, and one string turns the whole thing into text. A real table mixes text (species,
+island) with numbers (measurements), so it cannot be one NumPy array without ruining the numbers. pandas solves this
+by keeping **one array per column**: each column gets its own dtype, so the measurements stay fast numbers while the
+species stay text. It also gives columns names, so you write `df["body_mass_g"]` instead of remembering that body
+mass is column 5.
+
+The chain of this lesson: load a table and look at it (to catch problems first), pick columns, filter rows with
+masks (the same idea as NumPy masks), sort, and then summarize by group, which is where most questions about data
+get answered ("which species is heaviest?").
+
 </Section>
 
 <Section kind="technical" title="Load, select, filter, group">
@@ -22,10 +33,21 @@ column. In this file, missing values are written `NA`, and pandas reads them as 
 **Select columns.** `df["body_mass_g"]` is one column, a `Series`. `df[["species", "island"]]` (a list inside
 the brackets) is a smaller DataFrame.
 
+The single versus double brackets are easy to mix up, so think of it like NumPy's "a number picks, a slice keeps".
+One name in single brackets **picks** a column and gives back a Series, a single labeled column. A list of names
+**keeps** the table shape and gives back a DataFrame, even if the list holds only one name: `df[["species"]]` is a
+one-column table. Models usually want a table of features (a DataFrame, or its array) and a single column for the
+label (a Series).
+
 **Filter rows.** `df["body_mass_g"] > 5500` is a mask with one True or False per row, as in NumPy, and
 `df[mask]` keeps the True rows. Combine conditions with `&` (and), `|` (or) and `~` (not), with parentheses
 around each condition. Rows keep their labels, the index printed on the left, so you can always find them in
 the original file.
+
+Why `&` and not Python's `and`? Python's `and` asks one yes-or-no question about two values, but each condition here
+is a whole column of 344 answers. `&` combines the two columns element by element, row by row, which is what you
+mean. The parentheses are needed because `&` binds more tightly than `==` and `>`, so without them Python would try
+to compute `"Gentoo" & penguins["island"]` first.
 
 **Sort.** `df.sort_values("flipper_length_mm", ascending=False)` orders rows by a column. Add `kind="stable"` to
 keep equal values in file order; otherwise their order is not guaranteed.
@@ -34,6 +56,16 @@ keep equal values in file order; otherwise their order is not guaranteed.
 body mass column of each group and averages it: one number per species, in sorted order. Summaries such as
 `mean`, `count`, `min` and `max` skip missing values, and `groupby` leaves out rows whose group key is missing.
 That is why `len(df)` and `df["body_mass_g"].count()` can differ.
+
+A good mental model for `groupby` has three steps, often called **split, apply, combine**. Split the rows into piles,
+one per species. Apply a summary to the chosen column in each pile (the mean body mass of the Adelie pile, of the
+Chinstrap pile, of the Gentoo pile). Combine the results into one small Series indexed by species. Every groupby
+question, however complicated, is those three steps.
+
+Why should silently skipped missing values worry you? Because the summary then describes only the rows that **have**
+a value, and those may not be typical. If the heaviest penguins were the hardest to weigh and are missing, the
+average body mass comes out too low, and nothing in the output warns you. That is why `isna().sum()` comes before
+any summary you plan to trust.
 
 </Section>
 
@@ -135,6 +167,15 @@ the same code works with a file name instead of the address.
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: real tables mix text and numbers, which one NumPy array cannot hold without turning
+everything into text, so pandas keeps one array per named column, each with its own dtype. You look first (shape,
+head, dtypes, missing counts), then pick columns (single brackets pick a Series, a list keeps a DataFrame), filter
+rows with masks combined by `&` and `|` because each condition is a whole column, sort, and finally group: split the
+rows into piles, apply a summary to each pile, combine the results. Summaries quietly skip missing values, so the
+answer only describes rows that have values, which is why you count what is missing before you trust it.
+
+In short:
 
 - A DataFrame is a table of named columns, each with its own type; `shape`, `head()`, `dtypes` and
   `isna().sum()` are the first things to look at.

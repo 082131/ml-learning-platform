@@ -10,6 +10,18 @@ to do with a new dataset, and the first thing to do when a model behaves oddly.
 Matplotlib is Python's standard plotting library. You make a figure, draw on it with one call per kind of mark,
 and add the words that make it readable: axis labels with units, a title and a legend.
 
+Why look at pictures when the last lesson already gave us means and counts? Because a summary squeezes a whole
+column into one number, and very different data can squeeze into the same number. A column whose values cluster
+around 4,200 g and a column with two separate humps at 3,700 g and 5,100 g can have nearly the same mean. The mean
+of the second one describes almost no actual penguin: it falls in the gap between the two humps. A histogram shows
+the two humps immediately, and with them a question worth asking (here, the humps are different species). Statisticians
+have a famous set of four small datasets, Anscombe's quartet, with nearly identical means, variances and correlations
+but completely different pictures, made precisely to teach this point.
+
+The chain of this lesson: a figure holds one or more plot areas; the question you are asking decides which kind of
+plot to draw; a histogram's bins decide what you can and cannot see; and labels turn a picture into something
+another person can read without you.
+
 </Section>
 
 <Section kind="technical" title="Figures, axes, and which plot to use">
@@ -27,10 +39,25 @@ by side.
 | How does a value change over an ordered x, such as time or epochs? | Line plot | `ax.plot(x, y)` |
 | How do categories compare? | Bar chart | `ax.bar(names, values)` |
 
+The table is really a rule about the **type of data**. Two numeric columns have a pairing per row, so dots (scatter)
+show it. One numeric column has a shape, so counting values in ranges (histogram) shows it. An ordered x means
+neighboring points are related, so connecting them with a line makes sense; connecting unordered rows does not.
+Categories have no order or width, so separate bars compare them.
+
+A histogram and a bar chart look alike (both are bars) but answer different questions. A histogram's bars sit on a
+number line and touch, because the bins cover a continuous range; their width matters. A bar chart's bars stand for
+separate categories (Adelie, Chinstrap, Gentoo); their order and spacing carry no meaning.
+
 **Histograms.** `ax.hist(values, bins=n)` splits the range from the smallest to the largest value into $n$
 equal-width bins and draws one bar per bin, as tall as the number of values in it. Each bin includes its left
 edge; the last also includes its right edge. The counts come from `np.histogram`, so you can print them.
 The number of bins changes the picture: too few hide structure, too many show noise.
+
+Why is there no single right number of bins? Each bar's height is a count, and a count based on few values is
+shaky: with 40 bins over 342 penguins, many bins hold fewer than 10, so luck moves their heights around. With 3 bins
+every count is solid, but each bin is so wide that the two humps fall into the same bar. Fewer bins means steadier
+heights but blurrier shape; more bins means sharper shape but noisier heights. The usual move is to try a few and
+keep the one where the pattern is clear and does not change much when you nudge the number.
 
 **Making a plot readable.** `ax.set_xlabel` and `ax.set_ylabel` name what each axis measures, with units.
 `ax.set_title` says what the plot shows. `label=` on each drawing call plus `ax.legend()` names the groups.
@@ -135,6 +162,15 @@ A line plot over time and a bar chart of categories:
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: summaries can hide structure (two humps can share a mean with one), so you plot before
+you model. In Matplotlib you make a figure with one or more Axes and draw on each. The kind of data decides the plot:
+scatter for paired numbers, histogram for the shape of one number, a line when x is ordered, bars for categories,
+and a histogram's touching bars on a number line are not the same thing as a bar chart's separate categories. The
+number of bins trades steady counts against sharp shape, so try a few. Labels with units, a title, a legend and
+markers make the picture readable by someone who was not there when you drew it.
+
+In short:
 
 - `fig, ax = plt.subplots()`, then draw on `ax`.
 - Scatter for two numeric columns, histogram for one, line for an ordered x, bars for categories.

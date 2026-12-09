@@ -74,6 +74,40 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'clean-per-question-count',
+    type: 'numeric',
+    prompt:
+      'The penguins file has 344 rows. 2 rows have no measurements at all, and 11 rows (including those 2) have no recorded sex. How many rows can a question about body mass use?',
+    answer: 342,
+    tolerance: 0,
+    hint: 'Only the rows missing the body mass make it unusable. A missing sex does not.',
+    explain:
+      '344 − 2 = 342. Dropping every row with any missing value would leave 344 − 11 = 333, throwing away 9 penguins whose body mass was fine.',
+  },
+  {
+    id: 'small-group-average',
+    type: 'choice',
+    prompt:
+      'Your write-up says "Group A averages 5,400 g and group B averages 4,100 g". Group A has 4 penguins and group B has 150. What is missing from the report?',
+    options: [
+      {
+        text: 'The group sizes: an average of 4 values can swing a lot by chance, so readers need to know how steady each number is.',
+        correct: true,
+        explain: 'With few values, one unusual penguin moves the average a lot. Reporting n next to each average lets readers weigh them.',
+      },
+      {
+        text: 'Nothing; averages are comparable whatever the group size.',
+        correct: false,
+        explain: 'The two averages are equally precise only if they are based on similar amounts of data.',
+      },
+      {
+        text: 'The total of both groups’ masses.',
+        correct: false,
+        explain: 'The total mixes size with weight and hides exactly the information a reader needs.',
+      },
+    ],
+  },
 ];
 
 export const cleanExercise: Exercise = {

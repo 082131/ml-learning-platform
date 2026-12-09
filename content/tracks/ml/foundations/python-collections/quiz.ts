@@ -104,6 +104,60 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'split-no-overlap',
+    type: 'choice',
+    prompt: 'rows has 1,000 items. train = rows[:800] and test = rows[800:]. Which statement is true?',
+    options: [
+      {
+        text: 'train has 800 rows, test has 200, and row 800 is only in test.',
+        correct: true,
+        explain: 'Stop is excluded, so rows[:800] ends at position 799 and rows[800:] starts at 800. The split has no overlap and no gap.',
+      },
+      {
+        text: 'Row 800 is in both sets, so one example leaks into training.',
+        correct: false,
+        explain: 'rows[:800] stops before position 800. Excluding stop is exactly what prevents this overlap.',
+      },
+      {
+        text: 'train has 801 rows because slices include both ends.',
+        correct: false,
+        explain: 'Slices include start and exclude stop: positions 0 to 799, which is 800 rows.',
+      },
+    ],
+  },
+  {
+    id: 'slice-length',
+    type: 'numeric',
+    prompt: 'How many items are in rows[150:430]?',
+    answer: 280,
+    tolerance: 0,
+    hint: 'With step 1, xs[a:b] has b − a items.',
+    explain: '430 − 150 = 280. Excluding stop makes the length a simple subtraction.',
+  },
+  {
+    id: 'shared-config',
+    type: 'choice',
+    prompt:
+      'base = {"lr": 0.01}. You write exp = base, then exp["lr"] = 0.1 to try a new setting. What is base["lr"] now?',
+    options: [
+      {
+        text: '0.1, because exp and base are two names for the same dict.',
+        correct: true,
+        explain: 'Assignment only adds a label. Use exp = base.copy() to experiment without changing the base settings.',
+      },
+      {
+        text: '0.01, because exp is a copy.',
+        correct: false,
+        explain: 'Python never copies on plain assignment, for dicts or lists.',
+      },
+      {
+        text: 'It raises an error, because two names cannot share a dict.',
+        correct: false,
+        explain: 'Sharing is allowed and silent, which is what makes this bug easy to miss.',
+      },
+    ],
+  },
 ];
 
 export const countsExercise: Exercise = {

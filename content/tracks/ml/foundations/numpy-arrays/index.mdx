@@ -14,6 +14,16 @@ grid at once: `heights * 100` converts every height from metres to centimetres w
 Each direction of the grid is an <Term id="axis">axis</Term>. In a table of examples, axis 0 usually runs down the
 rows (one per example) and axis 1 across the columns (one per feature).
 
+Why not just use lists of lists? Two reasons, and both come from the same design choice. A list can hold anything
+(a number, a string, another list), so Python has to check what each item is every time it touches it, which is
+slow. An array promises that **every element has the same type** and sits next to the others in memory, so NumPy
+can skip the checks and run one fast compiled loop. That same promise is what makes "multiply the whole grid by
+100" possible: NumPy knows every element is a number, so the operation is well defined for all of them.
+
+The chain of this lesson: an array is a grid with one element type (its dtype) and a shape; reshape relabels the
+same numbers into a different grid; indexing picks pieces, with one index per axis; and the one-type promise is
+the reason arrays are fast, which the next lesson measures.
+
 </Section>
 
 <Section kind="technical" title="Shape, dtype and indexing">
@@ -30,6 +40,12 @@ decimal makes the array `float64`. The default integer dtype follows the compute
 or server, but `int32` in your browser, because Pyodide runs NumPy as 32-bit WebAssembly. The runner on this page
 prints `int32` for that reason.
 
+The one-type rule has a consequence that surprises people: if you mix types, NumPy converts **everything** to a type
+that can hold all of them. `np.array([1, 2, 3.5])` becomes all floats, which is harmless. But
+`np.array([1, 2, "3"])` becomes all **strings**, `['1' '2' '3']` with dtype `<U21`, and arithmetic on it fails. One
+stray text value in a column read from a file can turn the whole column into text, so checking `.dtype` right after
+loading data is a habit worth building.
+
 **Reshape.** <Term id="reshape">`a.reshape(3, 4)`</Term> arranges the same numbers in a new shape, filling row by
 row. The sizes must match: 12 numbers fit `(3, 4)`, `(2, 6)` or `(12,)`, never `(5, 2)`. One entry may be `-1`,
 meaning "whatever makes the size fit": `reshape(2, -1)` gives `(2, 6)`.
@@ -43,7 +59,11 @@ meaning "whatever makes the size fit": `reshape(2, -1)` gives `(2, 6)`.
 | `m[:, j]` | column $j$ (`:` means every row) | $(r,)$ |
 | `m[i:, j:]` | rows from $i$, columns from $j$ | $(r - i, c - j)$ for $0 \le i \le r$, $0 \le j \le c$ |
 
-A plain number removes its axis from the result; a slice keeps it. Negative numbers count from the end, as with
+A plain number removes its axis from the result; a slice keeps it. This sounds like a detail, but it is the
+source of many shape bugs. For `m` of shape `(3, 4)`, `m[0]` is the first row with shape `(4,)`, a flat list of 4
+numbers. `m[0:1]` is also the first row, but with shape `(1, 4)`, a table that happens to have one row. They print
+almost the same, yet code that expects a table will treat them differently. The rule to remember: "a number picks,
+a slice keeps the axis". Negative numbers count from the end, as with
 lists. A plain index outside the axis raises `IndexError`, while slices are clipped, again as with lists.
 
 **Why arrays are fast.** Because every element has the same dtype and the elements sit next to each other in
@@ -156,6 +176,15 @@ array:
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: ML is arithmetic on large grids, and lists are too slow because each item could be
+anything. An array promises one element type, its dtype, which lets NumPy run fast compiled loops and apply
+arithmetic to the whole grid, and which also means mixed inputs are converted to a common type (a single string
+makes everything text). The shape lists the size of each axis; reshape relabels the same numbers into another grid
+of the same size. Indexing takes one index per axis, where a number picks and removes that axis while a slice keeps
+it, so `m[0]` and `m[0:1]` hold the same numbers in different shapes. Next, we use the speed this design buys.
+
+In short:
 
 - An array holds numbers of one dtype in a shape such as `(3, 4)`; `.size` is the product of the shape.
 - `reshape` re-arranges the same numbers row by row; the sizes must match, and `-1` fills in one axis.

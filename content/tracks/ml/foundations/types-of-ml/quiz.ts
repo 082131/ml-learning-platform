@@ -104,6 +104,75 @@ export const questions: QuizQuestion[] = [
     ],
     explain: 'Labeled data first, then training, then inference on a new example: the supervised recipe.',
   },
+  {
+    id: 'label-type-decides',
+    type: 'choice',
+    prompt:
+      'A site predicts the price per night of holiday rentals. The product team changes the goal to predicting a band: cheap, mid or expensive. What changes?',
+    options: [
+      {
+        text: 'It goes from regression to classification, because the label changed from a number to a category.',
+        correct: true,
+        explain: 'Same data, same features: the kind of label is what separates the two. It also changes how you measure errors (a size of miss versus right or wrong).',
+      },
+      {
+        text: 'It becomes unsupervised, because the bands are groups.',
+        correct: false,
+        explain: 'The bands are known answers for past rentals, so it is still supervised. Unsupervised means no answers at all.',
+      },
+      {
+        text: 'Nothing changes; regression and classification are the same thing.',
+        correct: false,
+        explain: 'They differ in what is predicted (number versus category), and so in the loss and the metrics used.',
+      },
+    ],
+  },
+  {
+    id: 'judge-clusters',
+    type: 'choice',
+    prompt:
+      'You cluster 10,000 support tickets into 8 groups with k-means. Nobody has labeled the tickets. How can you tell whether the clustering is good?',
+    options: [
+      {
+        text: 'There is no answer key, so a person has to read samples from each cluster and judge whether the groups are useful.',
+        correct: true,
+        explain:
+          'Without labels there is nothing to count "right" against. Measures like tightness help, but they cannot say whether the groups match what the team cares about.',
+      },
+      {
+        text: 'Compute accuracy on a held-out set of tickets.',
+        correct: false,
+        explain: 'Accuracy needs a correct answer for each ticket, which unlabeled tickets do not have.',
+      },
+      {
+        text: 'k-means only stops when it has found the right groups, so it is good by definition.',
+        correct: false,
+        explain: 'k-means stops when no single step tightens the groups further. That is not the same as the groups being meaningful, or even the best possible.',
+      },
+    ],
+  },
+  {
+    id: 'kmeans-finishes',
+    type: 'choice',
+    prompt: 'Why is k-means guaranteed to stop?',
+    options: [
+      {
+        text: 'Each of its two steps can only lower the total distance from points to their centers, and that total cannot go below 0.',
+        correct: true,
+        explain: 'Assigning to the nearest center and moving centers to group averages both shrink the total. A shrinking quantity with a floor must settle.',
+      },
+      {
+        text: 'Because it checks the labels and stops when the clusters match them.',
+        correct: false,
+        explain: 'k-means never sees labels. That is what makes it unsupervised.',
+      },
+      {
+        text: 'Because it always runs a fixed number of steps.',
+        correct: false,
+        explain: 'It repeats until no point changes group. Libraries add a step limit as a safety net, but that is not why it converges.',
+      },
+    ],
+  },
 ];
 
 export const predictExercise: Exercise = {

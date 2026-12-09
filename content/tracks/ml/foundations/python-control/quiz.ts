@@ -80,6 +80,74 @@ export const questions: QuizQuestion[] = [
     explain:
       'The loop picks the item, the call runs the function body, the return value lands in result, and the if decides whether to count it.',
   },
+  {
+    id: 'branch-order',
+    type: 'choice',
+    prompt:
+      'def letter(s):\n    if s >= 50: return "C"\n    elif s >= 80: return "A"\n    else: return "F"\nWhat does letter(90) return?',
+    options: [
+      {
+        text: '"C", because the first true branch wins and 90 >= 50 is checked first.',
+        correct: true,
+        explain: 'Python stops at the first true condition, so the A branch can never run. Put the strictest test first.',
+      },
+      {
+        text: '"A", because 90 >= 80 is the best match.',
+        correct: false,
+        explain: 'Python does not look for the best match, only the first true one.',
+      },
+      {
+        text: 'Both "C" and "A".',
+        correct: false,
+        explain: 'Only one branch of an if/elif/else chain runs, and return ends the function anyway.',
+      },
+    ],
+  },
+  {
+    id: 'print-not-return',
+    type: 'choice',
+    prompt:
+      'def total(xs):\n    print(sum(xs))\nThen: result = total([1, 2, 3]) + 1. What happens?',
+    options: [
+      {
+        text: 'It prints 6, then raises TypeError, because total returned None and None + 1 is not allowed.',
+        correct: true,
+        explain: 'print shows the value to you; it does not hand it back. Without return, the call evaluates to None.',
+      },
+      {
+        text: 'result is 7.',
+        correct: false,
+        explain: 'That would need return sum(xs). Printing a value does not make it the function’s result.',
+      },
+      {
+        text: 'Nothing is printed and result is None.',
+        correct: false,
+        explain: 'The print inside runs, so 6 appears. Then the + 1 fails.',
+      },
+    ],
+  },
+  {
+    id: 'for-or-while',
+    type: 'choice',
+    prompt: 'You want to keep training until the loss drops below 0.01, and you have no idea how many epochs that takes. Which loop fits, and what must you watch out for?',
+    options: [
+      {
+        text: 'A while loop on the condition loss >= 0.01, plus a maximum number of epochs in case the loss never gets there.',
+        correct: true,
+        explain: 'while fits "stop when a condition is met". Because the loss might never reach 0.01, a cap stops it running forever.',
+      },
+      {
+        text: 'A for loop over range(0.01).',
+        correct: false,
+        explain: 'range needs a whole number of passes, and 0.01 is a loss target, not a count.',
+      },
+      {
+        text: 'Either loop is fine; a while loop always ends eventually.',
+        correct: false,
+        explain: 'A while loop only ends if its body makes the condition false. Nothing guarantees the loss will.',
+      },
+    ],
+  },
 ];
 
 export const countExercise: Exercise = {
