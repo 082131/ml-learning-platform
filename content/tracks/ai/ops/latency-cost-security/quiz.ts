@@ -107,6 +107,62 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'cache-cost',
+    type: 'numeric',
+    prompt:
+      'A request has 2,000 cached prefix tokens (billed at 10% of the input price), 1,000 uncached input tokens and 200 output tokens. With 4 USD per million input and 20 per million output, what does it cost in USD?',
+    answer: 0.0088,
+    tolerance: 0.00001,
+    hint: '(2000 × 0.4 + 1000 × 4 + 200 × 20) / 1,000,000',
+    explain: '(800 + 4000 + 4000) / 10^6 = 0.0088 USD. The 200 output tokens cost as much as the 1,000 uncached input tokens.',
+  },
+  {
+    id: 'three-legs',
+    type: 'choice',
+    prompt:
+      'An email-summarizing agent can read the user’s inbox and send email. Which change removes the injection risk most dependably?',
+    options: [
+      {
+        text: 'Remove the send-email tool from the summarizing task (or require the user’s approval for every send)',
+        correct: true,
+        explain: 'Untrusted content and private data remain, but without a way out an injected instruction cannot exfiltrate anything.',
+      },
+      {
+        text: 'Add a filter that blocks emails containing "ignore previous instructions"',
+        correct: false,
+        explain: 'Filters miss rephrasings and other languages. Limiting capabilities works whatever the wording.',
+      },
+      {
+        text: 'Lower the temperature so the model follows the system prompt',
+        correct: false,
+        explain: 'Temperature does not separate instructions from data; it only makes choices more repeatable.',
+      },
+    ],
+  },
+  {
+    id: 'response-cache-scope',
+    type: 'choice',
+    prompt:
+      'Which question is safe to answer from a shared response cache?',
+    options: [
+      {
+        text: '"How many notes can a free plan hold?" (same answer for every user, cache key includes the prompt and docs versions)',
+        correct: true,
+        explain: 'The answer does not depend on who asks, and versioned keys stop stale answers after a docs change.',
+      },
+      {
+        text: '"Summarize my notes from last week"',
+        correct: false,
+        explain: 'The answer depends on the user’s private data; sharing it across users would leak it.',
+      },
+      {
+        text: '"What is my current plan?"',
+        correct: false,
+        explain: 'User-specific facts must not come from a cache shared between users.',
+      },
+    ],
+  },
 ];
 
 export const policyExercise: Exercise = {

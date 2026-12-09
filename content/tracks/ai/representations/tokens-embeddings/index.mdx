@@ -21,6 +21,18 @@ below runs in your browser with the model's own vocabulary. The model itself is 
 for 27 texts were computed ahead of time and bundled with the lesson; the similarities between them are computed live
 as you click.
 
+**Why we need this.** Two everyday facts of AI engineering come straight from this lesson. First, you pay for and are
+limited by *tokens*: API prices, context windows and truncation are all counted in tokens, not words or characters,
+so you need to know roughly how text turns into them. Second, almost every search, recommendation and retrieval
+system built on language models compares *embeddings*. If you know what an embedding captures and what it misses
+(negation, exact codes), you can predict when such a system will fail before your users find out.
+
+**The chain of this lesson.** We start with tokenizing: cutting text into known pieces and replacing each with its ID,
+since a network can only take numbers. The model then turns those IDs into vectors, one per token, and pooling
+squeezes them into one vector for the whole text. Once every text is a vector, cosine similarity measures how close
+two texts are in meaning, which is what turns "find text about this" into a calculation. The chain ends with the
+limits of that ruler, where similar wording beats opposite meaning.
+
 </Section>
 
 <Section kind="technical" title="Subword tokens, IDs and one vector per text">
@@ -39,6 +51,13 @@ characters makes texts very long. Subword tokenizers sit in between. all-MiniLM-
 Finally the tokenizer adds `[CLS]` (ID 101) at the start and `[SEP]` (ID 102) at the end, markers the model was
 trained with. The ID of a token is simply its line number in the vocabulary file, counting from 0.
 
+Why "longest piece first"? It keeps common words whole and splits only what is rare. "playing" is in the vocabulary,
+so it stays one token; "unbelievably" is not, so it becomes five pieces. Each piece is still meaningful to the model
+(`un` carries negation, `##bly` an adverb ending), so a word the model never saw whole is still not a blank. Keep the
+*token* and the *ID* apart: the token is the text piece (`##bel`), the ID is just its row number in the vocabulary, so
+the same piece has a different ID in another model's vocabulary, and IDs from one tokenizer mean nothing to another
+model.
+
 **From IDs to one vector.** The model looks up a learned vector for each ID, runs the sequence through 6 transformer
 layers, and outputs one 384-number vector per token: shape $(\text{tokens}, 384)$. To get one vector for the whole
 text, sentence-transformers averages the token vectors (mean pooling) and scales the result to length 1:
@@ -48,6 +67,12 @@ m = \frac{1}{T} \sum_{t=1}^{T} h_t, \qquad e = \frac{m}{\lVert m \rVert} \in \ma
 $$
 
 where $h_t$ is the vector of token $t$ and $T$ the number of tokens. Long or short, every text ends up as 384 numbers.
+
+Read the formula in two steps. The first, $m$, is an ordinary average: add the $T$ token vectors and divide by how many
+there are, so every token gets an equal say in what the text is about. The second divides $m$ by its own length, so
+the result $e$ has length exactly 1. Why scale to length 1? A text's vector should say *what* it is about (its
+direction), not how strongly (its length). After scaling, only the direction remains, which is precisely what cosine
+similarity compares.
 
 **Comparing vectors.** The cosine similarity of two vectors $a$ and $b$ is
 
@@ -64,6 +89,14 @@ embeddings have length 1, the denominator is 1 and the cosine is just the dot pr
 bundled table: "A cat was sitting on the mat." and "The kitten slept on the rug all afternoon." share almost no words
 but score 0.574, while "The movie was good." and "The movie was not good." score 0.80, even though they mean opposite
 things.
+
+A worked cosine with small numbers: $a = (1, 2, 2)$ and $b = (2, 1, 2)$. The dot product is
+$1 \cdot 2 + 2 \cdot 1 + 2 \cdot 2 = 8$, both lengths are $\sqrt{1 + 4 + 4} = 3$, so the cosine is
+$8 / (3 \times 3) = 0.889$: the vectors point in nearly the same direction. Why does "The movie was not good." score
+0.80 with "The movie was good."? Mean pooling gives every token an equal vote, and the two sentences share five of six
+words. "not" moves the average only a little, so the direction barely changes. Keep *similar wording* and *similar
+meaning* apart: embeddings capture both, but when they disagree, shared wording often wins, which is why negation and
+exact codes (E-402 against B-402) are the classic failure cases.
 
 <Callout kind="simplification">
   The vectors here are stored as 16-bit floats to keep the download small (about 30 KB for 27 texts). Compared with
@@ -205,6 +238,16 @@ models use their own tokenizers with different vocabularies. Always count with t
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: a network only does arithmetic, so a tokenizer first cuts text into pieces from a fixed
+vocabulary, keeping common words whole and splitting rare ones, and replaces each piece with its ID. The model turns
+those IDs into one vector per token, and an embedding model averages them and scales the result to length 1, so every
+text, long or short, becomes one direction in a 384-number space. Cosine similarity compares those directions, and
+for unit vectors it is just the dot product, which turns search by meaning into a calculation. Because pooling gives
+every token an equal vote, shared wording can outweigh opposite meaning, so negation and exact codes need extra care,
+and vectors from different models can never be compared.
+
+In short:
 
 - A tokenizer turns text into tokens from a fixed vocabulary and each token into an ID. WordPiece splits unknown
   words into the longest known pieces, marking continuations with `##`.

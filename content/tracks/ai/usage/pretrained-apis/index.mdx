@@ -12,6 +12,18 @@ Both start the same way in code: build a request, send it, read the response. Wh
 everything around that call: keeping the key secret, reading how many tokens you paid for, and deciding what to do
 when the answer is "try again later".
 
+**Why we need this.** A demo calls the model once and prints the answer. A product calls it thousands of times a
+day, from many users at once, through networks and providers that fail now and then. Without the habits in this
+lesson, a leaked key runs up someone else's bill on your account, an unnoticed growth in conversation length doubles
+costs, and a short provider hiccup becomes an error on every user's screen, or a pile of retries that makes the
+outage worse.
+
+**The chain of this lesson.** We start with the request, and the surprise that the API remembers nothing, so every
+turn resends and re-bills the whole conversation. The response then tells us what we paid for (usage) and whether the
+answer was complete (stop reason). Errors come next: the status code says whether a retry can help, and backoff with
+jitter says how to retry without making things worse. The chain ends with the other path, running a pretrained model
+yourself, and what you take on when you do.
+
 </Section>
 
 <Section kind="technical" title="Request, response, errors">
@@ -21,8 +33,19 @@ conversation as a list of messages. The API keeps no memory between calls: to co
 history again, and pay for it again as input tokens. Requests are authenticated with an
 <Term id="api-key">API key</Term>, which must stay on a server.
 
+Why does statelessness matter for cost? Suppose each user message is about 100 tokens and each answer about 200. The
+first turn sends 100 input tokens. The fifth turn sends all four earlier exchanges plus the new message:
+$5 \times 100 + 4 \times 200 = 1{,}300$ input tokens. Over five turns that is
+$100 + 400 + 700 + 1{,}000 + 1{,}300 = 3{,}500$ input tokens for 500 tokens of actual user text. Long chats therefore
+cost more per turn as they grow, which is why applications trim or summarize old history. Why must the key stay on a
+server? Anything sent to a browser or app can be read by its user, and a key is a blank cheque on your account.
+
 **The response** carries the generated content, a stop reason ("end_turn" when the model finished, "max_tokens" when
 it was cut off) and usage: the input and output tokens you are billed for. Log usage with every request.
+
+Keep the two stop reasons apart, because they look alike in the text. "end_turn" means the model finished what it
+wanted to say. "max_tokens" means your cap cut it off mid-thought, so a JSON object may be missing its closing brace or
+a list its last items. Code that reads the answer should check the stop reason before trusting it.
 
 **Errors.** HTTP status codes tell you whether to retry:
 
@@ -39,9 +62,20 @@ it was cut off) and usage: the input and output tokens you are billed for. Log u
 $b = 1$), up to a cap. Add <Term id="jitter">jitter</Term> so many clients don't retry in lockstep. And always stop:
 after a few retries, fail clearly instead of hanging.
 
+Why jitter? Picture a provider that is overloaded for one second. A thousand clients get a 503 at the same moment.
+With plain backoff, all thousand retry at exactly 1 s, then all at 2 s, hitting the server as one wave each time and
+keeping it overloaded. Jitter adds a small random amount to each wait, so the retries spread over the second instead
+of landing together, and the server can recover. Keep *backoff* and *jitter* apart: backoff spaces retries further
+apart over time; jitter spreads different clients apart at the same time.
+
 **Running a model yourself.** Libraries such as Hugging Face Transformers download a pretrained model and run it on
 your hardware. Small models (classifiers, embedding models, models of a few billion parameters) run on a single GPU or
 even a CPU; the largest models need several GPUs and a serving runtime.
+
+Why choose this path despite the extra work? The three usual reasons are that the data must not leave your servers,
+that the volume is high enough for a fixed-cost server to beat per-token prices (the break-even from the first
+lesson), or that you need a model the hosted providers do not offer. In return you own uptime, scaling, upgrades and
+security, which is a team's work rather than a function call.
 
 <Callout kind="simplification">
   The server in the experiment is scripted (each scenario's behavior is stated next to it) and its clock is simulated,
@@ -159,6 +193,15 @@ covers what it takes to serve models yourself.
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: a model API call is a request with the model, a token cap, instructions and the messages,
+and because the API remembers nothing, every turn resends and re-bills the whole history. The response gives the
+content, a stop reason that says whether the answer was cut off, and the usage you pay for. When a call fails, the
+status code decides whether a retry can help; retries respect Retry-After, back off exponentially, add jitter so
+clients do not retry in waves, and stop after a limit. Keys stay on the server. Running a pretrained model yourself
+avoids per-token prices and keeps data in house, at the price of operating the servers.
+
+In short:
 
 - A model API call is a request (model, max tokens, system, messages) and a response (content, stop reason, usage).
 - The API is stateless: you resend the history and pay for it each time.

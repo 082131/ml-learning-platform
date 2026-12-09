@@ -84,6 +84,62 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'top-p-count',
+    type: 'numeric',
+    prompt:
+      'Next-token probabilities are 0.5, 0.25, 0.15, 0.06 and 0.04. With top-p = 0.85, how many tokens can be sampled?',
+    answer: 3,
+    tolerance: 0,
+    hint: 'Add the sorted probabilities until the total reaches at least 0.85.',
+    explain: '0.5 + 0.25 = 0.75 is not enough; adding 0.15 gives 0.90, which reaches 0.85. Three tokens stay, rescaled to sum to 1.',
+  },
+  {
+    id: 'greedy-false',
+    type: 'choice',
+    prompt:
+      'At temperature 1 a model sometimes states a wrong refund period. A teammate sets the temperature to 0 "to stop the hallucinations". What happens?',
+    options: [
+      {
+        text: 'If the wrong period is the model’s most likely continuation, it now states it every time',
+        correct: true,
+        explain: 'Temperature controls consistency, not truth. Put the real policy in the context and check the answer in code.',
+      },
+      {
+        text: 'The hallucination disappears, because temperature 0 only uses facts',
+        correct: false,
+        explain: 'Temperature 0 only means "always pick the top token". The top token can be wrong.',
+      },
+      {
+        text: 'The model refuses to answer',
+        correct: false,
+        explain: 'Nothing in sampling makes a model refuse. It just becomes deterministic.',
+      },
+    ],
+  },
+  {
+    id: 'output-latency',
+    type: 'choice',
+    prompt:
+      'Request A has a 4,000-token prompt and a 50-token answer. Request B has a 200-token prompt and a 1,000-token answer. Why is B usually slower?',
+    options: [
+      {
+        text: 'Each output token needs its own pass through the model, one after another, while the prompt is processed in parallel',
+        correct: true,
+        explain: 'Generation is a loop: 1,000 sequential steps take longer than reading 4,000 prompt tokens at once.',
+      },
+      {
+        text: 'Short prompts make the model think longer',
+        correct: false,
+        explain: 'There is no extra thinking per se; the time goes into generating each output token in turn.',
+      },
+      {
+        text: 'B uses a higher temperature',
+        correct: false,
+        explain: 'Temperature barely affects speed. Output length does.',
+      },
+    ],
+  },
 ];
 
 export const softmaxExercise: Exercise = {

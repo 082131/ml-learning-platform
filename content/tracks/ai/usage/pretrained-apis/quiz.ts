@@ -88,6 +88,62 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'stateless-tokens',
+    type: 'numeric',
+    prompt:
+      'Every user message is 50 tokens and every answer 150 tokens, with no system prompt. How many input tokens does the 4th turn of a chat send?',
+    answer: 650,
+    tolerance: 0,
+    hint: 'Turn 4 resends 3 earlier user messages and 3 earlier answers, plus the new message.',
+    explain: '4 × 50 + 3 × 150 = 200 + 450 = 650. The API keeps no memory, so history is re-sent and re-billed each turn.',
+  },
+  {
+    id: 'max-tokens-json',
+    type: 'choice',
+    prompt:
+      'Your code parses the model’s JSON answer and sometimes gets a parse error. The responses with errors all have stop reason "max_tokens". What is the fix?',
+    options: [
+      {
+        text: 'The answers are cut off by the token cap; raise max_tokens (or ask for less) and check the stop reason before parsing',
+        correct: true,
+        explain: '"max_tokens" means the output stopped at your limit, so the JSON is incomplete. It is not a model mistake.',
+      },
+      {
+        text: 'Retry the request with backoff',
+        correct: false,
+        explain: 'Nothing failed on the server. The same cap will cut the same long answer again.',
+      },
+      {
+        text: 'Lower the temperature',
+        correct: false,
+        explain: 'Temperature does not change where the cap cuts the output.',
+      },
+    ],
+  },
+  {
+    id: 'backoff-vs-jitter',
+    type: 'choice',
+    prompt:
+      'A thousand clients all get a 503 at the same moment. Which part of the retry policy keeps them from hitting the server as one wave again?',
+    options: [
+      {
+        text: 'Jitter: a random extra wait spreads the clients’ retries apart',
+        correct: true,
+        explain: 'Backoff alone makes everyone wait the same 1, 2, 4 seconds, so they still retry together.',
+      },
+      {
+        text: 'Exponential backoff: each client waits longer every time',
+        correct: false,
+        explain: 'Backoff spaces one client’s retries over time, but identical clients still retry at identical moments.',
+      },
+      {
+        text: 'The retry limit',
+        correct: false,
+        explain: 'The limit stops retrying eventually; it does not spread the retries out.',
+      },
+    ],
+  },
 ];
 
 export const backoffExercise: Exercise = {

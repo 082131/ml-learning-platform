@@ -103,6 +103,62 @@ export const questions: QuizQuestion[] = [
     explain:
       'Retrieval is cheap and broad, reranking is careful and narrow, and only then does the model see the text.',
   },
+  {
+    id: 'rerank-score',
+    type: 'numeric',
+    prompt:
+      'With keyword weight w = 0.25, a chunk has cosine 0.60 and a normalized BM25 of 0.80. What is its combined score?',
+    answer: 0.65,
+    tolerance: 0.001,
+    hint: '(1 − w) × cosine + w × normalized BM25',
+    explain: '0.75 × 0.60 + 0.25 × 0.80 = 0.45 + 0.20 = 0.65.',
+  },
+  {
+    id: 'diagnose-stage',
+    type: 'choice',
+    prompt:
+      'A user asks about error E-402 and gets an answer about payment error B-402. The prompt’s chunks are all about B-402. Which stage failed first?',
+    options: [
+      {
+        text: 'Retrieval: the right passage never reached the prompt, so the model had nothing correct to use',
+        correct: true,
+        explain: 'Embeddings blur near-identical codes. Hybrid keyword scoring or a reranker is the fix, not a different prompt.',
+      },
+      {
+        text: 'Generation: the model ignored the right chunk',
+        correct: false,
+        explain: 'The right chunk was not in the prompt at all, so generation could not have used it.',
+      },
+      {
+        text: 'Content: the help center does not cover E-402',
+        correct: false,
+        explain: 'The sync article does explain E-402. It exists; it just was not retrieved.',
+      },
+    ],
+  },
+  {
+    id: 'bigger-k-limit',
+    type: 'choice',
+    prompt:
+      '"Can Lumen turn my handwriting into text?" No chunk answers it. What does raising k from 3 to 10 achieve?',
+    options: [
+      {
+        text: 'Nothing useful: retrieval can only find what the documents contain; the right outcome is "the context doesn’t say"',
+        correct: true,
+        explain: 'More chunks add distraction and cost. The fix for missing content is adding content, not retrieving more.',
+      },
+      {
+        text: 'The model will find the answer among more chunks',
+        correct: false,
+        explain: 'There is no answer in any chunk, so more chunks cannot contain it.',
+      },
+      {
+        text: 'It makes BM25 match better',
+        correct: false,
+        explain: 'k only controls how many chunks enter the prompt, not how they are scored.',
+      },
+    ],
+  },
 ];
 
 export const promptExercise: Exercise = {

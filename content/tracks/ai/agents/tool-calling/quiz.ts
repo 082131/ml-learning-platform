@@ -101,6 +101,62 @@ export const questions: QuizQuestion[] = [
     explain:
       'The model proposes, your code executes, and the conversation carries every call and result into the next round.',
   },
+  {
+    id: 'description-drives-choice',
+    type: 'choice',
+    prompt:
+      'The model keeps doing percentage arithmetic in its head (and getting it wrong) instead of calling your calculator. What should you change first?',
+    options: [
+      {
+        text: 'The calculator’s description: say it computes exactly and should be used for any multi-step calculation',
+        correct: true,
+        explain: 'The model chooses tools from their names and descriptions alone. A vague description leads to the tool being skipped.',
+      },
+      {
+        text: 'The calculator’s Python code',
+        correct: false,
+        explain: 'The model never sees your code. It only sees the definition you send.',
+      },
+      {
+        text: 'Raise the maximum number of model turns',
+        correct: false,
+        explain: 'The problem is that the model never asks for the tool, not that the loop stops too early.',
+      },
+    ],
+  },
+  {
+    id: 'workflow-or-agent',
+    type: 'choice',
+    prompt:
+      'Every night you must summarize the 20 newest support tickets and post the summary to a channel. Agent or workflow?',
+    options: [
+      {
+        text: 'A workflow: the steps (fetch, summarize, post) are known in advance, so code can run them in order and call the model once',
+        correct: true,
+        explain: 'Agents are for steps that depend on tool results. Fixed steps are cheaper, faster and easier to test as a workflow.',
+      },
+      {
+        text: 'An agent, because posting has a side effect',
+        correct: false,
+        explain: 'Side effects call for approval and care, but they do not make the steps unpredictable.',
+      },
+      {
+        text: 'An agent, because summarizing needs a language model',
+        correct: false,
+        explain: 'A workflow can call a language model too. The difference is who decides the order of steps.',
+      },
+    ],
+  },
+  {
+    id: 'turns-count',
+    type: 'numeric',
+    prompt:
+      'An agent asks for one tool on each of its first 4 model turns, then answers on the 5th. How many paid model calls did the task take?',
+    answer: 5,
+    tolerance: 0,
+    hint: 'Every model turn is one API call, including the final answer.',
+    explain: 'Four turns that request tools plus one final answering turn: 5 calls, each resending the growing conversation.',
+  },
 ];
 
 export const toolResultExercise: Exercise = {

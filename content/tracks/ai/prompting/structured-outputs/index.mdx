@@ -12,6 +12,18 @@ answer must look like, and an example. When code consumes the answer, ask for a
 <Term id="structured-output">structured output</Term>, check it like you would check any untrusted input, and have a
 plan for when it is wrong.
 
+**Why we need this.** As soon as code reads a model's answer, every answer has to be *usable*, not just readable. A
+triage system that routes tickets by `category` breaks the first time the model writes "Billing issue" instead of
+`billing`, or wraps its JSON in a sentence, or invents a fifth category. Those cases are rare per request and certain
+over thousands of requests, so the prompt has to make the right shape likely, and the code has to catch the wrong
+shape every time.
+
+**The chain of this lesson.** We start with the prompt as a briefing, split into what stays the same (system prompt)
+and what changes (the input), with an example to pin down the format. A schema then defines exactly what a valid
+answer is, so "valid" becomes something code can check. Because the model only *usually* follows instructions, every
+reply is parsed and validated, retried once with the errors, and given a fallback. The chain ends with how to improve
+prompts: by scoring them on a labeled set, since one example tells you almost nothing.
+
 </Section>
 
 <Section kind="technical" title="Prompt parts, schemas and validation">
@@ -20,6 +32,12 @@ plan for when it is wrong.
 definitions, the rules and the output format. The user message holds what changes: here, the ticket. Adding a worked
 example is <Term id="few-shot-prompting">few-shot prompting</Term>; it is often the quickest fix for a format or a
 borderline case, and it costs input tokens on every request.
+
+Why split system prompt and user message? The system prompt is the standing briefing that every request shares, so you
+write, version and test it once; the user message is the only part that differs. Keeping them apart also helps with
+safety: instructions belong to you, and text from users (a ticket, a document) is data the model should act on, not
+instructions it should obey. Why does one example help so much? A description like "a short summary" leaves room for
+interpretation; one filled-in example shows the exact length, tone and key order in a way no rule list does.
 
 **A schema says what valid means.** A <Term id="json-schema">JSON Schema</Term> lists the types, the required keys,
 the allowed values and the limits. For a Lumen ticket:
@@ -33,9 +51,19 @@ the allowed values and the limits. For a Lumen ticket:
 
 No other keys are allowed.
 
+Why spell all this out? Each rule protects some code downstream. An `enum` on `category` lets the router use a simple
+lookup instead of guessing; an integer `urgency` lets a queue sort by it; `maxLength` keeps a summary from breaking a
+table on a dashboard; and forbidding extra keys stops a stray field from quietly being ignored or, worse, being
+trusted. The schema is the contract between the model and the rest of your system.
+
 **Getting JSON back.** Some APIs can constrain generation to a schema, so the reply is always well-formed JSON of that
 shape. Otherwise you ask for JSON in the prompt and the model usually, not always, complies. Either way the reply can be
 cut off by `max_tokens`, and a schema can't express every business rule.
+
+Keep *well-formed* and *correct* apart. Schema-constrained output guarantees the first: the reply parses and has the
+right keys and types. It cannot guarantee the second: `{"category": "account"}` for an expired API token is perfectly
+valid JSON and still the wrong category. Validation catches shape errors; only evaluation on labeled examples catches
+wrong values.
 
 **Validate, then use, retry or fall back.**
 
@@ -45,8 +73,19 @@ cut off by `max_tokens`, and a schema can't express every business rule.
 3. On failure, send the errors back once and ask for corrected JSON. If that fails too, fall back: a default, a human
    queue, or a clear error.
 
+Why retry only once, and with the errors? The specific error ("`$.urgency`: expected integer, got string") tells the
+model exactly what to change, so one retry fixes most shape mistakes. A model that fails twice on the same input is
+likely confused by the input itself, and more retries mostly add cost and delay. Why never guess where JSON starts
+inside prose? A guess that picks the wrong brace can turn a sentence fragment into "valid" data; refusing and
+retrying is slower but never invents an answer.
+
 **Compare prompts on a set, not an example.** One ticket tells you almost nothing. Score each prompt variant on a few
 dozen labeled examples and count the outcomes: correct, wrong value, invalid.
+
+Why does one example mislead? A model's output varies, and a prompt change that fixes the ticket you are staring at can
+break three others you are not. With ten labeled tickets, "Prompt B: 8 correct, 1 wrong value, 1 invalid" against
+"Prompt A: 6, 3, 1" is evidence; "Prompt B looked better on ticket 4" is not. The counts also tell you *what kind* of
+fix to try next: invalid answers point to the format instructions, wrong values to the definitions.
 
 <Callout kind="simplification">
   The model replies on this page are scripted to show the failure kinds you meet in practice; they are labeled. The
@@ -154,6 +193,15 @@ and [RAG](#/learn/ai/rag/rag-pipeline) uses the same prompt structure with retri
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: a prompt is a briefing, with the stable role, rules, format and an example in the system
+prompt and the changing input in the user message. When code consumes the answer, a JSON Schema defines exactly what
+valid means, so each downstream use can rely on it. Since models only usually comply, and even constrained output can
+be cut off or hold wrong values, every reply is parsed strictly, validated, retried once with the specific errors and
+otherwise sent to a fallback. Validation catches wrong shapes, but only scoring prompts on a labeled set catches wrong
+values, and that set, not a single example, is how prompts get better.
+
+In short:
 
 - A prompt is a briefing: role, definitions, rules, output format and an example.
 - Ask for structured output when code consumes the answer, and describe it with a JSON Schema.

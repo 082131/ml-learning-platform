@@ -15,6 +15,19 @@ Put that in a loop and you have an <Term id="agent">agent</Term>: the model asks
 for another or answers. The questions in this lesson are about Lumen Notes, the invented app from
 [the RAG lesson](#/learn/ai/rag/rag-pipeline), and one of the tools searches its help center.
 
+**Why we need this.** RAG decided in advance what the model would read: your code searched, then the model answered.
+Many tasks do not fit that fixed shape. "What would the yearly plan cost my 14-person team after the discount?" needs a
+lookup of the price, then exact arithmetic, and the second step depends on the first. Tool calling lets the model
+choose the next step itself, while your code keeps control of what actually runs. That control is the whole point:
+the model can ask for anything, so every request has to be checked and limited.
+
+**The chain of this lesson.** We start with what the model sees, a tool's name, description and schema, never your
+code, which is why those three decide how well it uses the tool. The model then proposes a call and your code runs it,
+returning the result, or the error, as text. Repeating that is the agent loop, whose only memory is the conversation.
+Because the loop has no natural end and each turn costs money, it needs limits and, for actions with side effects, a
+person's approval. The chain ends with the question to ask first: do the steps really depend on tool results, or would a
+fixed workflow do?
+
 </Section>
 
 <Section kind="technical" title="Definitions, calls, results and limits">
@@ -23,18 +36,39 @@ for another or answers. The questions in this lesson are about Lumen Notes, the 
 language, and a <Term id="tool-schema">tool schema</Term>: a JSON Schema for its arguments. The model never sees
 your function. It chooses a tool, and writes the arguments, from the definition alone.
 
+Why does the description matter so much? It is the only thing the model reads when deciding *whether* to call a tool.
+A calculator described as "evaluates expressions" might be skipped for a percentage question; one described as
+"evaluates arithmetic exactly; use it for any calculation with more than one step" gets called. The schema plays the
+same role for arguments: a required `expression` string of type `string` tells the model exactly what to write, and
+lets your code reject `{"expr": ...}` before anything runs.
+
 **The model proposes; your code executes.** When the model wants a tool, its reply contains a `tool_use` block with
 an id, the tool's name and the arguments, and the reply's `stop_reason` is `"tool_use"`. Your code checks the
 arguments against the schema, runs the tool and sends back a `tool_result` with the same id. If anything fails, the
 result carries the error message and `is_error: true`, and the model can try again.
 
+Keep *proposing* and *executing* apart, because the safety of the whole system rests on it. The model only writes a
+request; nothing happens until your code decides to run it. That is where you validate arguments, check permissions
+and ask for approval. Why return errors instead of raising them? An exception stops your program, and the model never
+learns what went wrong. An error *result* ("unsupported character '×'") goes back into the conversation, so the model
+can read it and fix its next call, exactly like the retry in the step-through below.
+
 **The loop.** The <Term id="agent-loop">agent loop</Term> repeats: send the conversation, append the model's reply,
 run the requested tools, append their results. It ends when the model answers without asking for a tool. The
 conversation list is the loop's only memory: each request carries everything so far.
 
+A worked trace of the discount question: turn 1, the model asks `search_docs` for the team price; your code returns
+the passage. Turn 2, the model asks `calculator` with `14 * 8 * 12 * 0.8`; your code returns the number. Turn 3, the
+model answers in words and asks for no tool, so the loop ends. That is three paid model calls, and each one resends the
+whole growing conversation, the same stateless pattern as in the API lesson.
+
 **Limits.** Nothing guarantees the model will finish. Every model turn is a paid call, and a model can repeat a
 failing call. So a loop needs a maximum number of model turns, and usually a maximum number of failed tool calls.
 Tools with side effects (paying, deleting, emailing) also need a person's approval before they run.
+
+Why can't you trust the model to stop by itself? Because "stop" is just another output it may or may not produce. A
+tool that keeps failing, or a search that never finds the answer, can make the model try variations forever, and each
+attempt is a paid call. Limits turn a possible endless bill into a known maximum and a clear "could not finish" result.
 
 **Agents and workflows.** If you know the steps in advance (search, then summarize), write them in code and call
 the model at fixed points: that is a <Term id="llm-workflow">workflow</Term>. Use an agent when the steps depend on
@@ -159,6 +193,16 @@ instead of one demo.
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: a model can only write text, so tool calling lets it write a structured request instead of an
+answer. It sees only each tool's name, description and schema, which therefore decide whether and how it calls the tool.
+The model proposes; your code validates, runs and returns the result, turning failures into error results the model can
+read and correct. Repeating model turn, tool calls and results is the agent loop, whose memory is the conversation
+itself. Since the loop has no natural end and every turn costs money, it needs turn and error limits, and actions that
+cannot be undone need a person's approval. When the steps are known in advance, a fixed workflow is cheaper and easier
+to test than an agent.
+
+In short:
 
 - With tool calling, the model replies with a request to run a named tool with arguments; your code runs it and
   sends the result back.

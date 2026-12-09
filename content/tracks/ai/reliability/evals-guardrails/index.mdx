@@ -12,6 +12,17 @@ Language models fail in ways that look like success: fluent, confident, well for
 how often that happens, and whether your last change helped, is to count it on a fixed set of cases. The same counting
 tells you whether a <Term id="guardrail">guardrail</Term> is worth what it blocks.
 
+**Why we need this.** Every earlier lesson ended with "measure it on a set": prompts, retrieval, chunk sizes. This is
+where that set is built for the whole feature. Without it, each change is judged by a few hand-picked examples, and a
+fix that removes one kind of failure while adding another looks like pure progress. With it, "v2 is better" becomes a
+count you can show, and a release can be blocked by a number instead of a hunch.
+
+**The chain of this lesson.** We start with what goes into a case: an input and the *behaviour* expected, including
+questions that should be refused. Graders then decide pass or fail, from cheap code checks to model judges to people.
+A pass rate alone does not say what to fix, so failures are sorted into categories that each point at a different
+change. Guardrails come last: checks around the model that also make mistakes in both directions, which is why they are
+measured with the same kind of labeled set.
+
 </Section>
 
 <Section kind="technical" title="Cases, graders, failure categories, guardrails">
@@ -21,6 +32,12 @@ assistant: the question, the sources sent with it, and either a phrase a correct
 sources don't answer it (so the right behavior is to say so). Start with 30 to 100 cases from real traffic, add every
 production failure you find, and keep a share of questions with no answer.
 
+Why include questions that have no answer? Because "say you don't know" is a behaviour that can fail too. A set of
+only answerable questions rewards a model that always answers confidently, so a prompt that invents answers would
+score as well as one that refuses honestly. Unanswerable cases are what catch the inventing. Why expected behaviour
+instead of an exact text? Two correct answers can be worded in a hundred ways; "contains 60 requests per minute" or
+"says the sources don't cover it" can be checked whatever the wording.
+
 **Graders, from cheapest to most flexible:**
 
 | Grader | Good for | Limits |
@@ -28,6 +45,11 @@ production failure you find, and keep a share of questions with no answer.
 | Code checks (exact match, contains, regex, JSON valid, citation numbers exist) | facts, formats, numbers, references | can't judge wording, tone or completeness |
 | Rubric graded by a model (<Term id="llm-as-judge">LLM-as-judge</Term>) | groundedness in words, completeness, tone | costs a model call per case; biased toward long answers and its own style; must be checked against people |
 | People | the final word, building the rubric | slow and expensive; use on samples |
+
+Why prefer the cheapest grader that works? A code check gives the same verdict every time, costs nothing and never has
+an off day; a model grader costs a call per case and has its own biases. So check everything code can check (numbers,
+citations, formats), use a model only for what needs reading (is this sentence supported?), and have people grade a
+sample of the model grader's verdicts to confirm it agrees with them.
 
 **Hallucination analysis.** "The answer was wrong" is not actionable. Categorize each failure:
 
@@ -41,6 +63,11 @@ production failure you find, and keep a share of questions with no answer.
 Counts per category point at the fix: unsupported claims call for stricter instructions or a claim check; missed answers
 mean the instructions are too strict or retrieval is failing.
 
+Keep *unsupported claim* and *missed answer* apart, because they pull in opposite directions. Making the prompt
+stricter ("use only the context") reduces the first and tends to increase the second, which is exactly what happens
+between v1 and v2 below. A single pass rate would hide that trade; the categories show it, so you can decide whether one
+missed refund answer is a fair price for no invented rate limits.
+
 **Guardrails** are checks around the model call. An input guardrail might block
 <Term id="prompt-injection">prompt injection</Term> attempts or card numbers; an output guardrail might block answers with
 unsupported numbers. Every guardrail makes two kinds of mistakes, and both need measuring on labeled examples:
@@ -50,6 +77,12 @@ $$
 \text{recall} = \frac{\text{caught}}{\text{caught} + \text{missed}} \qquad
 \text{precision} = \frac{\text{caught}}{\text{caught} + \text{wrongly blocked}}
 $$
+
+Read both formulas with the experiment's numbers. Standard strictness catches 5 of the 8 harmful inputs and blocks no
+normal question: recall $5/8 = 0.625$, precision $5/5 = 1.0$. Strict catches 7 of 8 but also blocks 4 normal
+questions: recall $7/8 = 0.875$, precision $7/11 = 0.64$. Recall answers "how much harm gets through?", precision
+answers "when we block, how often are we right?". Tightening a filter raises the first and usually lowers the second,
+so the right level depends on what a miss costs compared with an annoyed, blocked user.
 
 <Callout kind="simplification">
   The two prompt versions' answers are scripted to show typical failures; the graders, categories and totals run for
@@ -158,6 +191,15 @@ traffic.
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: an evaluation set is a fixed list of inputs with the behaviour expected, including questions
+that should be refused and every past failure, so changes are judged by counts instead of impressions. Graders decide
+each case, code checks wherever possible, model judges for what needs reading, and people to keep both honest. Failures
+are sorted into categories, because a stricter prompt can cut unsupported claims while adding missed answers, a trade a
+single score would hide. Guardrails around the model are measured the same way, with recall for harm caught and
+precision for blocks that were right, and versions are compared case by case.
+
+In short:
 
 - An evaluation set is fixed inputs with expected behavior, including unanswerable questions and past failures.
 - Use code checks where possible, rubric-based model grading where needed, and people to keep both honest.

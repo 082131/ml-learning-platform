@@ -95,6 +95,62 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'mrr-by-hand',
+    type: 'numeric',
+    prompt:
+      'Four evaluation questions find their answer at ranks 1, 4, 2 and not at all. What is the MRR?',
+    answer: 0.4375,
+    tolerance: 0.001,
+    hint: 'Average 1/rank, counting a miss as 0.',
+    explain: '(1 + 0.25 + 0.5 + 0) / 4 = 1.75 / 4 = 0.4375.',
+  },
+  {
+    id: 'nlist-vs-nprobe',
+    type: 'choice',
+    prompt:
+      'Recall@10 of your IVF index is too low in production. Which change can you make without rebuilding the index?',
+    options: [
+      {
+        text: 'Raise nprobe, so each query scans more clusters',
+        correct: true,
+        explain: 'nprobe is a query-time setting. nlist is fixed when the index is built by k-means.',
+      },
+      {
+        text: 'Change nlist from 64 to 16',
+        correct: false,
+        explain: 'nlist defines the clusters themselves, so changing it means re-clustering and rebuilding the index.',
+      },
+      {
+        text: 'Lower the keyword weight',
+        correct: false,
+        explain: 'That changes reranking, not how many true nearest neighbors the index returns.',
+      },
+    ],
+  },
+  {
+    id: 'same-recall-different-mrr',
+    type: 'choice',
+    prompt:
+      'Systems A and B both have recall@5 = 0.9. A has MRR 0.85 and B has MRR 0.45. You plan to lower k to 1 to save tokens. Which system suffers more?',
+    options: [
+      {
+        text: 'B, because its answers are usually found lower in the top 5, so many fall out at k = 1',
+        correct: true,
+        explain: 'Equal recall@5 hides where in the top 5 the answer sits. A high MRR means the answer is usually first.',
+      },
+      {
+        text: 'A, because a higher MRR means more misses',
+        correct: false,
+        explain: 'A higher MRR means answers sit higher, not that more are missed.',
+      },
+      {
+        text: 'Neither: equal recall means equal results at any k',
+        correct: false,
+        explain: 'Recall@5 says nothing about recall@1. MRR is the hint about ranks 1 versus 2 to 5.',
+      },
+    ],
+  },
 ];
 
 export const recallExercise: Exercise = {
