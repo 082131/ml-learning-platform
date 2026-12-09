@@ -121,10 +121,10 @@ export const questions: QuizQuestion[] = [
     id: 'range-not-point',
     type: 'choice',
     prompt:
-      'Three runs on a shared VM put INT8’s batch-1 speed-up at 2.6×, 4× and 6×. What should the report say?',
+      'Repeated runs on a shared VM put INT8’s batch-1 speed-up anywhere between 2.6× and 6×. What should the report say?',
     options: [
       {
-        text: 'A speed-up of 2.6 to 6 times over three runs, with the machine described, because the spread between runs is as large as the effect’s uncertainty.',
+        text: 'A speed-up of 2.6 to 6 times, with the number of runs and the machine described, because a single run could land anywhere in that range.',
         correct: true,
         explain: 'A range with its run count lets the reader judge how much to trust it; a single best number overstates what you know.',
       },
