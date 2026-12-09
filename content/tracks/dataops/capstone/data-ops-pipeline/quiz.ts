@@ -143,6 +143,63 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'guess-gold',
+    type: 'numeric',
+    prompt:
+      'Gold questions are yes/no. An annotator who guesses at random must answer all of them correctly to be trusted. With 4 gold questions, what is the chance the guesser is trusted? (four decimals)',
+    answer: 0.0625,
+    tolerance: 0.0001,
+    hint: 'Each guess is right with probability 0.5, independently.',
+    explain:
+      '0.5⁴ = 0.0625, one in sixteen. With 2 gold questions it is one in four, which is how ben slipped through in week 3; the agreement gate is the second line of defence.',
+  },
+  {
+    id: 'timestamp-id',
+    type: 'choice',
+    prompt:
+      'A pipeline names each published version by the export file’s modification time. What property does this break, and why does nobody notice at first?',
+    options: [
+      {
+        text: 'Reproducibility: rebuilding the same rows gives a different ID, so a model’s recorded version no longer points to a rebuildable set; the data looks fine, so only a rebuild-and-compare test reveals it.',
+        correct: true,
+        explain: 'A content-derived ID depends only on the rows. A timestamp depends on when the file was written.',
+      },
+      {
+        text: 'Erasure: timestamps keep deleted rows alive.',
+        correct: false,
+        explain: 'The naming scheme does not decide whether rows are deleted; it decides whether a version can be identified by its content.',
+      },
+      {
+        text: 'Nothing, as long as timestamps are unique.',
+        correct: false,
+        explain: 'Unique is not enough: the same content must always get the same ID, or rebuilt versions cannot be matched to models.',
+      },
+    ],
+  },
+  {
+    id: 'layered-gates',
+    type: 'choice',
+    prompt:
+      'In week 3, gold questions caught one careless annotator but not the other, and the agreement gate stopped the batch. What does that show about the two gates?',
+    options: [
+      {
+        text: 'They check different things: gold compares each person with known answers on a few items, agreement compares people with each other on every item, so each catches cases the other misses.',
+        correct: true,
+        explain: 'Layering gates that measure different things is what makes the pipeline robust to any one gate’s blind spot.',
+      },
+      {
+        text: 'The gold gate is useless and should be removed.',
+        correct: false,
+        explain: 'It caught Ana’s session. Its weakness is having only two questions, which more gold items would fix.',
+      },
+      {
+        text: 'Agreement gates always replace gold questions.',
+        correct: false,
+        explain: 'Agreement cannot detect two annotators who share the same wrong rule; gold questions can.',
+      },
+    ],
+  },
 ];
 
 export const consolidateExercise: Exercise = {
