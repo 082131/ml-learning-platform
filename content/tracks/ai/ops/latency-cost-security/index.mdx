@@ -13,6 +13,18 @@ driver ignores it. A language model can't reliably tell instructions from data, 
 email, a web page) can try to steer it. Security for AI features is mostly about what the model is *allowed* to do when
 that happens.
 
+**Why we need this.** A feature that works on the eval set can still fail as a product in three ways: it costs more than
+it earns, it feels too slow to use, or a document it reads turns it against its own users. All three grow with traffic
+and with how much the model is allowed to do, and none of them shows up in a demo. This lesson gives you the formulas
+to predict the first two before launch and the design rules that keep the third from becoming a breach.
+
+**The chain of this lesson.** We start with the cost formula, because it shows where the money goes (and that output
+tokens are the expensive ones). Latency follows the same two-part shape: reading the prompt, then writing the answer.
+Those two formulas tell us which levers help, from caching the stable part of the prompt to shorter answers. Then we
+turn to what the prompt contains: privacy decides what may go in, and prompt injection shows that anything the model
+reads can try to steer it. Since no filter catches every phrasing, the chain ends with limiting what a steered model
+can *do*.
+
 </Section>
 
 <Section kind="technical" title="Where the money and the seconds go, and what can go wrong">
@@ -27,9 +39,22 @@ $$
 
 At 20,000 requests a day that is \$14,400 per 30-day month. The prices here are examples; check your provider's page.
 
+Why does the stable part of the prompt matter so much? In this example, 3,000 of the 4,500 input tokens are the same
+instructions and examples on every request. With prompt caching, those 3,000 are billed at 10% of the input price, so
+the input part becomes $(1{,}500 \times 4 + 3{,}000 \times 0.4) / 10^6 = 0.0072$ dollars instead of 0.018. Add the
+unchanged 0.006 for output and a request costs 0.0132, which over 600,000 requests a month is the 7,920 in the
+experiment. Keep *prompt caching* and a *response cache* apart: prompt caching still calls the model but reads the
+repeated prefix cheaply; a response cache skips the model entirely, which only works when the answer would be the same
+for everyone who asks.
+
 **Latency** has two parts. <Term id="time-to-first-token">Time to first token</Term> grows with the prompt the model
 has to read. After that, output arrives at a roughly steady rate, so a 300-token answer at 60 tokens per second adds
 5 seconds. Streaming doesn't make the reply shorter; it lets the user start reading after the first part.
+
+Why is shortening the output the strongest lever for both cost and latency? It sits in the expensive half of each
+formula. Output tokens cost 5 times more per token here, and each one is generated in sequence, so halving a 300-token
+answer saves 0.003 dollars per request and about 2.5 seconds, while halving the retrieved context saves less money and
+only shaves the time to first token.
 
 **Levers, cheapest first:**
 
@@ -50,6 +75,11 @@ of prompts and answers as sensitive data, with access control and an expiry.
 email, a web page. It becomes dangerous when one agent has three things at once: access to private data, exposure to
 untrusted content, and a way to send data out (email, web requests, links it can make the user click). No filter
 catches every phrasing, so the dependable defenses limit the damage:
+
+Why do all three have to meet? Each one alone is harmless. Private data with no way out cannot leak; a way out with no
+private data has nothing to send; and without untrusted content, nobody but you is giving the instructions. Remove any
+one leg and the attack has nowhere to go, which is why the defenses below remove legs (fewer tools, no unapproved
+sending) instead of trying to recognize every hostile sentence.
 
 - **<Term id="least-privilege">Least privilege</Term>**: offer only the tools the current task needs, and run them with
   the signed-in user's credentials, never an admin key.
@@ -176,6 +206,16 @@ get worse.
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: cost is input and output tokens times their prices times volume, and latency is the time to
+read the prompt plus the time to write the answer, so both formulas point at the same levers. Prompt caching makes a
+stable prefix cheap and quick to read, a response cache skips repeated questions entirely, and shorter output saves the
+most because output is both the expensive and the sequential part; smaller models save even more but only the eval set
+can approve them. What goes into the prompt also matters for privacy, and anything the model reads can try to steer
+it. Because filters miss some phrasings, safety comes from limiting what a steered model can do: only the needed tools,
+the user's own credentials, argument checks in code, approval for side effects and untrusted handling of its output.
+
+In short:
 
 - Cost is tokens in and out times their prices, times volume; output tokens usually cost the most per token.
 - Prompt caching cuts the cost and delay of a stable prefix; a response cache skips the model for repeated questions.

@@ -84,6 +84,61 @@ export const questions: QuizQuestion[] = [
     explain:
       'The evaluation set catches known failure types; the canary catches the rest on a few users first.',
   },
+  {
+    id: 'which-half',
+    type: 'choice',
+    prompt:
+      'An answer is wrong. The chunk that contains the right answer was ranked 2nd and k = 3. Which half do you investigate first?',
+    options: [
+      {
+        text: 'Generation: the right chunk reached the prompt, so the model failed to use it (check its failure category)',
+        correct: true,
+        explain: 'Recall@3 succeeded for this case. The fix belongs in instructions, distracting chunks or citation checks.',
+      },
+      {
+        text: 'Retrieval, because the chunk was not ranked first',
+        correct: false,
+        explain: 'With k = 3, rank 2 is inside the prompt. Retrieval did its job for this case.',
+      },
+      {
+        text: 'Neither: one wrong answer is noise',
+        correct: false,
+        explain: 'Every wrong answer is a case to categorize and, if real, to add to the set.',
+      },
+    ],
+  },
+  {
+    id: 'eval-first',
+    type: 'choice',
+    prompt: 'Why does the brief ask you to write the evaluation set before tuning prompts?',
+    options: [
+      {
+        text: 'A set written after tuning tends to contain the questions the system already handles, so it cannot show regressions or hard cases',
+        correct: true,
+        explain: 'Written first from real questions, it is a fixed bar that every later change is measured against.',
+      },
+      {
+        text: 'Because graders must be written before the API key works',
+        correct: false,
+        explain: 'Order of setup is not the point; the independence of the test from the system is.',
+      },
+      {
+        text: 'So the model can train on the evaluation set',
+        correct: false,
+        explain: 'The evaluation set is for measuring, never for training or prompt examples, or it stops measuring anything.',
+      },
+    ],
+  },
+  {
+    id: 'regression-count',
+    type: 'numeric',
+    prompt:
+      'On 60 cases, the current version passes 48 and the candidate passes 51. Comparing per case, 5 cases flipped from pass to fail. How many flipped from fail to pass?',
+    answer: 8,
+    tolerance: 0,
+    hint: 'Net change = fixed − broken.',
+    explain: 'The total rose by 3, and 5 cases broke, so 5 + 3 = 8 were fixed. The total hides the 5 regressions, which is why the brief compares per case.',
+  },
 ];
 
 export const regressionExercise: Exercise = {

@@ -12,6 +12,18 @@ A new prompt or a new model is a new recipe. It can pass every case in your
 small share of users first, comparing it with the current version on live traffic, and being able to switch back in
 seconds turns a risky change into a measured one.
 
+**Why we need this.** AI features fail quietly. A worse prompt still returns HTTP 200, still answers in two seconds,
+still sounds confident, so the usual signs of a broken release (errors, crashes, timeouts) never appear. Meanwhile
+providers update models, documents change and users ask new kinds of questions. Without versioned releases, by-version
+monitoring and a fast way back, a regression can serve bad answers for days before anyone connects the complaints to
+the change.
+
+**The chain of this lesson.** We start by making prompts and models versioned configuration, because you can only
+compare or roll back what has a name. The eval set gates each candidate offline. A canary then sends a small, stable
+share of real users to the candidate, so both versions see the same traffic at the same time. Monitoring splits
+quality, latency, cost and errors by version, and an alert rule decides when a difference is real rather than noise.
+Rollback closes the chain: one setting, ideally flipped by the alert, so a bad version stops serving quickly.
+
 </Section>
 
 <Section kind="technical" title="Flags, canaries, monitoring and rollback">
@@ -27,6 +39,12 @@ case: new failures in critical categories block the release, as in the
 **During release: a <Term id="canary-release">canary release</Term>.** Send a small share of users (1% to 10%) to the
 candidate, chosen by a stable hash of the user id so each user stays on one version. Both versions then serve the same
 kind of traffic at the same time, so differences come from the version, not from the day.
+
+Why a hash of the user id and not a random coin per request? A coin flip would show one user the new version on one
+message and the old one on the next, which is confusing and also mixes their feedback between versions. Hashing the id
+gives each user a fixed number between 0 and 99, and everyone below 5 gets the candidate, every time. Why not compare
+this week (new) with last week (old)? Because traffic changes by itself: a holiday, a marketing email or a new feature
+can move the bad-answer rate more than your prompt did. Running both versions side by side cancels those effects out.
 
 **What to monitor, split by version:**
 
@@ -48,8 +66,20 @@ $$
 where $\hat p$ is the bad rate of both versions pooled. A z above 2.33 happens by chance about 1% of the time in a
 single check; checking every hour raises the chance of a false alarm over a day.
 
+Read the formula as "difference divided by expected noise". The top is the gap in bad-answer rates you observed. The
+bottom is how big a gap pure chance would typically produce with this many answers: it shrinks as $n$ grows, which is
+why more data makes the same gap more convincing. With 500 canary answers at 8% bad and 9,500 current answers at 5%,
+the pooled rate is 5.15%, the noise is about 0.0101, and $z = 0.03 / 0.0101 = 2.96$, above 2.33: alert. With only 100
+canary answers at the same 8%, the noise grows and $z \approx 1.37$: the same gap, not yet trustworthy. Keep *the size of
+the difference* and *the evidence for it* apart: a small canary can be just as bad and simply not have shown it yet.
+
 **<Term id="rollback">Rollback</Term>** sets the candidate's share back to 0. It should be one setting, ideally
 triggered automatically by the alert, because every hour of waiting serves more bad answers.
+
+Why automatic? The alert can fire at 3 a.m. or during a meeting. The experiment below shows the cost of waiting: with
+the same regression and the same alert, letting the canary run for the rest of the day gave about 35 extra bad answers,
+while rolling back at the alert gave about 8. The size of the canary and the speed of rollback work together: a larger
+share finds problems sooner, and automatic rollback keeps that larger share from causing larger damage.
 
 <Callout kind="simplification">
   The canary on this page is simulated: 1,000 requests an hour, each answer bad with a fixed true probability (5% for
@@ -171,6 +201,15 @@ guardrails and this monitoring.
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: prompts and model choices are versioned configuration selected by a flag, so every change has
+a name you can compare and undo. The eval set gates a candidate before release, and a canary then serves it to a small,
+stable share of users, so both versions face the same traffic at the same time. Quality, latency, cost and errors are
+monitored by version, and an alert rule like the z test separates real differences from noise, which needs enough
+answers and accepts occasional false alarms when checking often. Rollback is a single setting, triggered by the alert,
+so a regression is measured in hours and a handful of bad answers instead of days.
+
+In short:
 
 - Version prompts and models, pin model ids, and pick the version per user with a feature flag.
 - Compare the candidate with the current version on the eval set before release.

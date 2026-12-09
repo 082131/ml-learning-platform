@@ -11,6 +11,18 @@ In this capstone you build that product for a document collection you choose: an
 documents with citations. Calling the model is the easy part. The work is in measuring it (an evaluation set you
 write first), limiting it (guardrails, permissions, cost limits) and changing it safely (versions, a flag, monitoring).
 
+**Why this project.** Each lesson fixed one weakness of a language model: it doesn't know your documents (retrieval),
+its output needs checking (structured outputs, evals), it can be steered (guardrails, least privilege), it costs money
+per token (caching, limits) and it changes when you change it (versions, canaries). In a real product these meet, and
+a choice in one place shows up in another: a stricter prompt changes the eval categories, a smaller chunk changes
+recall, a canary needs the logs the API writes. Building all of it once is how those links become clear.
+
+**The chain of this project.** You first choose the approach on purpose, because it decides everything after it.
+Then you write the evaluation set *before* tuning anything, so every later change has a number to beat. Retrieval and
+generation are built and measured separately, so a wrong answer points at the half that failed. The application wraps
+them with streaming, input checks, a guardrail and caching, and limits what an injection could do. Versions, a flag
+and monitoring close the chain, so the system can keep changing without silently getting worse.
+
 </Section>
 
 <Section kind="technical" title="What you will build">
@@ -35,6 +47,12 @@ the documents don't cover the question.
 chunk with the answer reach the prompt? Generation is measured with the failure categories from your
 <Term id="eval-set">evaluation set</Term>, graded by code where possible. When an answer is wrong, the retrieval
 result tells you which half to fix.
+
+Why write the evaluation set first, before any prompt tuning? Because otherwise the set is built around the system you
+already have, and it tends to contain the questions it already answers well. Written first, from real questions, it
+includes the hard and unanswerable cases, and every later decision (a chunk size, a prompt version, a smaller model) is
+measured against the same fixed bar. Keep the two halves' measurements apart: recall@k says whether the model *could*
+have answered; the generation categories say whether it *did* answer faithfully with what it had.
 
 **Limit it, then ship it.** An input <Term id="guardrail">guardrail</Term> with measured catches and wrong blocks, a
 plan for <Term id="prompt-injection">prompt injection</Term> in the documents, a cost estimate with a spending limit,
@@ -105,6 +123,15 @@ Tick each milestone when it is done; your progress is saved in this browser.
 </Section>
 
 <Section kind="summary">
+
+The chain of this project: the approach is chosen on purpose, an API model with retrieval for documents that change
+and answers that must cite them. The evaluation set is written first, with unanswerable questions, so every later
+change is measured against a fixed bar. Retrieval (recall@k) and generation (failure categories) are measured
+separately, so each wrong answer points at the half to fix. The application adds streaming, input checks, a measured
+guardrail, caching and cost limits, and least privilege bounds what an injection could do. Versioned prompts and models,
+a flag, by-version monitoring and per-case comparisons let the system keep changing without quietly getting worse.
+
+In short:
 
 - Choose the approach on purpose: an API model with retrieval answers from changing documents with citations.
 - Write the evaluation set first, with unanswerable questions, and grade by failure category.

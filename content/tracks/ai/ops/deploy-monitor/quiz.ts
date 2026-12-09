@@ -107,6 +107,75 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'z-same-gap',
+    type: 'choice',
+    prompt:
+      'Two canaries show the same 8% bad rate against the current 5%. One has 100 answers, the other 500. Why does only the larger one pass the alert threshold?',
+    options: [
+      {
+        text: 'The expected noise shrinks as the sample grows, so the same 3-point gap becomes a larger z with more answers',
+        correct: true,
+        explain: 'With 500 answers z ≈ 2.96; with 100 answers z ≈ 1.37. The gap is the same; the evidence is not.',
+      },
+      {
+        text: 'The larger canary has a larger difference',
+        correct: false,
+        explain: 'Both differences are exactly 3 points.',
+      },
+      {
+        text: 'Small canaries are excluded from alerting',
+        correct: false,
+        explain: 'The rule applies to both; the smaller one simply has not collected enough evidence yet.',
+      },
+    ],
+  },
+  {
+    id: 'hash-not-coin',
+    type: 'choice',
+    prompt:
+      'Why assign canary users by a hash of their user id instead of a random draw per request?',
+    options: [
+      {
+        text: 'Each user stays on one version, so their experience is consistent and their feedback counts for one version only',
+        correct: true,
+        explain: 'A per-request draw would switch users between versions mid-conversation and blur which version caused a thumbs down.',
+      },
+      {
+        text: 'Hashing makes the canary bigger',
+        correct: false,
+        explain: 'The share is set by the threshold you choose, not by hashing.',
+      },
+      {
+        text: 'Random draws are not allowed in production',
+        correct: false,
+        explain: 'They are allowed; they just give a worse experiment for user-facing versions.',
+      },
+    ],
+  },
+  {
+    id: 'false-alarm-rate',
+    type: 'choice',
+    prompt:
+      'Both versions are equally good, and the alert (z above 2.33, about 1% false alarms per check) is checked every hour for 24 hours. Compared with one check, the chance of at least one false alarm that day is…',
+    options: [
+      {
+        text: 'Higher, because each hourly check is another chance for noise to cross the threshold',
+        correct: true,
+        explain: 'Repeated checks add up. That is why some runs alert on equal versions, and why sequential tests exist.',
+      },
+      {
+        text: 'The same 1%, because the threshold did not change',
+        correct: false,
+        explain: 'The 1% holds for one check. Many checks give noise many chances.',
+      },
+      {
+        text: 'Lower, because more data makes alerts more reliable',
+        correct: false,
+        explain: 'More data helps detect real gaps, but repeated looking still raises the false-alarm chance.',
+      },
+    ],
+  },
 ];
 
 export const bucketExercise: Exercise = {
