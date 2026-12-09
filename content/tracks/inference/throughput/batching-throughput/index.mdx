@@ -16,6 +16,18 @@ may wait for others to arrive, and runs in a larger batch.
 This lesson simulates that trade-off. You will set how the server batches and how busy it is, and watch what
 happens to typical and worst-case latency, and to throughput.
 
+**Why we need this.** GPUs are expensive, and a server that runs one request at a time leaves most of the GPU's work
+unused. Batching is usually the single biggest lever for serving more traffic on the same hardware, often several
+times more. But it is also the easiest way to break a latency target without noticing, because the extra waiting
+hides in the slowest requests, not the typical ones. To set a batcher well, you need to see both effects at once.
+
+**The chain of this lesson.** We start with why a batch costs barely more than a single request: the roofline model
+shows that small batches wait on reading the weights, which happens once per batch. That gives a service time for a
+batch of $B$, and from it the most requests per second a replica can finish. Real traffic arrives at random, so a
+dynamic batcher has to decide when to send: when the batch is full or when the oldest request has waited long
+enough. Simulating it shows the trade-off between throughput and latency, measured in percentiles, and Little's law
+ties rate, latency and concurrency together.
+
 </Section>
 
 <Section kind="technical" title="Why batching helps, and the batcher's two settings">
@@ -62,6 +74,11 @@ $$
 
 which is $1000 / 23 = 43.5$ with $B = 1$ and $8000 / 44 = 181.8$ with $B = 8$.
 
+Why does capacity grow so much with $B$? The fixed part $t_0$ is paid once per batch and shared by everyone in it.
+At $B = 1$ each request pays the full 20 ms of it plus its own 3 ms; at $B = 8$ each pays only $20 / 8 = 2.5$ ms plus
+3 ms, 5.5 ms in all instead of 23. As $B$ grows the shared part shrinks towards nothing, so capacity can never pass
+$1000 / \text{per\_item} = 333$ requests per second here: that is the compute-bound ceiling, in this model's terms.
+
 **Dynamic batching.** Requests don't arrive in neat groups. Many independent users produce
 <Term id="poisson-process">Poisson arrivals</Term>: random gaps, averaging $1000 / \text{rate}$ ms, with frequent
 bursts. A <Term id="dynamic-batching">dynamic batcher</Term> holds waiting requests and sends a batch when either
@@ -72,6 +89,18 @@ bursts. A <Term id="dynamic-batching">dynamic batcher</Term> holds waiting reque
 and only when the replica is free. If the replica is busy, requests keep queuing, so batches grow by themselves
 under load.
 
+Keep *max_batch* and *max_wait* apart, because they act at different loads. max_batch matters under heavy traffic:
+it caps how big a batch can get and so how long one batch takes. max_wait matters under light traffic: it decides
+how long a lonely request may sit waiting for company. At 20 requests per second, requests arrive about 50 ms apart,
+so a 50 ms max_wait usually ends with a batch of one or two, and each request has simply waited for nothing. At 150
+requests per second, the replica is busy most of the time, requests pile up while it works, and batches fill without
+any deliberate waiting.
+
+Keep *throughput* and *latency* apart too. Below capacity, throughput is simply the arrival rate: a server cannot
+finish more requests than it receives, so any batching setting that keeps up gives the same throughput. What the
+settings change there is latency. Only at or above capacity does the batching setting decide throughput, and then
+too small a batch means the queue grows without end.
+
 **Measuring latency.** Each request's latency is its finish time minus its arrival time: waiting plus running.
 We report percentiles: p50 (the median) for a typical request, p95 and p99 for the slow tail. With $n$ sorted
 latencies, the nearest-rank p95 is the value at position $\lceil 0.95\, n \rceil$.
@@ -79,6 +108,11 @@ latencies, the nearest-rank p95 is the value at position $\lceil 0.95\, n \rceil
 **Little's law** connects the three quantities. In a system that is not overloaded, the average number of
 requests inside equals the arrival rate times the average latency, $L = \lambda W$: at 100 requests per second
 and 50 ms, about 5 requests are in flight (<Term id="littles-law">Little's law</Term>).
+
+Why does it help to know this? Because it lets you check one measurement against two others. If a load test claims
+100 requests per second at 50 ms but only ever has 2 requests in flight, one of the numbers is wrong. It also tells
+you how much concurrency a load generator must sustain to reproduce production traffic, and how many KV-cache slots
+an LLM server needs for a given rate and response time.
 
 </Section>
 
@@ -134,6 +168,13 @@ Things to try (all at the starting settings unless stated):
   climbs to 368.5 ms: queues grow sharply near full load.
 - Change the seed. The numbers move a little (p95 between 64.5 and 67.2 ms for seeds 7 to 9): one run of 2,000
   requests is a sample, not the truth.
+
+Why does latency explode near capacity rather than rise smoothly? Think about spare capacity. At 100 requests per
+second with max batch 8, the replica could finish up to 181.8, so it has about 82 requests per second to spare: a
+random burst of 20 extra requests is cleared in roughly a quarter of a second. At 180 requests per second only about
+1.8 per second are spare, so the same burst takes on the order of ten seconds to work off, and new bursts arrive
+before the old ones are gone. The closer the load gets to capacity, the longer every burst lingers, which is why
+production servers are sized to run well below 100% busy.
 
 </Section>
 
@@ -199,6 +240,17 @@ large the batch can grow.
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: at small batch sizes each model pass waits on reading the weights, and that cost is paid
+once per batch, so grouping requests shares it and raises throughput until compute becomes the limit. Writing the
+service time as a fixed part plus a per-request part gives a replica's capacity at each batch size. Traffic arrives
+at random, so a dynamic batcher sends when the batch is full or the oldest request has waited max_wait; under light
+traffic waiting only adds latency, under heavy traffic batches fill by themselves. Below capacity, throughput equals
+the arrival rate and only latency changes; near capacity, spare room vanishes, bursts linger and the tail latency
+climbs steeply. You see that only by reporting p50, p95 and p99 from enough requests, and Little's law ties rate,
+latency and concurrency together as a cross-check.
+
+In short:
+
 
 - Small-batch inference is usually memory-bound: each pass reads all the weights, so batching shares that cost and
   raises throughput, up to the point where compute becomes the limit.

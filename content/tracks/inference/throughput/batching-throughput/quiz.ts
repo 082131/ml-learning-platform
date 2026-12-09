@@ -98,6 +98,64 @@ export const questions: QuizQuestion[] = [
     explain:
       'L = 100 req/s × 0.05 s = 5 requests. That is the concurrency a load test must sustain to reproduce this load.',
   },
+  {
+    id: 'below-capacity-throughput',
+    type: 'choice',
+    prompt:
+      'At 20 requests per second, changing max_wait from 0 to 50 ms leaves throughput at about 20 req/s but raises p50 latency from 23 to 73 ms. Why does throughput not improve?',
+    options: [
+      {
+        text: 'Below capacity a server finishes exactly what arrives, so throughput equals the arrival rate; waiting can only add latency.',
+        correct: true,
+        explain:
+          'Batching raises the most a replica can finish, which matters only when traffic approaches that limit. At 20 req/s the replica is far from it.',
+      },
+      {
+        text: 'max_wait only matters when max_batch is 1.',
+        correct: false,
+        explain: 'With max_batch 1 every batch is sent at once, so max_wait has no effect at all there; it matters for larger max_batch under light load.',
+      },
+      {
+        text: 'The extra 50 ms is spent computing larger batches.',
+        correct: false,
+        explain: 'At 20 req/s requests arrive about 50 ms apart, so batches stay at one or two; the 50 ms is time spent waiting, not computing.',
+      },
+    ],
+  },
+  {
+    id: 'max-batch-unused',
+    type: 'choice',
+    prompt:
+      'At 100 req/s, raising max_batch from 8 to 16 changes almost nothing. What does that tell you?',
+    options: [
+      {
+        text: 'Batches average about 3 requests at this rate, so the limit of 8 was rarely reached; a higher cap has nothing to act on.',
+        correct: true,
+        explain: 'max_batch only binds when enough requests are queued. Batch size is set by traffic and service time, up to the cap.',
+      },
+      {
+        text: 'The GPU cannot run batches larger than 8.',
+        correct: false,
+        explain: 'The service-time model accepts any batch size; capacity at 16 would be 16000 / 68 ≈ 235 req/s.',
+      },
+      {
+        text: 'Batching never helps at 100 req/s.',
+        correct: false,
+        explain: 'It helps a lot: at max batch 1 the replica is overloaded (43.5 req/s capacity) and p95 reaches about 25 seconds.',
+      },
+    ],
+  },
+  {
+    id: 'per-request-share',
+    type: 'numeric',
+    prompt:
+      'A batch of B requests takes 20 + 3·B ms. In a full batch of 8, how many milliseconds of service time does each request account for?',
+    answer: 5.5,
+    tolerance: 0.01,
+    hint: 'Split the fixed 20 ms among the 8 requests, then add each request’s own 3 ms.',
+    explain:
+      '20 / 8 = 2.5 ms of shared cost plus 3 ms of own work = 5.5 ms, against 23 ms at batch 1. 1000 / 5.5 = 181.8 req/s is the same capacity as 8000 / 44.',
+  },
 ];
 
 export const percentileExercise: Exercise = {
