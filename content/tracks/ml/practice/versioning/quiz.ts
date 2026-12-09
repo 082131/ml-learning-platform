@@ -99,6 +99,50 @@ export const questions: QuizQuestion[] = [
     explain:
       'The registry gives the lineage; code and data are restored from it; the comparison at the end proves the rebuild.',
   },
+  {
+    id: 'renamed-copy',
+    type: 'choice',
+    prompt: 'You copy data.csv to data_v2.csv without changing a byte. What happens to the content hash and to the run ID of a training run that uses it?',
+    options: [
+      {
+        text: 'Both stay the same: the hash depends only on the bytes, and the run ID is built from the input hashes.',
+        correct: true,
+        explain: 'A new name is not a new version. Content addressing lets a pipeline recognize that this run was already done.',
+      },
+      {
+        text: 'Both change, because the file name changed.',
+        correct: false,
+        explain: 'The name is not part of the hashed content.',
+      },
+      {
+        text: 'The hash stays the same but the run ID changes.',
+        correct: false,
+        explain: 'The run ID is computed from the input hashes, which did not change.',
+      },
+    ],
+  },
+  {
+    id: 'bug-forward-lineage',
+    type: 'choice',
+    prompt: 'You find a labelling bug in the dataset with hash 3fa9… . Which part of lineage answers "which models must be retrained?"',
+    options: [
+      {
+        text: 'The forward direction: every run record lists its data hash, so you find all runs whose inputs include 3fa9… and the models they produced.',
+        correct: true,
+        explain: 'Lineage works both ways: from a model back to its inputs, and from an input forward to every model it fed.',
+      },
+      {
+        text: 'The model hashes alone.',
+        correct: false,
+        explain: 'A model hash says what came out, not what went in. You need the run records that connect inputs to outputs.',
+      },
+      {
+        text: 'The file names of the datasets.',
+        correct: false,
+        explain: 'Names are unreliable labels; the same name may have held several different versions.',
+      },
+    ],
+  },
 ];
 
 export const manifestExercise: Exercise = {

@@ -13,6 +13,16 @@ Both can be estimated on paper from the model size, the batch and the GPU's data
 good enough for planning. This lesson builds that estimate for the four GPT-2 sizes, labels every part of it as an
 estimate, and then shows the PyTorch settings that move each number.
 
+Every number in this lesson comes from something you have already learned, which is what makes the estimate more than a
+formula to memorize. The optimizers lesson said Adam keeps two running averages per parameter: that is where much of
+the memory goes. The backpropagation lesson said the backward pass needs the stored forward values: that is the rest of
+the memory, and it grows with the batch. The matrix-multiplication lesson counted $2mnp$ operations for a product: that
+is where the time goes.
+
+The chain of this lesson: count the parameters → each needs a fixed number of bytes for training (states) → the batch
+adds activations on top → together they decide whether a run fits → count the operations per token and divide by the
+speed the GPU really achieves → and check that data loading keeps up, or the GPU sits idle.
+
 </Section>
 
 <Section kind="technical" title="Where the memory and the time go">
@@ -30,6 +40,12 @@ parameters: GPT-2 small ($L = 12$, $h = 768$) has 124,439,808, matching the publ
 gradient (4) and two float32 moment estimates (8): **16 bytes per parameter**, about 2 GB for GPT-2 small and 25 GB
 for GPT-2 XL. <Term id="mixed-precision">Mixed precision</Term> with `torch.autocast` does not change this: the
 weights stay float32 and only the computation is cast.
+
+Where do the 16 bytes come from? The weight itself is needed to compute anything; the gradient is what backpropagation
+writes for every parameter; and Adam's $m$ and $v$ are the momentum-like average and the average squared gradient from
+the optimizers lesson, one of each per parameter. Four float32 numbers of 4 bytes each. Plain SGD without momentum would
+need only the weight and the gradient, 8 bytes, which is one reason simpler optimizers are sometimes used for very large
+models.
 
 **Memory, part 2: activations.** The backward pass needs values saved during the forward pass. Korthikanti et al.
 (2022) count, for one layer with batch $b$ and $a$ attention heads, with 16-bit activations:
@@ -54,7 +70,12 @@ $$
 $$
 
 (2 per parameter per token forward, about 4 backward; Kaplan et al., 2020), or $8 P b s$ with checkpointing, which
-repeats the forward pass. The GPU does not run at its datasheet peak; the share it achieves is the
+repeats the forward pass.
+
+Why those numbers? In the forward pass every weight is used once per token in a multiply and an add: 2 operations, the
+$2mnp$ count from the matrix-multiplication lesson seen from each weight's point of view. The backward pass does two
+such products per layer, one for the gradient of the weights (`A_prev.T @ dZ`) and one for the gradient passed back to
+the previous layer (`dZ @ W.T`), so it costs about twice the forward pass: 4 more. Hence 6. The GPU does not run at its datasheet peak; the share it achieves is the
 <Term id="model-flops-utilization">model FLOPs utilization</Term> $u$, often 30 to 50% for well-tuned
 transformer training and lower for small models. So
 
@@ -205,6 +226,15 @@ Things to try:
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: a training run has a memory budget and a time budget, and both follow from earlier lessons.
+Memory is the parameter states, 16 bytes each with AdamW (weight, gradient and Adam's two averages), plus the
+activations the backward pass needs, which grow with batch size and sequence length and usually decide the batch; mixed
+precision and checkpointing shrink the activations. Time is about 6 operations per parameter per token (2 forward, 4
+backward for the two gradient products), divided by the fraction of peak speed the GPU really reaches, and the data
+loader must keep up or the GPU waits. All of it is an estimate to plan with, then measure.
+
+In short:
 
 - Training memory is states (16 bytes per parameter with AdamW), activations (grow with batch and sequence) and
   smaller buffers. Activations usually decide the batch size.

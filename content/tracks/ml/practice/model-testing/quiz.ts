@@ -95,6 +95,51 @@ export const questions: QuizQuestion[] = [
     explain:
       'Cheap checks first: a failed data check stops the pipeline before it spends anything on training.',
   },
+  {
+    id: 'skew-invisible',
+    type: 'choice',
+    prompt:
+      'Training computed "rain" as 0/1, but the production code sends it as a percentage (0–100). Validation MAE, computed on training-style features, is unchanged. Which check catches this?',
+    options: [
+      {
+        text: 'A behavioral test that calls the serving code with and without rain and checks the predicted time rises by a sensible amount.',
+        correct: true,
+        explain: 'The offline metric never passes through the serving code, so it cannot see the mismatch. A test through the production path can.',
+      },
+      {
+        text: 'The validation MAE gate.',
+        correct: false,
+        explain: 'Validation uses the training feature code, where rain is still 0/1, so the metric looks fine.',
+      },
+      {
+        text: 'The label-leak check.',
+        correct: false,
+        explain: 'The leak check looks for features that nearly equal the label. This is a units mismatch between two code paths.',
+      },
+    ],
+  },
+  {
+    id: 'too-good-feature',
+    type: 'choice',
+    prompt: 'A new feature has a correlation of 0.99 with delivery time. Why does the pipeline treat that as a failure rather than good news?',
+    options: [
+      {
+        text: 'Delivery time depends on many noisy factors, so near-perfect correlation usually means the column was recorded after the outcome and will not exist at prediction time.',
+        correct: true,
+        explain: 'A leaked column makes validation look excellent and production fail. Questioning results that are too good is a core habit.',
+      },
+      {
+        text: 'Because correlations above 0.9 cause numerical errors in linear regression.',
+        correct: false,
+        explain: 'The fit itself works; the problem is that the information would not be available when making real predictions.',
+      },
+      {
+        text: 'Because the model can only use features with correlation below 0.5.',
+        correct: false,
+        explain: 'Strong honest features are welcome (distance has 0.869). The threshold targets near-copies of the label.',
+      },
+    ],
+  },
 ];
 
 export const invarianceExercise: Exercise = {

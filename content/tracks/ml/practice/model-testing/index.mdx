@@ -12,6 +12,16 @@ An evaluation pipeline runs a fixed list of checks every time a model changes, i
 and blocks the release when any of them fails. Each check exists because of a real failure mode, and the only way
 to trust a check is to watch it fail on the fault it is meant to catch. This lesson does exactly that.
 
+Why is a good validation score not enough? Because it only measures what it was computed on. It cannot notice that the
+validation rows overlap with training (the score is then inflated), that a column secretly contains the answer (also
+inflated), that production sends kilometres where training saw miles (the score was fine; reality is not), or that the
+average hides one region where the model is poor. Each of those needs its own check, and each check is a small test
+written once and run on every change, the same way software engineers test code.
+
+The chain of this lesson: check the data before training (cheap, and nothing after it is meaningful if the data is
+broken) → check the model runs at all → check it behaves sensibly when inputs change in known ways → check the metrics
+pass thresholds agreed in advance, overall and per group → and prove each check works by deliberately breaking things.
+
 </Section>
 
 <Section kind="technical" title="Four kinds of check">
@@ -43,10 +53,19 @@ $$
 The strongest honest feature, distance, has $\lvert r \rvert = 0.869$. A column that is the label in disguise has
 $\lvert r \rvert$ near 1.
 
+Why is "too good" a red flag? Delivery time depends on many things (traffic, stops, weather, the driver), so no honest
+single feature should predict it almost perfectly. A correlation of 0.99 usually means the column was recorded after
+the outcome, like "time the customer received the parcel", which a model at prediction time would never have.
+
 **<Term id="behavioral-test">Behavioral tests</Term>** check how the prediction responds to one controlled change of
 a reference request (5 km, 1 stop, no rain, city). They go through the serving code, the function production
 calls, because that is where <Term id="training-serving-skew">training-serving skew</Term> lives: training builds
 features one way, production another, and the offline metric never sees the difference.
+
+Why do behavioral tests catch what metrics miss? A metric averages over many examples, so a feature that is silently
+zero in production barely registers if it rarely matters. A behavioral test asks one sharp question, "does adding one
+stop add time?", and a missing or misnamed feature makes the answer an obvious "no". The expected direction comes from
+knowledge of the problem, not from the model, which is what makes it an independent check.
 
 **<Term id="release-gate">Release gates</Term>** compare metrics with thresholds agreed in advance: here an overall
 validation MAE of at most 2.5 minutes and at most 3.0 in every region. Because 50 validation rows give an uncertain
@@ -184,6 +203,16 @@ Things to try:
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: a validation score cannot see overlapping splits, leaked labels, serving differences or a weak
+group, so an evaluation pipeline adds a check for each. Data checks (schema, leaks, overlap) run first and stop
+everything when they fail, because nothing computed from broken data is worth reading; a too-good correlation is a leak
+warning. A smoke test confirms the model produces numbers. Behavioral tests send controlled changes through the serving
+code, where training-serving skew hides, and compare against directions known from the problem. Release gates are fixed
+before seeing the model, overall and per slice, with uncertainty in mind. Breaking each thing on purpose proves its check
+can fail.
+
+In short:
 
 - An evaluation pipeline runs data checks, a smoke test, behavioral tests and release gates on every model change.
 - Data checks stop the pipeline early; a failed check never reaches training.

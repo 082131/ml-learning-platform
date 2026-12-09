@@ -14,6 +14,17 @@ fixed during it. <Term id="hyperparameter-search">Hyperparameter search</Term> t
 model for each, and keeps the one with the best validation score. Each try is a full training run, so tries are
 expensive, and how you spend them matters.
 
+Why can't we just use gradient descent on the hyperparameters, the way we do on the weights? Because there is no
+gradient to follow. The validation loss depends on a learning rate only through an entire training run; you cannot
+nudge the learning rate a little and get a slope without training again from scratch. So hyperparameter search is a
+search in the fog where every step costs a full training run, and the only question is where to place a limited number
+of steps.
+
+The chain of this lesson: hyperparameters are chosen, not learned → each try costs a training run, so the budget is the
+number of runs → a grid wastes runs on knobs that barely matter, random search does not → rates belong on a log scale →
+early stopping cuts the cost of each run → and the winner is chosen on validation and confirmed over seeds before the
+test set is touched.
+
 </Section>
 
 <Section kind="technical" title="Grid search, random search and early stopping">
@@ -39,6 +50,11 @@ $10^{-1.9}$, and no number of dropout values can fix that.
 **Random search** draws every hyperparameter independently for each trial. Its $k^2$ trials test $k^2$ distinct
 learning rates. When a few hyperparameters matter and the rest barely do, which is common, that is the main reason
 <Term id="random-search">random search</Term> finds better settings for the same budget (Bergstra and Bengio, 2012).
+
+Put numbers on it with the lesson's function. The learning rate can change the loss by up to 0.5, dropout by at most
+0.058. With nine trials, a 3×3 grid tests three learning rates, and the nine random trials test nine. Since nearly all
+of the possible gain comes from finding the right learning rate, nine looks at the important knob beat three, whatever
+happens to dropout. You rarely know in advance which knob matters most, and random search does not need to know.
 
 **Log scale.** Rates and regularization strengths are sampled uniformly in their logarithm, so each factor of 10
 gets the same share of trials. Sampling the learning rate uniformly in $[0.0001, 0.1]$ would put 90% of trials
@@ -182,6 +198,15 @@ search and trial pruning. Whatever runs the search, log every trial with the rec
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: hyperparameters have no usable gradient, so each try is a full training run and the budget is
+counted in runs. A grid spends most runs repeating the same few values of each knob; random search gives every run a
+fresh value of every knob, so when only a few knobs matter, which is common, it tests many more values of the important
+one. Rates are sampled on a log scale so each factor of 10 gets equal attention. Early stopping ends each run once the
+validation loss stops improving for longer than its noise, keeping the best epoch. The best trial is optimistic, so the
+top configs are re-run over seeds before the test set is used, once.
+
+In short:
 
 - Each hyperparameter trial is a full training run; the budget is the number of runs.
 - With the same budget, random search tests more distinct values of each hyperparameter than a grid, which wins
