@@ -22,6 +22,18 @@ before doing anything else we split the rows into three groups:
 validation or test rows (or from the answer itself) slips into training. The score goes up; the model does not get
 any better. This lesson shows a leak inflating a score from 50% to about 80% on data where no real pattern exists.
 
+Why three groups and not just two? Follow the chain of reasons. We need **some** rows the model never trains on, or
+we only measure memory; that gives the split into training and held-out rows. But we also need to choose between
+models and settings, and the natural way is to try several and keep the one that scores best on held-out rows. The
+moment we do that, the held-out score of the winner is no longer an honest estimate: among many tries, the winner is
+partly the one that got lucky on those particular rows. So we need a **second** held-out group that played no part
+in any choice. Validation absorbs the choosing; test stays clean for the one final number.
+
+Keep two pairs of terms apart. **Parameters** are the numbers the model learns from training rows (word scores,
+centroids, weights). **Hyperparameters** are settings you choose (how many features to keep, how big a step to
+take), and you choose them with validation rows. **Validation** is for making decisions and is allowed to be a
+little optimistic; **test** is for reporting and must never influence a decision.
+
 </Section>
 
 <Section kind="technical" title="Splits, and the rule that keeps them honest">
@@ -228,6 +240,17 @@ Two errors you will meet when splitting:
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: a model is only worth what it does on rows it has never seen, so we hold rows out. Because
+choosing among models with held-out rows makes the winner look a little better than it is, we hold out two groups:
+validation for choosing, test for one final honest score. Rows are shuffled with a seed so the split is random but
+reproducible. The rule that keeps the whole thing honest is that everything fitted, the model and every
+preprocessing step that learns numbers, is fitted on training rows only. Break it and the score lies without any
+error: on pure noise, letting feature selection see the test rows lifts accuracy from about 50% to about 80%, because
+chance patterns that include the test rows get selected. Duplicates, answer-encoding features and ignored time order
+leak in the same silent way.
+
+In short:
 
 - Split before anything else: train to fit, validation to choose, test once to report.
 - Shuffle with a seed so the split is random and reproducible. Shares become row counts: $60 \cdot 0.3 = 18$.

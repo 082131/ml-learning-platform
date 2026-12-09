@@ -20,6 +20,17 @@ You can't tell overfitting apart from a good fit by looking at training error al
 the <Term id="validation-set">validation set</Term> from the previous lesson. And besides choosing a less flexible
 model, you can keep a flexible one but _penalize_ it for bending: <Term id="regularization">regularization</Term>.
 
+Why does a model fit noise in the first place? Because it has no way to know which parts of the data are pattern
+and which are accident. Its only instruction is "make the training error small", and the most direct way to do that,
+if it is flexible enough, is to pass through every point, accidents included. Nothing in the training error
+complains, because the accidents **are** in the training data. The complaint only shows up on new points, whose
+accidents are different. That is the root of the whole lesson: the training error rewards memorizing, so we need a
+second number (validation error) to catch it, and a brake (a stiffer model or a penalty) to prevent it.
+
+The chain of this lesson: flexibility controls how much a model can bend → too little bends too little
+(underfitting), too much bends around noise (overfitting) → training error cannot tell these apart, validation
+error can → and the penalty $\lambda$ is a second, smoother knob for the same trade-off.
+
 </Section>
 
 <Section kind="technical" title="Polynomial regression with a penalty">
@@ -35,6 +46,10 @@ $$
 $0.3^2 = 0.09$: even the true curve has an expected <Term id="mean-squared-error">mean squared error</Term> (MSE) of
 about 0.09 on new points, so no model can do much better than that on average.
 
+That 0.09 is a useful alarm. It is the **noise floor**: the error left even by perfect knowledge of the true curve.
+A model whose training error drops far **below** it, say to 0.01, is not "better than perfect"; it is matching the
+particular noise in these 20 points, which will not repeat on new ones.
+
 **The model.** A polynomial of degree $d$ in $t = 2x - 1$ (mapping $[0, 1]$ to $[-1, 1]$ keeps every power between
 −1 and 1, which keeps the computation accurate):
 
@@ -46,6 +61,11 @@ This is still linear regression: build a design matrix $X$ of shape $(20, d + 1)
 $1, t, t^2, \dots, t^d$, and the prediction is $Xw$. The degree is a <Term id="hyperparameter">hyperparameter</Term>:
 degree 0 is a flat line at the mean, degree 1 a straight line, and each extra degree allows one more bend.
 
+Why does training error only ever go down as the degree grows? Because a degree-4 polynomial can always imitate a
+degree-3 one by setting $w_4 = 0$. Having more options can never make the best training fit worse, only equal or
+better. That is exactly why training error is useless for choosing the degree: it always votes for the most flexible
+model.
+
 **The penalty.** <Term id="ridge-regression">Ridge regression</Term> (L2 regularization) minimizes the squared
 error plus $\lambda$ times the sum of the squared weights, leaving the intercept $w_0$ out of the penalty:
 
@@ -54,6 +74,10 @@ $$
 $$
 
 Large weights are what make a polynomial swing, so the penalty trades a little training error for a calmer curve.
+To see why, remember that a high power like $t^9$ changes very quickly near $t = \pm 1$; to bend through a noisy
+point, least squares sets big positive and negative weights on high powers that nearly cancel everywhere except where
+they create a spike. Charging for $w_j^2$ makes those large, cancelling weights expensive, so the fit only keeps them
+if they reduce the error by more than they cost.
 $\lambda = 0$ is plain least squares; the larger $\lambda$, the stiffer the curve. Setting the gradient to zero gives
 a <Term id="closed-form-solution">closed form</Term>, the normal equations of [linear regression](#/learn/ml/classical/linear-regression)
 with $\lambda$ added. With $P$ the identity matrix except $P_{00} = 0$ (so $w_0$ is not penalized):
@@ -65,6 +89,11 @@ $$
 $X^\top X$ has shape $(d + 1, d + 1)$, so this is a small system to solve. We leave the intercept unpenalized, as
 scikit-learn's `Ridge` does: penalizing it would pull the whole curve toward $y = 0$, which has nothing to do with
 how wiggly it is.
+
+Keep the two knobs apart. The **degree** decides which shapes are possible at all, in whole steps. The **penalty**
+$\lambda$ keeps every shape possible but makes extreme ones expensive, and it slides smoothly. A degree-12 model with
+a good $\lambda$ can behave much like a degree-3 model, while still being able to bend more where the data strongly
+demands it. Regularization does not remove parameters; it shrinks them.
 
 **Scoring.** Fit $w$ on the 20 training points only, then compute the MSE on each set:
 
@@ -211,6 +240,17 @@ Mistakes that raise no error:
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: a model only sees training error, which rewards passing through every point, accidents
+included, so a flexible enough model fits noise. Training error always falls as flexibility grows (more options never
+hurt the fit), which makes it useless for choosing; validation error falls and then rises, and its minimum marks the
+right flexibility. A training error far below the noise floor is a sign of memorizing, not skill. Instead of
+reducing the degree, ridge regression keeps the flexible model but charges $\lambda \sum w_j^2$, because the big,
+cancelling weights that create wiggles become expensive; larger $\lambda$ means a stiffer curve, and the intercept is
+left out because shifting the curve up or down is not wiggling. Choosing $\lambda$ with a single small validation set is
+itself noisy, which leads to cross-validation.
+
+In short:
 
 - Underfitting: training and validation error both high. Overfitting: training error low, validation error much
   higher.

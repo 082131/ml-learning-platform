@@ -108,6 +108,52 @@ export const questions: QuizQuestion[] = [
     explain:
       'Splitting comes first so that every later fitted number comes from training rows only. The test rows are used last and once.',
   },
+  {
+    id: 'best-of-twenty',
+    type: 'choice',
+    prompt:
+      'You train 20 model variants, score each on the test set, and report the best one: 83%. Why is 83% probably too high as an estimate for new data?',
+    options: [
+      {
+        text: 'Picking the best of 20 scores favours the variant that happened to suit these particular test rows; the test set has turned into a validation set.',
+        correct: true,
+        explain: 'Selection on a score makes that score optimistic. Choose with validation rows and keep the test set for one final measurement.',
+      },
+      {
+        text: 'It is not too high; the test set was never trained on.',
+        correct: false,
+        explain: 'No training, but it was used to make a choice, and that is enough to bias the winner’s score.',
+      },
+      {
+        text: 'Because 20 models need 20 different test sets to be compared at all.',
+        correct: false,
+        explain: 'Comparing on one shared set is fine for choosing. The problem is then reporting that same set’s score as unbiased.',
+      },
+    ],
+  },
+  {
+    id: 'time-shuffle',
+    type: 'choice',
+    prompt:
+      'You predict next week’s sales from three years of daily data. You shuffle all days and split 80/20 at random. Validation error is excellent, but the model fails in production. Why?',
+    options: [
+      {
+        text: 'Random shuffling put days from the future in training, so the model "predicted" validation days using neighbours it had already seen; production never offers that.',
+        correct: true,
+        explain: 'Time-ordered data must be split by time: train on the past, validate on later days, which is exactly the situation the model faces in production.',
+      },
+      {
+        text: 'The model needed more epochs.',
+        correct: false,
+        explain: 'Validation looked excellent, so training was not the problem. The validation setup did not match reality.',
+      },
+      {
+        text: 'Shuffling is always wrong, for every dataset.',
+        correct: false,
+        explain: 'For independent rows such as penguins, shuffling is right. It is wrong when order carries information.',
+      },
+    ],
+  },
 ];
 
 export const splitExercise: Exercise = {

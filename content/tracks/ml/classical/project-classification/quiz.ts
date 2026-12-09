@@ -112,6 +112,52 @@ export const questions: QuizQuestion[] = [
     explain:
       'Clean what has to be cleaned, lock the test set away, choose using training data only, and look at the test set once at the end.',
   },
+  {
+    id: 'peek-and-retry',
+    type: 'choice',
+    prompt:
+      'Your locked test set gives 0.88. Disappointed, you add a feature, retrain, and test again: 0.92. You report 0.92. What went wrong?',
+    options: [
+      {
+        text: 'The test set influenced a decision (adding the feature), so 0.92 is no longer an unbiased estimate; it has become a validation score.',
+        correct: true,
+        explain: 'Changes should be judged with cross-validation on training rows. Once the test score has steered a choice, you need fresh held-out data for an honest number.',
+      },
+      {
+        text: 'Nothing, because the model was retrained on training rows only.',
+        correct: false,
+        explain: 'Training was clean, but the decision to keep the change was made by looking at the test score. That is enough to bias it upwards.',
+      },
+      {
+        text: 'You should report the average, 0.90.',
+        correct: false,
+        explain: 'Averaging a clean score with a biased one does not remove the bias.',
+      },
+    ],
+  },
+  {
+    id: 'gap-vs-spread',
+    type: 'choice',
+    prompt:
+      'Model A scores 0.914 ± 0.035 and model B 0.910 ± 0.030 across 5 folds. Why does the project call this a tie?',
+    options: [
+      {
+        text: 'The 0.004 gap is about a tenth of how much each score moves from fold to fold, so a different split could easily reverse it.',
+        correct: true,
+        explain: 'A difference only means something when it is large compared with the noise in the measurement. Here the noise is about ten times bigger.',
+      },
+      {
+        text: 'Because both are above 0.9.',
+        correct: false,
+        explain: 'Being above a round number says nothing about whether the difference between them is real.',
+      },
+      {
+        text: 'Because random forests and logistic regression always score the same.',
+        correct: false,
+        explain: 'They often differ a lot; on this data they happen not to.',
+      },
+    ],
+  },
 ];
 
 export const evaluateExercise: Exercise = {

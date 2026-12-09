@@ -111,6 +111,59 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'double-score',
+    type: 'choice',
+    prompt: 'A penguin’s score rises from z = 2 to z = 4. What happens to its Chinstrap probability?',
+    options: [
+      {
+        text: 'It rises from about 0.88 to about 0.98: the odds grow by a factor of e² ≈ 7.4, but the probability cannot pass 1, so it flattens.',
+        correct: true,
+        explain: 'The score is the log-odds. Each extra unit multiplies the odds by about 2.7; near the ends of the sigmoid that buys only a little extra probability.',
+      },
+      {
+        text: 'It doubles, from 0.88 to 1.76.',
+        correct: false,
+        explain: 'The sigmoid keeps every probability between 0 and 1. That is its whole purpose.',
+      },
+      {
+        text: 'It stays at 0.88, because both scores are above 0.',
+        correct: false,
+        explain: 'Both lead to the decision "Chinstrap", but the probability itself keeps rising with the score.',
+      },
+    ],
+  },
+  {
+    id: 'confident-wrong',
+    type: 'numeric',
+    prompt: 'A Chinstrap (y = 1) gets p = 0.01. What is its log loss, −log p? (Two decimals.)',
+    answer: 4.61,
+    tolerance: 0.01,
+    hint: '−log(0.01) with the natural logarithm.',
+    explain: '−ln(0.01) ≈ 4.61, compared with 0.69 for an unsure p = 0.5. Confident mistakes are punished far more than uncertainty, which pushes training to fix them first.',
+  },
+  {
+    id: 'threshold-vs-model',
+    type: 'choice',
+    prompt: 'You change the decision threshold from 0.5 to 0.8. Which of these changes?',
+    options: [
+      {
+        text: 'Only the decisions (and so the boundary line’s position); the weights and every penguin’s probability stay the same.',
+        correct: true,
+        explain: 'The threshold is applied after the model. The boundary moves to where the score equals log(0.8 / 0.2) ≈ 1.39 instead of 0.',
+      },
+      {
+        text: 'The weights, because the model has to be retrained for the new threshold.',
+        correct: false,
+        explain: 'Training minimized log loss on probabilities; the threshold played no part, so nothing needs retraining.',
+      },
+      {
+        text: 'Nothing, because the threshold has no effect on predictions.',
+        correct: false,
+        explain: 'Penguins with p between 0.5 and 0.8 switch from Chinstrap to Adelie.',
+      },
+    ],
+  },
 ];
 
 export const logisticExercise: Exercise = {

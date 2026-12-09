@@ -29,6 +29,16 @@ The whole lesson uses the same 12 real penguins from the Palmer penguins dataset
 `penguins.csv`: every 29th penguin with both measurements). Flipper lengths are in **centimetres** and masses in
 **kilograms**, so the slope and intercept are small numbers you can check by hand.
 
+Why start the models with a straight line? Because it is the simplest model that can learn anything at all, and
+every part of it is visible. It is also the model you already built in the math project: the dot product
+"weight times feature, plus a bias" is exactly $w \cdot x + b$, and gradient descent on MSE is exactly how you fitted
+it. What this lesson adds is the meaning of the numbers, a way to get the best line in one step, and the practical
+reason the step size gave you trouble.
+
+The chain of this lesson: a line makes predictions → residuals say how far off each one is → MSE turns all
+residuals into one number → the lowest MSE can be found directly (the closed form) or by walking downhill (gradient
+descent) → and how fast that walk goes depends on the scale of the feature, which is the first reason to scale data.
+
 </Section>
 
 <Section kind="technical" title="Residuals, MSE, and two ways to minimize it">
@@ -72,6 +82,18 @@ $$
 w^* = 9.1556 / 21.2825 = 0.4302 \text{ kg/cm}, \qquad b^* = 4.1979 - 0.4302 \cdot 19.925 = -4.3737 \text{ kg}
 $$
 
+Read the numbers as plain language. The slope says that each extra centimetre of flipper goes with about 0.43 kg more
+body mass: it is an exchange rate between the feature and the prediction. A penguin with a 21.0 cm flipper gets the
+prediction $0.4302 \cdot 21.0 - 4.3737 \approx 4.66$ kg. The intercept, $-4.37$ kg, is the prediction for a flipper
+of length 0, which is meaningless for a real penguin; it is just where the line has to start so that it passes
+through the data in the range we actually measured.
+
+The slope formula is worth a second look, because you have seen its pieces before. The numerator is the same sum of
+"deviation of $x$ times deviation of $y$" that sits on top of Pearson's correlation, and the denominator is the
+spread of $x$. In fact $w^* = r \cdot \text{SD}(y) / \text{SD}(x)$. That is the precise link between two ideas the
+statistics lesson kept apart: correlation says **how tightly** the points follow a line (no units), and the slope says
+**how steep** that line is, in kilograms per centimetre. Same tightness, different units, different slope.
+
 and the lowest possible MSE is $0.1210$ kg². No other line through these 12 points has a smaller MSE. The second
 formula says the least-squares line always passes through the point of averages $(\bar{x}, \bar{y})$.
 
@@ -86,6 +108,13 @@ $$
 and one update with <Term id="learning-rate">learning rate</Term> $\eta$ is
 $w \leftarrow w - \eta \, \partial\text{MSE}/\partial w$ and $b \leftarrow b - \eta \, \partial\text{MSE}/\partial b$.
 Using all 12 penguins in every update is *batch* gradient descent.
+
+Why have a second method when the closed form already gives the exact answer? Because the closed form only exists for
+this particular combination: a linear model with squared error. Change the loss (logistic regression, next lesson) or
+the model (a neural network) and there is no formula to solve; walking downhill is the only option. For very large
+datasets, even linear regression is often fitted by gradient descent on chunks of data, because the closed form needs
+all the data at once. So the line is where you learn both methods on a problem where you can check one against the
+other.
 
 **Why centering $x$ matters.** How large $\eta$ may be depends on how sharply the bowl curves. Its curvature is
 described by the matrix of second derivatives,
@@ -261,6 +290,16 @@ gradient descent is what remains, which is why its behaviour on this small, solv
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: a straight line $\hat{y} = w x + b$ is the simplest model that can learn, and its slope is an
+exchange rate (0.43 kg per cm of flipper). Each penguin's residual is how far the line misses it, and MSE averages the
+squared residuals into one number to minimize. Because MSE is a single smooth bowl, setting its slopes to zero gives
+the best line directly: the slope is the correlation rescaled by the two spreads, and the line passes through the point
+of averages. Gradient descent reaches the same line step by step, and it is the method that still works when no
+formula exists. How large a step it can take depends on the feature's scale: uncentered centimetres make a long,
+narrow valley, and centering or standardizing turns it into a round bowl.
+
+In short:
 
 - Linear regression predicts $\hat{y} = w x + b$. A residual is $y - \hat{y}$.
 - MSE is the average squared residual. For the 12 penguins the best line is $\hat{y} = 0.4302 x - 4.3737$

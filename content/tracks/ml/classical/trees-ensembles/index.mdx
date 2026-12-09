@@ -23,6 +23,17 @@ fix that by combining many trees into an <Term id="ensemble">ensemble</Term>:
 Every number in this lesson comes from real penguins in the Palmer penguins
 <Term id="dataset">dataset</Term>, most of them from 14 penguins small enough to check by hand.
 
+Why do we need a new kind of model at all? Linear and logistic regression draw **one straight boundary** and give each
+feature **one fixed weight**. Real patterns are often not like that. "Long bill means Chinstrap or Gentoo, and
+then flipper length decides between those two" is a rule where the meaning of flipper length depends on the bill;
+no single weight on flipper length can express it. A tree expresses it naturally: ask about the bill, then ask a
+different question on each side. Trees also have a practical bonus: because a question like "bill ≤ 41.95?" only
+compares values in order, it does not care about units or scale, so trees need no standardizing.
+
+The chain of this lesson: a score for how mixed a group is (Gini) → a way to score a question by how unmixed it
+leaves the two groups → a greedy search that keeps asking the best question → and, because single trees are jumpy,
+two ways to combine many trees: in parallel (forests) or in sequence (boosting).
+
 </Section>
 
 <Section kind="technical" title="Gini, the split search, and two ways to combine trees">
@@ -54,6 +65,11 @@ $$
 G_{\text{split}} = \frac{n_L}{n} G_L + \frac{n_R}{n} G_R
 $$
 
+Why weight by size instead of just averaging the two sides? Because otherwise a cheap trick would win: split off one
+single penguin. That side is perfectly pure ($G = 0$), and a plain average would reward the split even though the
+other side, holding 13 penguins, is as mixed as before. Weighting by the share of rows means each side counts as much
+as the number of penguins it actually sorts.
+
 **The best root split.** "bill_length_mm ≤ 41.95" sends the 6 Adelie left ($G_L = 0$) and 4 Chinstrap + 4 Gentoo
 right ($G_R = 0.5$), so
 
@@ -75,6 +91,13 @@ $\tfrac{3}{8} \cdot 0 + \tfrac{5}{8} \cdot 0.32 = 0.2$. At depth 2 the tree gets
 one it misses is row 305, a Chinstrap with Gentoo-length flippers (205 mm). A third level isolates it with
 "bill_length_mm ≤ 50.6".
 
+Why greedy, choosing the best question now without planning ahead? Because checking every possible whole tree is
+astronomically expensive, while choosing one split at a time is fast. The cost is that the tree can miss a pair of
+questions that would only be good together. And there is a second danger visible right here: given enough depth,
+the tree will keep adding questions until every training penguin is alone in a pure leaf, including oddities like
+row 305. That third question fits one unusual penguin, not a pattern, which is why depth limits exist and why a
+single deep tree changes so much when a few training rows change.
+
 **Random forest.** A <Term id="random-forest">random forest</Term> adds two kinds of randomness, both drawn from a
 <Term id="random-seed">random seed</Term>:
 
@@ -86,6 +109,13 @@ one it misses is row 305, a Chinstrap with Gentoo-length flippers (205 mm). A th
    `max_features="sqrt"`: $\lfloor\sqrt{2}\rfloor = 1$ of our 2 features.
 
 The trees are grown to full depth and vote; the class with the most votes wins.
+
+Why does voting help, and why the randomness? Each deep tree makes mistakes, partly by memorizing quirks of its
+training rows. If the trees' mistakes are **different**, a majority vote cancels many of them, the same way averaging
+many noisy measurements cancels much of the noise (the probability lesson's law of large numbers). But if every tree
+saw the same rows and the same features, they would all be the same tree with the same mistakes, and 25 copies would
+vote exactly like one. The bootstrap samples and the random feature subsets exist only to make the trees disagree in
+their errors while each still captures the real pattern.
 
 **Gradient boosting.** <Term id="gradient-boosting">Gradient boosting</Term> builds a model $F$ in stages. For a
 numeric target with squared error, it starts from the mean, $F_0(x) = \bar y$, and at stage $m$:
@@ -100,6 +130,14 @@ each stage is a step of <Term id="gradient-descent">gradient descent</Term> take
 predicts `body_mass_g` from `flipper_length_mm` for the same 14 penguins: $F_0 = 55075/14 = 3933.93$ g, with a
 <Term id="mean-squared-error">mean squared error</Term> of 437,375.6 g². The first stump is "flipper ≤ 202.5":
 the 9 penguins at or below it have a mean residual of −447.82 g, the 5 above +806.07 g.
+
+Forests and boosting both combine trees, but they fix different problems, and keeping them apart helps when choosing
+one. A **forest** builds big, flexible trees **independently** and averages them: each tree alone overreacts to its
+data, and averaging calms that down. **Boosting** builds tiny, weak trees **one after another**, each aimed at what is
+still wrong: each stump alone is far too simple, and adding them up builds the detail step by step. So a forest starts
+from models that are too jumpy and steadies them; boosting starts from models that are too crude and sharpens them.
+That is also why boosting needs a learning rate and a held-out check on the number of stages: keep adding corrections
+long enough and it starts correcting noise.
 
 <Callout kind="simplification">
   The trees here are the textbook CART algorithm on two features, and their splits match scikit-learn 1.8's
@@ -279,6 +317,17 @@ In practice:
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: straight-line models give each feature one fixed weight, so they cannot express rules like
+"bill first, then flippers"; a tree can, and because it only compares values in order it needs no scaling. Gini
+impurity measures how mixed a group is, and a split is scored by the size-weighted Gini of its sides, so splitting off
+one penguin cannot cheat. A greedy search asks the best question, then repeats on each side; it is fast, but deep trees
+end up memorizing single odd penguins and change a lot with the data. Forests fix that jumpiness by averaging many
+deliberately different full trees, whose mistakes partly cancel. Boosting goes the other way, adding tiny trees one by
+one, each fit to the remaining residuals, which is gradient descent done with functions; it sharpens a crude model and
+must be stopped using held-out data.
+
+In short:
 
 - Gini impurity $1 - \sum_k p_k^2$ is 0 for a pure node. A split is scored by the size-weighted Gini of its sides.
 - A tree tries the midpoint between every pair of neighboring values of every feature, keeps the best split, and

@@ -110,6 +110,73 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'below-noise-floor',
+    type: 'choice',
+    prompt:
+      'The data has noise with variance 0.09, so even the true curve has an expected MSE of about 0.09. A degree-12 model reaches a training MSE of 0.004. What does that tell you?',
+    options: [
+      {
+        text: 'It is almost certainly overfitting: no model can beat the noise on new data, so a training error far below 0.09 means it has matched the noise in these particular points.',
+        correct: true,
+        explain: 'The noise floor is the error left by perfect knowledge. Going far below it on training data means memorizing accidents that will not repeat.',
+      },
+      {
+        text: 'It has found a curve better than the true one.',
+        correct: false,
+        explain: 'On new points, with new noise, it will do worse than the true curve, not better.',
+      },
+      {
+        text: 'Nothing, until you know the training error of degree 3.',
+        correct: false,
+        explain: 'The comparison with the noise floor is already enough of a warning; validation error would confirm it.',
+      },
+    ],
+  },
+  {
+    id: 'more-options-train-error',
+    type: 'choice',
+    prompt: 'Why can the training error of the best degree-5 fit never be higher than that of the best degree-4 fit (on the same points, no penalty)?',
+    options: [
+      {
+        text: 'Because a degree-5 polynomial can copy any degree-4 one by setting w₅ = 0, so its best fit is at least as good.',
+        correct: true,
+        explain: 'Extra flexibility only adds options. That is why training error always favours the most flexible model and cannot be used to choose.',
+      },
+      {
+        text: 'Because higher degrees are always closer to the true curve.',
+        correct: false,
+        explain: 'Past a point they move further from the true curve, which validation error shows. Only training error keeps falling.',
+      },
+      {
+        text: 'It can be higher; that is how overfitting is detected.',
+        correct: false,
+        explain: 'Overfitting shows up as validation error rising, not training error.',
+      },
+    ],
+  },
+  {
+    id: 'degree-vs-lambda',
+    type: 'choice',
+    prompt: 'How do the degree and λ differ as ways of controlling flexibility?',
+    options: [
+      {
+        text: 'The degree decides which shapes are possible at all, in whole steps; λ keeps them possible but makes extreme weights expensive, and can be adjusted smoothly.',
+        correct: true,
+        explain: 'Both trade training fit for calmness, but ridge shrinks weights instead of removing terms.',
+      },
+      {
+        text: 'λ removes high-degree terms from the model.',
+        correct: false,
+        explain: 'Ridge shrinks weights towards 0 but does not set them exactly to 0; all terms remain.',
+      },
+      {
+        text: 'A larger λ makes the model more flexible.',
+        correct: false,
+        explain: 'A larger penalty makes big weights costlier, so the curve gets stiffer.',
+      },
+    ],
+  },
 ];
 
 export const ridgeExercise: Exercise = {

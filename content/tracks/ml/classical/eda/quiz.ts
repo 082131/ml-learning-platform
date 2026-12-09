@@ -111,6 +111,52 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'baseline-meaning',
+    type: 'choice',
+    prompt:
+      'A dataset is 70% class A, 20% class B and 10% class C. Your classifier reaches 72% accuracy. How should you read that?',
+    options: [
+      {
+        text: 'Barely better than always answering "A" (70%), so the model has learned very little.',
+        correct: true,
+        explain: 'Accuracy only means something next to the baseline. Check per-class results: it may be ignoring B and C entirely.',
+      },
+      {
+        text: 'Good, because 72% is well above a random guess among three classes (33%).',
+        correct: false,
+        explain: 'Uniform random guessing is the wrong comparison when classes are unequal. The no-learning baseline here is 70%.',
+      },
+      {
+        text: 'Bad, because accuracy should be above 90% for any useful model.',
+        correct: false,
+        explain: 'There is no universal threshold. What matters is the gain over the baseline and the cost of each kind of error.',
+      },
+    ],
+  },
+  {
+    id: 'which-r-for-a-penguin',
+    type: 'choice',
+    prompt:
+      'Bill length vs depth: r = −0.235 for all penguins pooled, and between 0.39 and 0.65 within each species. You measure a Gentoo with an unusually long bill. What do you expect for its bill depth?',
+    options: [
+      {
+        text: 'Somewhat deeper than an average Gentoo, because within a species longer bills tend to be deeper.',
+        correct: true,
+        explain: 'For a penguin whose species you know, the within-species relationship applies. The pooled −0.235 mostly reflects differences between species.',
+      },
+      {
+        text: 'Shallower than average, because the overall correlation is negative.',
+        correct: false,
+        explain: 'The pooled trend comes from comparing short-deep Adelies with long-shallow Gentoos, not from penguins within one species.',
+      },
+      {
+        text: 'No expectation is possible, because the two correlations contradict each other.',
+        correct: false,
+        explain: 'They do not contradict; they answer different questions. Pick the one that matches what you know about the penguin.',
+      },
+    ],
+  },
 ];
 
 export const pearsonExercise: Exercise = {

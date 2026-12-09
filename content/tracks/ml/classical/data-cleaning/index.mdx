@@ -23,6 +23,17 @@ rare animals, and a rule can only point at candidates.
 Finally, a model needs numbers, so text categories like species have to be turned into numbers in a way that
 doesn't invent an order.
 
+Why is this a whole lesson rather than a footnote? Because a model learns from exactly what you give it, mistakes
+included, and it has no way to tell a typo from a fact. Remember how a model scores an example: it multiplies each
+feature by a weight and adds them up. A missing value cannot be multiplied, so most libraries refuse the row. A
+typo of 37500 g gets multiplied faithfully and pulls the learned weights towards a penguin that never existed. And
+"Gentoo" cannot be multiplied at all until it becomes a number. Every one of these problems has to be solved
+before training, and every solution is a choice that changes what the model sees.
+
+The flow of this lesson follows the order you would clean a real table in: **find the holes** → **decide, column by
+column, whether to drop or fill** → **look for values that are present but suspicious** → **turn categories into
+numbers**. The order matters, as you will see: a typo left in place poisons the fill values computed after it.
+
 </Section>
 
 <Section kind="technical" title="Missing values, quartiles and fences">
@@ -45,6 +56,11 @@ What a fill does to the statistics:
   at distance 0 from the mean, yet it adds 1 to the count.
 - Filling with the **median** leaves the median unchanged and also pulls the spread inward.
 - If the column contains a typo, the mean you fill with is wrong too.
+
+Which should you choose? Ask what the hole means and how many there are. A row with **nothing** measured carries no
+information, so dropping it costs nothing. A row missing **one** column still carries real values in the others, so
+filling (or a new "unknown" category) keeps them. And if a large share of a column is missing, every fill is mostly
+invention, which is a sign to question whether the column is usable at all.
 
 **Quartiles.** Sort the $n$ values and number the positions from 0. The $q$-quantile sits at position
 $(n - 1) \cdot q$. When that position falls between two values, take the value at the whole part and move the
@@ -80,6 +96,11 @@ $33750 / 9 = 3750$ g. The median uses only their order, so the same typo moves i
 quartiles are order-based too, which is why the IQR rule still works when the data contains the very outlier it
 is looking for.
 
+That is the whole reason the outlier rule is built from quartiles. A rule built from the mean and standard deviation
+("flag anything more than 3 standard deviations away") has a weakness: the outlier inflates the very mean and
+standard deviation used to judge it, so a big typo can widen the fences enough to hide itself. Quartiles only look
+at the order of values, so one extreme value cannot drag them far.
+
 <Callout kind="simplification">
   The 1.5 in the fences is a convention (from John Tukey's box plots), not a law, and the rule assumes a single
   group of roughly symmetric values. Penguins of three species with different sizes are not one group: a heavy
@@ -92,6 +113,12 @@ Gentoo = 2) tells a model that Gentoo is "more" than Chinstrap and that Adelie i
 Gentoo. Species have no such order, so for categories without an order (called nominal categories) one-hot is
 the safe default. A <Term id="feature">feature</Term> with a real order, such as small, medium, large, can keep
 ordered numbers.
+
+To see the damage numbering does, picture a linear model that uses the species code as a feature with weight $w$.
+Its contribution is $w \cdot 0$ for Adelie, $w \cdot 1$ for Chinstrap and $w \cdot 2$ for Gentoo. Whatever $w$ it
+learns, Chinstrap is forced to sit exactly halfway between the other two. If Chinstraps are actually the lightest,
+no single $w$ can express that. One-hot encoding gives each species its own 0/1 column and therefore its own
+weight, so the model can learn any value for each species independently.
 
 </Section>
 
@@ -226,6 +253,16 @@ why. Second, keep the raw data untouched and make every cleaning step a line of 
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: a model multiplies whatever it is given, so holes, typos and text must be dealt with before
+training. Find holes first and remember that statistics quietly skip them. Then decide per column: drop rows that
+carry nothing, and fill or label rows that carry something, knowing that a fill invents values and shrinks the
+spread. Look for suspicious values with the 1.5·IQR rule, which uses quartiles because order-based statistics cannot
+be dragged far by the outlier they are hunting, and treat each flag as a question. Fix typos before imputing, or
+the fill values inherit the typo. Finally, one-hot encode categories without an order, because numbering them
+forces the model to treat them as points on a line.
+
+In short:
 
 - Find holes with `df.isna().sum()`. Statistics skip missing values, so check the count behind every number.
 - Dropping loses whole rows; filling keeps them but invents values. Mean and median fills shrink the spread.
