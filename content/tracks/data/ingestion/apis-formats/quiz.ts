@@ -106,6 +106,61 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'retry-vs-rerun',
+    type: 'choice',
+    prompt:
+      'A job uses retries with backoff and appends rows. Page 4 gets a 503 twice, then succeeds. Later the whole job is rerun by hand. Where do duplicates come from?',
+    options: [
+      {
+        text: 'Only from the rerun: retries repeat a failed request whose data was never written, while the rerun writes every page again',
+        correct: true,
+        explain: 'Backoff handles failed requests within a run. Duplicates come from repeated writes, which only idempotent writes (upserts) prevent.',
+      },
+      {
+        text: 'From the retries: page 4 was written three times',
+        correct: false,
+        explain: 'A failed request returned no data, so nothing was written for those two attempts.',
+      },
+      {
+        text: 'From neither, because backoff prevents duplicates',
+        correct: false,
+        explain: 'Backoff only spaces out requests. It cannot stop a rerun from appending the same rows again.',
+      },
+    ],
+  },
+  {
+    id: 'backoff-total',
+    type: 'numeric',
+    prompt:
+      'With backoff of 2^attempt seconds (attempts from 0) and up to 4 retries, a page fails 4 times and then succeeds. How many seconds did the job wait in total?',
+    answer: 15,
+    tolerance: 0,
+    hint: 'Add the waits after each failure: 2^0, 2^1, 2^2, 2^3.',
+    explain: '1 + 2 + 4 + 8 = 15 seconds. A fifth failure would have hit the retry limit and raised.',
+  },
+  {
+    id: 'which-to-retry',
+    type: 'choice',
+    prompt: 'Which response should the job retry?',
+    options: [
+      {
+        text: '429 with Retry-After: 30',
+        correct: true,
+        explain: 'Rate limiting is temporary. Wait the 30 seconds the server asked for, then try again.',
+      },
+      {
+        text: '401 Unauthorized',
+        correct: false,
+        explain: 'A wrong or expired key fails the same way every time. Fail loudly so someone fixes the credentials.',
+      },
+      {
+        text: '404 Not Found',
+        correct: false,
+        explain: 'The resource does not exist; asking again will not create it.',
+      },
+    ],
+  },
 ];
 
 export const upsertExercise: Exercise = {

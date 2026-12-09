@@ -16,6 +16,17 @@ when each one runs.
 The steps and their dependencies form a <Term id="dag">DAG</Term>, a directed acyclic graph: arrows say "this must
 finish before that starts", and no chain of arrows loops back on itself, so there is always an order that works.
 
+**Why we need this.** Each earlier lesson built one step: ingestion, validation, loading, storage. A real pipeline
+runs all of them every night, in the right order, and some of them fail now and then. Fixed clock times cannot follow
+a slow night, and a person cannot watch every run. The orchestrator turns "a folder of scripts" into a pipeline that
+waits for what it needs, recovers from blips, stops before wrong data spreads, and can rerun any past day.
+
+**The chain of this lesson.** We start with dependencies, because they alone decide when each task can start. Then
+we add failure: retries absorb short-lived problems, and when retries run out, the failure blocks everything that
+depends on the failed task, while trigger rules let alerts still run. Retries mean a task can run twice, which brings
+back the idempotence rule from ingestion. The chain ends with schedules and backfills: because each run handles its
+own date and replaces its own output, any past day can be rerun safely.
+
 </Section>
 
 <Section kind="technical" title="Dependencies, retries and what a failure blocks">
@@ -37,6 +48,12 @@ The lesson's pipeline has eight tasks. Each one runs for a few minutes:
 at minute 0; validate waits for the slower one and starts at 2. Following the chain, transform runs 3 to 6, the
 load 6 to 8, report and features start together at 8, and notify runs 10 to 11. Independent tasks run in parallel.
 
+Why does this beat fixed clock times? Suppose `extract_orders` takes 5 minutes one night instead of 2. With cron, the
+transform scheduled for minute 3 would start on a half-written file. With dependencies, validate simply starts at
+5 instead of 2, every later task shifts by 3 minutes, and the run ends at minute 14 instead of 11, late but correct.
+Keep *duration* and *start time* apart: you only choose durations by writing faster code; the orchestrator derives
+every start time from the arrows.
+
 **Retries.** When an attempt fails, the task is tried again up to `RETRIES` more times, waiting 1 minute, then
 2, then 4 (exponential backoff, as in [ingestion](#/learn/data/ingestion/apis-formats)). If transform fails twice
 and succeeds on the third attempt, with 2 retries:
@@ -47,11 +64,22 @@ $$
 
 The rest of the pipeline shifts by 9 minutes and finishes at minute 20 instead of 11.
 
+Where do the 9 minutes come from? Two failed attempts of 3 minutes each (6) plus the waits of 1 and 2 minutes (3).
+Why retry at all instead of failing at once? Many failures in data work are temporary: a database restarting, a
+network blip, a rate limit. A retry a minute later usually succeeds, and nobody has to wake up. Keep *temporary* and
+*permanent* failures apart, though: a bug in the transform fails on every attempt, so retries only delay the
+failure, as the `extract_customers` experiment shows.
+
 **What a failure blocks.** When a task fails after its last retry, every task downstream of it is marked
 `upstream_failed` and not run: loading the warehouse from a failed transform would load wrong or partial data.
 Tasks on other branches still run. A task's <Term id="trigger-rule">trigger rule</Term> decides this; the
 default, `all_success`, needs every upstream task to succeed. `notify` uses `all_done` instead, so it runs once
 its upstream tasks have finished in any state, which is exactly when an alert is needed.
+
+Why block instead of running the rest anyway? A downstream task cannot tell "my input is empty because there was no
+data" from "my input is empty because transform crashed". Running it would load an empty or partial table and
+refresh the report from it, so the failure would spread silently. Blocking keeps yesterday's correct table in place
+and makes the problem visible in exactly one spot, the failed task.
 
 **Retries need idempotent tasks.** An attempt can fail after writing half its output. If the task appends, the
 retry writes those rows again. Every task must replace its own output for its run (for example, overwrite the
@@ -62,6 +90,11 @@ partition for its date), so that running it twice equals running it once: it mus
 date (its logical date), not "everything up to now". That makes a <Term id="backfill">backfill</Term> possible:
 after fixing a bug, rerun the pipeline for the affected past dates. With idempotent tasks the rerun replaces those
 days; with appending tasks it double-counts them.
+
+Why must a run process "its own date" and not "everything new since last time"? Because "since last time" depends on
+when the run happens, so rerunning last Tuesday today would process a different set of rows than Tuesday's original
+run. A run tied to a logical date always means the same slice of data, whenever it executes, which is what makes a
+backfill reproduce, or correct, exactly the days you choose.
 
 </Section>
 
@@ -173,6 +206,15 @@ when the data no longer fits on one machine.
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: a pipeline's tasks form a DAG, and the orchestrator starts each task when its upstream tasks
+finish, so slow nights shift the schedule instead of breaking it, and independent tasks run in parallel. Retries with
+backoff absorb temporary failures but cannot fix bugs; when retries run out, everything downstream is marked
+`upstream_failed`, so bad data never spreads, while an `all_done` task such as an alert still runs. Because a task may
+run more than once, each one replaces its own output for its logical date, which also makes backfills of past days
+safe.
+
+In short:
 
 - A pipeline is a DAG: tasks with explicit dependencies, run by an orchestrator as soon as their upstream tasks
   succeed, in parallel where possible.

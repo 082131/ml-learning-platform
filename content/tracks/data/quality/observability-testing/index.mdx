@@ -16,6 +16,18 @@ what it affects, before your users do.
 Think of a smoke detector and a building plan. The detector says there is a problem; the plan says which rooms to
 check and which to evacuate.
 
+**Why we need this.** The previous lessons built safety into each step: validation rules for rows, retries and
+blocking for tasks. None of them look at the table *as a whole*. A load can have every row valid and every task green
+and still be half its normal size, two days old or loaded twice. Those are the failures users find first, and every
+day they go unnoticed, more reports and models are built on them. Table-level checks and lineage are how the team
+finds out first.
+
+**The chain of this lesson.** We start with what to check: six checks, each aimed at one real way loads go wrong.
+Some checks need history (is today's volume normal?), so we compare with a robust baseline. Then we decide what a
+failed check does, block or warn, which depends on whether the failure makes numbers *wrong* or just *unusual*.
+Lineage tells us where a failure came from and what it reaches. The chain ends by separating the two kinds of tests a
+pipeline needs: unit tests for our code, data tests for our inputs.
+
 </Section>
 
 <Section kind="technical" title="Six checks, two severities, one graph">
@@ -36,19 +48,40 @@ one is 1003, the median. A normal but quiet day has 902 rows: $902 / 1003 - 1 = 
 that day raises an alarm; with ±15% it passes. A load of 412 rows ($-58.9\%$) fails any sensible tolerance. The
 median is used rather than the mean so one unusual day (the 870) does not move the baseline much.
 
+Why compare with history at all, rather than a fixed rule like "at least 900 rows"? Because "normal" moves. A growing
+business has more orders each month, weekends are quieter than weekdays, and a fixed threshold is either too loose in
+busy months or fires every Sunday. A baseline built from recent loads moves with the business. Why does the median's
+robustness matter here? If one day was an outage with 0 rows, the mean of the last 7 days would drop by about 150 rows (from 989 to 843 if it replaced the 1,021),
+making tomorrow's normal 1,000 look like a jump, while the median would barely move.
+
 **Block or warn.** A blocking check works as a <Term id="circuit-breaker">circuit breaker</Term>: today's data is
 not published, and every table downstream keeps yesterday's version. Stale but correct is better than fresh but
 wrong, so block on failures that make numbers wrong (duplicates, a missing column, impossible values). Warn on
 failures that only make data unusual (a quiet day, a late feed, more empty emails): publish, and alert the owner.
 Blocking too often trains people to ignore the alarms and teaches the business that the data is never current.
 
+Keep the two severities apart by asking what a reader would conclude from the published table. With duplicated
+orders, revenue is simply too high: any conclusion drawn from it is wrong, so block. With a quiet day of 902 rows,
+revenue is low but *true*: readers might be surprised, but they are not misled, so warn. The question is never "is
+this unusual?" but "would publishing this make someone believe something false?"
+
 **Lineage decides the blast radius.** `orders_clean` is built from `orders_raw` and feeds `daily_revenue` (and a
 dashboard) and `features` (and a churn model). When a check fails, lineage answers two questions: what upstream
 could have caused it, and what downstream is affected. Lineage tools build this graph from SQL and job definitions.
 
+Why does a graph help so much in an incident? Without it, a wrong number on the dashboard starts a hunt through every
+job that might touch it. With it, you walk the arrows backwards from the dashboard to `daily_revenue` to
+`orders_clean` to `orders_raw`, checking each step, and you walk forwards from the failed table to warn every owner
+whose dashboard or model used it, including the churn model nobody would otherwise have thought of.
+
 **Unit tests and data tests catch different things.** A unit test runs your transform on hand-written rows
 before you deploy, so it catches bugs in your code. A data test runs on the real data every time, so it catches
 changes in your inputs. A pipeline needs both.
+
+Why can neither replace the other? Unit tests run on rows you chose, so they can only test cases you thought of: the
+lesson's weak test passes `"UK"` because nobody wrote a case for it. Data tests run on whatever arrives, so they catch
+the cases nobody thought of, but only after deployment, when the bad code may already have run. Code bugs are cheapest
+to catch before deploying; input surprises can only be caught when they arrive.
 
 </Section>
 
@@ -157,6 +190,15 @@ into a SQL query that returns the offending rows and runs it after every build. 
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: a pipeline can be green and still publish wrong data, so we check the table itself on every
+run: schema, uniqueness, ranges, freshness, volume and nulls, each aimed at one real failure. Volume is compared with
+the median of recent loads, which follows the business and ignores one odd day, and tolerances are tuned so normal
+quiet days pass. A failed check either blocks publishing (when the numbers would be wrong) or warns (when they are
+only unusual). Lineage then shows where a failure could have started and which tables, dashboards and models it
+reaches. Unit tests guard our code before deployment; data tests guard against our inputs on every run.
+
+In short:
 
 - Pipelines can be green and wrong: check the data itself on every run (schema, uniqueness, ranges, freshness,
   volume, nulls).

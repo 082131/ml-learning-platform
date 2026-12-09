@@ -102,6 +102,74 @@ export const questions: QuizQuestion[] = [
     hint: 'Add the two column chunks the query needs and the footer the reader uses to find them.',
     explain: '845 + 12,043 + 3,686 = 16,574 bytes, out of a 125,779-byte file.',
   },
+  {
+    id: 'lake-vs-lakehouse-crash',
+    type: 'choice',
+    prompt:
+      'A job writing 20 new Parquet files crashes after file 12. What does a reader see in a plain lake, and in a Delta Lake table?',
+    options: [
+      {
+        text: 'Lake: the old files plus 12 new ones (a partial write). Delta: the old version, because no commit lists the new files yet',
+        correct: true,
+        explain: 'The table log is what makes the write atomic: files only count once a commit names them.',
+      },
+      {
+        text: 'Both show only the old data, because Parquet files are atomic',
+        correct: false,
+        explain: 'Each file is written fully or not, but a table made of many files has no such guarantee without a log.',
+      },
+      {
+        text: 'Both show all 20 files, because the job will be retried',
+        correct: false,
+        explain: 'Files 13 to 20 do not exist yet. The question is whether readers see the 12 that do.',
+      },
+    ],
+  },
+  {
+    id: 'partition-wrong-column',
+    type: 'choice',
+    prompt:
+      'A table is partitioned by day. Most queries filter by country and read all days. What does partitioning buy those queries?',
+    options: [
+      {
+        text: 'Almost nothing: pruning only uses the partition column, so every day’s file is opened anyway, each with its own footer',
+        correct: true,
+        explain: 'Partition by the column most queries filter on. Here, files partitioned by country would help more.',
+      },
+      {
+        text: 'A large saving, because partitioned tables are always faster',
+        correct: false,
+        explain: 'The explorer’s SELECT * over 30 days read more bytes partitioned (3.78 MB) than as one file (3.33 MB).',
+      },
+      {
+        text: 'Queries fail unless they filter by day',
+        correct: false,
+        explain: 'They run fine; they just cannot skip any files.',
+      },
+    ],
+  },
+  {
+    id: 'two-savings',
+    type: 'choice',
+    prompt: 'Which pairing of idea and what it skips is right?',
+    options: [
+      {
+        text: 'Columnar storage skips columns inside each file; partitioning skips whole files by a column’s value',
+        correct: true,
+        explain: 'They combine: a partitioned Parquet table can skip both unneeded columns and unneeded days.',
+      },
+      {
+        text: 'Columnar storage skips rows; partitioning skips columns',
+        correct: false,
+        explain: 'Columns are skipped within files, and whole files (groups of rows) are skipped by partition.',
+      },
+      {
+        text: 'Both skip the same thing; partitioning is just another name for columnar storage',
+        correct: false,
+        explain: 'A CSV folder can be partitioned, and a single Parquet file is columnar: they are separate ideas.',
+      },
+    ],
+  },
 ];
 
 export const pruneExercise: Exercise = {

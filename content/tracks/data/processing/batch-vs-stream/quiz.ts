@@ -96,6 +96,61 @@ export const questions: QuizQuestion[] = [
     ],
     explain: 'Assign by event time, count or drop, advance the watermark, then finalize what it covers.',
   },
+  {
+    id: 'window-start',
+    type: 'numeric',
+    prompt: 'With 5-minute tumbling windows, at which minute does the window holding an event at minute 19 start?',
+    answer: 15,
+    tolerance: 0,
+    hint: 'floor(19 / 5) × 5',
+    explain: '19 / 5 = 3.8, floor 3, times 5 = 15. The event belongs to [15, 20).',
+  },
+  {
+    id: 'watermark-stalls',
+    type: 'choice',
+    prompt:
+      'A stream has emitted every window up to minute 20. Then the source goes quiet for an hour: no events at all. What happens to the window [20, 25)?',
+    options: [
+      {
+        text: 'It stays open, because the watermark only moves when new events raise the largest event time seen',
+        correct: true,
+        explain: 'The watermark is driven by event times, not the wall clock. Without new events, nothing pushes it past 25.',
+      },
+      {
+        text: 'It is emitted at real minute 25 plus the allowed lateness',
+        correct: false,
+        explain: 'That would be a processing-time timer. The lesson’s watermark is computed only from events seen.',
+      },
+      {
+        text: 'It is dropped as late',
+        correct: false,
+        explain: 'Windows are not dropped; events are. The window simply waits.',
+      },
+    ],
+  },
+  {
+    id: 'lateness-tradeoff',
+    type: 'choice',
+    prompt:
+      'A fraud model needs a "transactions in the last 5 minutes" feature within 1 minute of each window ending. Some events arrive up to 10 minutes late. What does that force you to accept?',
+    options: [
+      {
+        text: 'A small allowed lateness, so some late transactions are missing from the feature',
+        correct: true,
+        explain: 'The 1-minute deadline caps the lateness. Completeness is traded for freshness; count the dropped events.',
+      },
+      {
+        text: 'An allowed lateness of 10 minutes, so nothing is dropped',
+        correct: false,
+        explain: 'Then each window would be emitted about 10 minutes after it ends, far past the 1-minute deadline.',
+      },
+      {
+        text: 'Windowing by arrival time, which removes lateness',
+        correct: false,
+        explain: 'That moves delayed events into the wrong windows, so the feature would mean something different every day.',
+      },
+    ],
+  },
 ];
 
 export const lateExercise: Exercise = {

@@ -102,6 +102,61 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'accounting-check',
+    type: 'numeric',
+    prompt:
+      'For one day, raw has 1,240 rows, 1,198 were loaded and 31 were quarantined. How many rows broke the "nothing lost silently" property?',
+    answer: 11,
+    tolerance: 0,
+    hint: 'raw(d) should equal loaded(d) + quarantined(d).',
+    explain: '1,198 + 31 = 1,229, so 1,240 − 1,229 = 11 rows vanished without a reason. Find the step that drops instead of quarantining.',
+  },
+  {
+    id: 'which-property-breaks',
+    type: 'choice',
+    prompt:
+      'A teammate changes the training join from `snapshot_day < prediction_day` to `<=` "to use fresher data". Which property breaks, and how does the test show it?',
+    options: [
+      {
+        text: 'No future in training: rows now use the snapshot written at the end of the prediction day, and the snapshot-day check fails',
+        correct: true,
+        explain: 'The end-of-day snapshot includes events after the prediction. The test that every snapshot_day < prediction_day catches it.',
+      },
+      {
+        text: 'Idempotence: rerunning a day now gives different results',
+        correct: false,
+        explain: 'Reruns still give the same (leaky) result. The broken guarantee is about time, not repetition.',
+      },
+      {
+        text: 'Nothing: fresher features are always better',
+        correct: false,
+        explain: 'Fresher than the prediction moment means information the model will not have in production.',
+      },
+    ],
+  },
+  {
+    id: 'raw-enables-backfill',
+    type: 'choice',
+    prompt: 'Why does landing raw data unchanged come first in the pipeline, before any validation?',
+    options: [
+      {
+        text: 'So a corrected rule or transform can rebuild any past day without calling the source again',
+        correct: true,
+        explain: 'Backfills replay from raw. If only cleaned data were kept, a wrong rule would have destroyed what you need to fix it.',
+      },
+      {
+        text: 'Because validation is faster on raw files',
+        correct: false,
+        explain: 'Speed is not the reason. Keeping an untouched copy is what makes mistakes recoverable.',
+      },
+      {
+        text: 'So the model can train on raw data',
+        correct: false,
+        explain: 'Models train on validated, point-in-time features. Raw data is the source for rebuilding them.',
+      },
+    ],
+  },
 ];
 
 export const loadDayExercise: Exercise = {

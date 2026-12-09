@@ -94,6 +94,62 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'asof-number',
+    type: 'numeric',
+    prompt:
+      'Customer A ordered on days 2, 5, 9, 12, 13 and 20. With a 7-day window, what is orders_7d for a prediction at the start of day 21?',
+    answer: 1,
+    tolerance: 0,
+    hint: 'Use the snapshot from the end of day 20: count orders with 13 < d ≤ 20.',
+    explain: 'The window is days 14 to 20 (13 < d ≤ 20). Only the order on day 20 falls in it; 12 and 13 are now too old.',
+  },
+  {
+    id: 'why-test-misses-leak',
+    type: 'choice',
+    prompt:
+      'A churn model built with a latest-value join scores AUC 0.95 on a clean random test split, then 0.70 in production. Why did the test split not warn you?',
+    options: [
+      {
+        text: 'The test rows were built with the same leaky join, so the model’s use of future values worked on them too',
+        correct: true,
+        explain: 'A test set measures performance on data built like the training data. Only point-in-time joins make it resemble production.',
+      },
+      {
+        text: 'Random splits always overestimate AUC by about 0.25',
+        correct: false,
+        explain: 'There is no fixed gap. This one comes from leaked future information present in both train and test.',
+      },
+      {
+        text: 'The production data is wrong',
+        correct: false,
+        explain: 'Production is the only place where the future is truly unknown. The training data was the wrong one.',
+      },
+    ],
+  },
+  {
+    id: 'psi-units-bug',
+    type: 'choice',
+    prompt:
+      'Serving starts reporting basket value in cents while training used euros. What do you expect from the PSI between training and serving?',
+    options: [
+      {
+        text: 'A very large PSI, because almost every serving value lands in the top training bin',
+        correct: true,
+        explain: 'Values 100× larger all fall above the training range, so the bin shares change drastically.',
+      },
+      {
+        text: 'A PSI near 0, because the shape of the distribution is the same',
+        correct: false,
+        explain: 'PSI compares shares in the training bins, which are fixed in euros. The shape moved entirely to the top bin.',
+      },
+      {
+        text: 'A negative PSI, because the values went up',
+        correct: false,
+        explain: 'Every PSI term is a product of two factors with the same sign, so the PSI is never negative.',
+      },
+    ],
+  },
 ];
 
 export const asOfExercise: Exercise = {

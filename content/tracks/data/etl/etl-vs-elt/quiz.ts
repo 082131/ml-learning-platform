@@ -95,6 +95,62 @@ export const questions: QuizQuestion[] = [
     explain:
       'In ELT the raw data lands first; validation and the transform are SQL that runs on it inside the warehouse.',
   },
+  {
+    id: 'rule-fixed-rerun',
+    type: 'choice',
+    prompt:
+      'A rule wrongly quarantined every order from DE for a week. The source API only returns the last 24 hours. Which design lets you recover the week?',
+    options: [
+      {
+        text: 'ELT: the raw rows are still in raw_orders, so fixing the rule and rerunning the SQL rebuilds orders',
+        correct: true,
+        explain: 'The raw copy in the warehouse is the whole point. ETL would need to extract again, and the API no longer has that week.',
+      },
+      {
+        text: 'ETL: the transform is in Python, which is easier to fix',
+        correct: false,
+        explain: 'Fixing the code is easy in both. Recovering the data needs a raw copy, which ETL does not keep in the warehouse.',
+      },
+      {
+        text: 'Neither: quarantined rows are lost',
+        correct: false,
+        explain: 'Quarantined rows are kept with a reason, and ELT also keeps every raw row.',
+      },
+    ],
+  },
+  {
+    id: 'rule-order',
+    type: 'choice',
+    prompt:
+      'A record has amount "" (empty). Which reason does the lesson’s pipeline quarantine it with, and why that one?',
+    options: [
+      {
+        text: '"required", because the required check runs first and the reason is the first rule broken',
+        correct: true,
+        explain: 'Running required before format means the reason says "missing", not the misleading "bad format".',
+      },
+      {
+        text: '"format", because an empty string is not digits',
+        correct: false,
+        explain: 'It would fail format too, but the required check runs earlier and reports first.',
+      },
+      {
+        text: 'None: empty strings count as 0',
+        correct: false,
+        explain: 'CSV has no NULL, so empties arrive as "" and the required rule catches them.',
+      },
+    ],
+  },
+  {
+    id: 'silent-cents',
+    type: 'numeric',
+    prompt:
+      'With validation off, record 1006 (NO, 15.00) arrives as 4550 cents. NO revenue becomes 4562.0. What should it have been?',
+    answer: 27,
+    tolerance: 0.001,
+    hint: 'Look at the revenue table: NO is orders 1003 and 1006.',
+    explain: '12.00 + 15.00 = 27.00. The 4550 replaced 15.00 silently; the range rule (at most 1000) would have quarantined it.',
+  },
 ];
 
 export const splitExercise: Exercise = {

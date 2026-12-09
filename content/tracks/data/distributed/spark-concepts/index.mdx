@@ -16,6 +16,17 @@ is where distributed jobs spend most of their time.
 If one candidate gets most of the votes, their desk is swamped while the others sit idle, and the count is only
 finished when that desk is. That is <Term id="data-skew">data skew</Term>.
 
+**Why we need this.** Adding machines only helps if the work actually spreads across them. A Spark job on 100
+machines can still take hours if it shuffles more than it needs or if one key lands most of the data on one task. The
+usual first reaction, "add more machines", does nothing for either problem, so knowing where the time goes is what
+turns a slow job into a fast one, and often a large bill into a small one.
+
+**The chain of this lesson.** We start with partitions, because splitting the data is what lets many cores work at
+once. Some steps work on each partition alone (narrow), and some need equal keys together (wide), which forces a
+shuffle and a new stage. Shuffles are expensive, so we see the two tricks that shrink or avoid them, partial
+aggregation and broadcast joins. The chain ends with the rule that a stage waits for its slowest task, which explains
+why skew hurts and why more partitions cannot cure it.
+
 </Section>
 
 <Section kind="technical" title="Partitions, stages and shuffles">
@@ -30,6 +41,11 @@ one place, so the job is cut in two: tasks write their records out by key, and a
 range each. Each record goes to shuffle partition $\text{hash}(\text{key}) \bmod N$, where $N$ is
 `spark.sql.shuffle.partitions` (200 by default).
 
+Why a hash and not, say, alphabetical ranges? The hash turns any key into a number that looks random, so keys spread
+roughly evenly over the $N$ partitions without Spark first having to scan the data to see which keys exist. And
+because the hash of a key is always the same number, every task, on every machine, sends customer C1's records to the
+same partition without talking to the others. That agreement is exactly what makes equal keys meet.
+
 **Cost.** A shuffle writes every record to disk, sends it over the network and reads it again. Two tricks avoid
 some of that:
 
@@ -39,6 +55,13 @@ some of that:
 - **<Term id="broadcast-join">Broadcast join</Term>.** When one side of a join is small, Spark copies it to every
   executor and joins each partition of the big side in place: no shuffle at all.
 
+Why do these two tricks work? Both reduce how much crosses the network. Partial aggregation works because a sum of
+sums is the sum: Oslo's total is the same whether you add 1,000 orders at one desk or add three subtotals of
+partial sums. It does not work for every operation: a median cannot be built from per-partition medians, so it needs
+the full shuffle. A broadcast join works because copying a small table (say 10 MB of customers) to 50 executors moves
+far less data than shuffling a 2 TB orders table. Keep the two apart by which operation they help: partial
+aggregation shrinks group-bys, broadcasting removes the shuffle from joins.
+
 **Stage time is set by the slowest task.** In the lesson's model each record costs one time unit and a stage ends
 when its last task does. With even keys and 4 shuffle partitions, a shuffle join's second stage reads 8, 4, 4 and 8
 records: 8 units. With skew (customer C1 has 14 of 24 orders) it reads 4, 2, 2 and 16: the stage takes twice as
@@ -47,6 +70,11 @@ long while three tasks sit idle, and in real jobs the overloaded task may run ou
 **Why more partitions do not fix skew.** All records with the same key hash to the same partition. Raising $N$
 spreads the other keys more thinly; C1's 14 orders still land in one task. Hash collisions also matter: with 6 keys
 and 6 partitions, two keys share a partition and two partitions are empty.
+
+So what does fix skew? Changing the key, not the cluster. One common trick is *salting*: add a random number from 0
+to 9 to C1's key, so its 14 orders spread over up to 10 partitions, sum each piece, then add the 10 pieces in a
+small second step. Another is to handle the hot key separately (for example, broadcast its few matching rows). Both
+work because they break the one-key-one-partition rule that made the skew in the first place.
 
 <Callout kind="simplification">
   The time model ignores real costs such as task start-up, network and disk speed, and serialization, and assumes
@@ -161,6 +189,15 @@ prints the physical plan; read it from the bottom up. Each `Exchange` is a shuff
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: Spark splits data into partitions and runs one task per partition, so narrow steps such as
+filters run in parallel within one stage. Group-bys and joins need equal keys together, so records are shuffled to
+partition $\text{hash}(\text{key}) \bmod N$, which costs disk, network and a new stage. Partial aggregation shrinks
+that shuffle for sums and counts, and a broadcast join removes it when one side is small. Because a stage ends only
+when its slowest task does, one hot key slows the whole job, and since one key always lands in one partition, the
+cure is to change the key (salting, separate handling), not to add partitions or machines.
+
+In short:
 
 - Spark splits data into partitions and runs one task per partition in parallel; narrow steps stay in one stage.
 - Group-bys and joins shuffle records by $\text{hash}(\text{key}) \bmod N$; each shuffle is an `Exchange` in the plan

@@ -15,6 +15,18 @@ window jams. Sometimes you trip and have to start over.
 A good ingestion job expects all three. It waits and retries when asked, gives up loudly when the window stays
 shut, and, most importantly, can start over without ending up with two copies of the first shelves.
 
+**Why we need this.** Every table downstream is only as good as the copy that fed it. An ingestion job that hammers
+an API gets blocked; one that retries a "not authorized" error forever hangs a pipeline all night; one that appends
+on every rerun quietly doubles last week's orders, and every revenue chart and every training set built from that
+table doubles with it. None of these failures look dramatic in the job itself, which is why the rules have to be
+built in from the start.
+
+**The chain of this lesson.** We start with paging, because an API hands out data in pieces and the job must follow
+the chain of pages to the end. Each request can fail, so the status code tells us *whether* to retry, and exponential
+backoff tells us *how long* to wait. Retries and crashes mean pages get written more than once, which leads to the
+central idea: idempotent writes, which make a rerun harmless. Finally, the landed data needs a format and a schema
+check, because the source can change shape without warning.
+
 </Section>
 
 <Section kind="technical" title="Pages, retries and writes you can repeat">
@@ -23,15 +35,28 @@ shut, and, most importantly, can start over without ending up with two copies of
 the API says there is none. The lesson's API holds 23 records, so with 5 per page there are 5 pages
 (5 + 5 + 5 + 5 + 3), and with 10 per page there are 3 (10 + 10 + 3).
 
+Why does the job follow `next_page` instead of computing the page numbers itself? Because the API is the only one who
+knows when the data ends, and many APIs use an opaque *cursor* (a token like `"eyJpZCI6MTV9"`) rather than a page
+number. Following the pointer works for both and stops exactly when the API says there is nothing more.
+
 **Status codes say whether to retry.** Every HTTP response has a status code. 200 means success. 429 means "too
 many requests": the server is rate limiting you and often sends a `Retry-After` header with the seconds to wait.
 500, 502, 503 and 504 mean the server failed, usually briefly. These are worth retrying. A 400 (bad request),
 401 (not authorized) or 404 (not found) will fail the same way every time, so retrying only wastes time.
 
+Keep the two families apart by asking "could the same request succeed in a minute?". A 503 means the server is
+overloaded *right now*: yes. A 401 means your key is wrong: the key will still be wrong in a minute, so no. Retrying
+the second kind only delays the moment someone sees the real error.
+
 **Exponential backoff.** Between retries the job waits $2^{\text{attempt}}$ seconds, counting attempts from 0:
 1 s, then 2 s, then 4 s. That is <Term id="exponential-backoff">exponential backoff</Term>. A page that fails
 twice and then succeeds costs 1 + 2 = 3 seconds. When the server says how long to wait, its answer wins. After
 the last allowed retry the job raises an error instead of trying forever.
+
+Why double the wait instead of retrying every second? A server that is struggling needs room to recover. If a thousand
+clients all retry every second, they keep it overloaded; doubling the wait backs off quickly (1, 2, 4, 8, 16 seconds)
+so the total pressure drops. Why stop eventually? A job that retries forever looks "running" on every dashboard while
+loading nothing; failing loudly after a set number of tries hands the problem to a person or an alert.
 
 **Writes you can repeat.** Jobs get rerun: a worker crashes, a machine restarts, someone runs yesterday again.
 A write is <Term id="idempotent">idempotent</Term> when running it twice leaves the same table as running it
@@ -43,6 +68,11 @@ once. Appending rows is not: a rerun after a crash that followed page 3 writes p
 | Append | 15 + 23 = 38 rows, ids 1 to 15 twice |
 | Upsert by id | 23 rows, each id once |
 
+Why not just make sure jobs never crash? Because you cannot: machines restart, networks drop, people rerun a day by
+hand. Idempotence accepts that and makes the *outcome* independent of how many times a run happened. Keep *retrying a
+request* and *rerunning a job* apart: retries happen inside one run and only repeat a request; reruns repeat the
+writes, which is where duplicates come from. Backoff solves the first, upserts solve the second.
+
 **Formats for landing data.** Keep the raw responses as they came, then convert. JSON keeps nesting and basic
 types, so it is the natural landing format for API data (as JSON Lines, one record per line). CSV suits flat
 exports but stores no types. Parquet is where the data should end up for analysis: typed, compressed and
@@ -52,6 +82,11 @@ columnar, as the [SQL and formats lesson](#/learn/data/python-sql/formats-sql-in
 <Term id="schema-drift">schema drift</Term>. Check each batch against the schema you expect. A new field you do not
 use can load with an alert; a missing or retyped field you rely on should stop the load, or send the records to a
 [quarantine](#/learn/data/etl/etl-vs-elt).
+
+Why land the raw responses before converting? Because conversion is where your own bugs live. If the conversion is
+wrong, raw JSON lets you fix the code and rebuild the typed tables without calling the API again, which may be slow,
+rate-limited or unable to return old data at all. The raw copy is the receipt; the typed tables are what you build
+from it.
 
 </Section>
 
@@ -158,6 +193,15 @@ This check compares each record with the expected columns and types, and reports
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: an API hands out data a page at a time, so the job follows the `next_page` pointer until it
+runs out. Any request can fail, and the status code says whether a retry can help: 429 and 5xx yes, 4xx no; when
+it can, exponential backoff (or the server's `Retry-After`) spaces the attempts, and a limit turns endless waiting
+into a loud failure. Because retries and reruns mean pages get written again, every write is idempotent: an upsert by
+id leaves the same table however many times it runs. The raw responses are landed as received, converted to typed
+tables afterwards, and checked against the expected schema, since sources change without warning.
+
+In short:
 
 - Follow the API's `next_page` pointer until it runs out; set a timeout on every request.
 - Retry only temporary failures (429, 5xx), with exponential backoff or the server's `Retry-After`, and a limit.

@@ -17,6 +17,18 @@ service computes it again in Java, the two recipes drift apart: one excludes ref
 <Term id="training-serving-skew">training-serving skew</Term>. The fix is one recipe, a
 <Term id="feature-pipeline">feature pipeline</Term> whose definitions feed both training and serving.
 
+**Why we need this.** This is where the whole track pays off for ML. A model learns the relationship between its
+features and its label as they appeared in training. If training features secretly contained the future, the model
+learned a relationship that cannot exist at prediction time; if serving computes features differently, the model is
+fed inputs it never learned from. Either way the offline metrics look great and production disappoints, and nothing
+in the code raises an error.
+
+**The chain of this lesson.** We start with history: feature tables must keep every day's value, because a training
+row needs the value *as it was*. Each training row has a prediction moment, and the as-of join picks the latest
+snapshot strictly before it; the two common wrong joins show what happens otherwise. Then we turn to the second
+kitchen: computing a feature once, in one definition, for both training and serving. A distribution check (PSI)
+closes the chain by catching the skew that slips through anyway.
+
 </Section>
 
 <Section kind="technical" title="Snapshots, as-of joins and distribution checks">
@@ -36,6 +48,11 @@ $$
 where $W$ is the window in days. Customer A ordered on days 2, 5, 9, 12, 13 and 20, so with $W = 7$ the prediction at
 the start of day 14 gets the orders on days 9, 12 and 13: 3.
 
+Read the formula as a recipe. The prediction happens at the start of day $t$, so the newest finished snapshot is the
+one written at the end of day $t - 1$. That snapshot counts the orders $d$ in the $W$ days ending on day $t - 1$:
+$d \le t - 1$ (nothing from the prediction day or later) and $d > t - 1 - W$ (nothing older than the window). For day
+14 with $W = 7$: $6 < d \le 13$, which keeps days 9, 12 and 13 and drops 2 and 5 (too old) and 20 (in the future).
+
 This lookup is an **as-of join**: for each example, take the newest row at or before a time, per key. pandas calls it
 `merge_asof`, Spark and warehouses express it with a window function, and a
 <Term id="feature-store">feature store</Term> does it for you when it builds a training set.
@@ -51,6 +68,12 @@ This lookup is an **as-of join**: for each example, take the newest row at or be
 Both are forms of [data leakage](#/learn/ml/classical/splits-leakage), and both are invisible in offline evaluation,
 because the test set is built the same leaky way.
 
+Why can't a good test split catch this? A test set only measures how well the model handles data *built like its
+training data*. If both are built with the leaky join, the test rows also contain the future, so the model's cheat
+works on them too, and the score is high. The leak only shows up in production, where the future really is unknown.
+Keep the two leaks apart by *where* the extra information comes from: the same-day join leaks the hours after the
+prediction on the same day; the latest join leaks every day up to today.
+
 **Detecting skew.** Log the features the service actually used, then compare their distribution with the training
 set's. The <Term id="population-stability-index">population stability index</Term> does this for one feature: split
 the training values into bins, compute the share $e_i$ of training values and $a_i$ of serving values in each bin, and
@@ -63,9 +86,20 @@ $$
 A common rule of thumb reads under 0.1 as stable, 0.1 to 0.25 as worth investigating, and above 0.25 as a major
 shift. It cannot tell a bug from a real change in customers, but it tells you where to look.
 
+A worked case with two bins: training has 50% of values in each ($e = 0.5, 0.5$), serving has 60% and 40%
+($a = 0.6, 0.4$). The PSI is $0.1 \ln(1.2) + (-0.1) \ln(0.8) = 0.018 + 0.022 = 0.040$: stable. Each term is
+"how much the share changed" times "how surprising that change is"; both factors have the same sign, so every term is
+positive and the PSI only grows as bins drift apart. A feature reported in cents instead of euros moves almost every
+value into the top bin, so its PSI is huge, which is exactly the kind of bug it is good at catching.
+
 **Batch or streaming features.** A nightly job is simple and fine for slow features (orders last year). Features
 whose value changes within minutes and matters at decision time (failed payments in the last 10 minutes, for fraud)
 need a [streaming pipeline](#/learn/data/processing/batch-vs-stream) writing to an online store. Many systems mix both.
+
+Keep the *offline* and *online* stores apart by the question each answers. The offline store answers "what was this
+value on any past day?", so it keeps history and feeds training. The online store answers "what is the value right
+now?", in milliseconds, so it keeps only the latest value and feeds serving. One definition writes to both, which is
+what keeps the two answers consistent.
 
 </Section>
 
@@ -180,6 +214,15 @@ code; one forgot to exclude refunds; one reports cents instead of euros:
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: a model works in production only if its training features looked exactly like its serving
+features. Feature tables therefore keep every day's snapshot, and each training row is joined as of its prediction
+moment, to the latest snapshot strictly before it. Same-day and latest-value joins leak the future, and since the test
+set is built the same way, offline metrics cannot reveal it. Computing a feature twice in two systems creates skew, so
+one definition feeds both the offline store (history, for training) and the online store (latest value, for serving).
+Logging served values and comparing distributions with PSI catches the skew that still slips through.
+
+In short:
 
 - Training rows must use only data that existed at their prediction moment: join each to the latest snapshot
   strictly before it (an as-of join).

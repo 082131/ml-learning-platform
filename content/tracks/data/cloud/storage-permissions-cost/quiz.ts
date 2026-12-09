@@ -90,6 +90,62 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'query-cost-number',
+    type: 'numeric',
+    prompt:
+      'At 5 USD per TB read, a dashboard runs 200 queries a day for 30 days, each reading 50 GB. What is the monthly query cost in USD?',
+    answer: 1500,
+    tolerance: 0,
+    hint: 'queries × days × TB per query × 5',
+    explain: '200 × 30 × 0.05 TB × 5 USD = 1,500 USD. Halving the bytes per query halves it, without removing a query.',
+  },
+  {
+    id: 'deny-wins',
+    type: 'choice',
+    prompt:
+      'A job’s role allows s3:* on the whole bucket. A bucket policy explicitly denies DeleteObject on raw/. The job tries to delete raw/2026-10-01.json. What happens?',
+    options: [
+      {
+        text: 'Denied: an explicit deny wins over any allow',
+        correct: true,
+        explain: 'Deny is checked first. That is what lets one statement protect raw data however broad other grants become.',
+      },
+      {
+        text: 'Allowed: s3:* includes DeleteObject',
+        correct: false,
+        explain: 'The allow does match, but an explicit deny overrides it.',
+      },
+      {
+        text: 'Allowed: the more specific statement wins',
+        correct: false,
+        explain: 'IAM does not rank by specificity. Any matching explicit deny ends the evaluation.',
+      },
+    ],
+  },
+  {
+    id: 'archive-trap',
+    type: 'choice',
+    prompt:
+      'Moving all data older than one month to archive cuts the storage line the most. Why can it be the wrong choice for a table dashboards query in full every day?',
+    options: [
+      {
+        text: 'Archived objects must be restored before they can be read, so those queries cannot run (and restores cost time and fees)',
+        correct: true,
+        explain: 'Pick the storage class from how often data is read. Better still, stop full scans so old data really is cold.',
+      },
+      {
+        text: 'Archive costs more per GB-month than standard',
+        correct: false,
+        explain: 'Archive is the cheapest to keep. Its cost is in reading.',
+      },
+      {
+        text: 'Archive deletes data after 90 days',
+        correct: false,
+        explain: 'Storage classes do not delete data; lifecycle rules can, if you configure them to.',
+      },
+    ],
+  },
 ];
 
 export const unusedExercise: Exercise = {

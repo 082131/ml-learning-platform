@@ -17,6 +17,18 @@ The second question is speed. To find Linus's orders you could read every order 
 With five orders that is fine. With five hundred million it is not, and an <Term id="database-index">index</Term>
 lets the database jump straight to the right orders instead.
 
+**Why we need this.** Why not just copy the customer's name and city onto every order and skip joins? Because copies
+drift apart. If Ada moves city, every order that carries a copy must be updated, and missing one leaves the data
+contradicting itself. Storing each fact once and pointing at it keeps the data consistent, and joins are the price:
+whenever a question needs both lists, we have to match them up again. Since almost every real question ("revenue per
+city", "features per user") crosses tables, joins and the indexes that make them fast are everyday tools.
+
+**The chain of this lesson.** We start with keys, the numbers that let one table point at another. A join uses those
+pointers to pair rows, and the join type decides what happens to rows with no partner. Two rules (NULL matches
+nothing, and a match can repeat a row) then explain every surprising row count. With correct results settled, we turn
+to speed: an index keeps keys sorted so the database can skip most of the table, and the query plan shows whether it
+actually did.
+
 </Section>
 
 <Section kind="technical" title="Keys, joins and indexes">
@@ -26,6 +38,10 @@ lets the database jump straight to the right orders instead.
 <Term id="foreign-key">foreign key</Term>, `customer_id`, which must hold an existing customer's `id` or
 <Term id="sql-null">NULL</Term> (unknown). One customer can have many orders, so the link sits on the orders
 side.
+
+Why does the link sit on the orders side? Each order has exactly one customer, so one column on `orders` can hold
+it. A customer has *many* orders, so putting order numbers on `customers` would need an unknown number of columns.
+"The many side points to the one side" is the general rule, and it is why `orders.customer_id` is the foreign key.
 
 <Code example={schemaSql} title="schema.sql" />
 
@@ -45,6 +61,13 @@ Two rules explain every edge case:
 - **A match can repeat a row.** Ada has two orders, so she appears twice in every join. A join's row count is the
   number of matching pairs, not the size of either table.
 
+Count the rows yourself to see both rules at work. The five orders are Ada's two (30 and 12), Grace's 8, Linus's 45
+and guest order 105. Four orders have a customer, so the inner join has 4 rows: Ada appears twice, Grace and Linus
+once each. The left join starts from customers and adds Margaret with NULL order columns, giving 5. The full outer
+join also adds order 105 with NULL customer columns, giving 6. Keep *left* and *inner* apart by the question they
+answer: inner asks "which orders have a known customer?", left asks "what did each customer order, including
+nothing?".
+
 **Indexes.** Without help, `WHERE customer_id = 3` must read all $n$ rows: a
 <Term id="full-table-scan">full table scan</Term>. An index keeps `(customer_id, row)` pairs sorted, so the
 database can binary search it. Each probe halves the range that could hold the first match, so finding it takes
@@ -57,6 +80,13 @@ $$
 For $n = 1{,}000{,}000$ that is 1,000,000 reads against about $20 + 2$ for a customer with one order, since
 $2^{20} = 1{,}048{,}576$.
 
+Why does sorting help so much? It is the same trick as finding a word in a dictionary. You open in the middle; if
+your word comes later, you can ignore the whole first half. Each look halves what is left, so a million entries
+shrink to one in about 20 looks. An unsorted list gives you no such clue: any entry could be the one, so you must
+check them all. The price is paid on writes: every insert must also put its key in the right place in the index, so
+indexes speed up reads and slow down writes a little, which is why you add them for the columns you filter and join
+on, not for every column.
+
 **Query plans.** SQL describes the result, not the method. The database's planner chooses a
 <Term id="query-plan">query plan</Term>, and `EXPLAIN QUERY PLAN` shows it:
 
@@ -65,6 +95,11 @@ $2^{20} = 1{,}048{,}576$.
 Run against our `orders` table with SQLite 3.45, the plan's detail line is
 `SEARCH orders USING INDEX idx_orders_customer (customer_id=?)`. After `DROP INDEX idx_orders_customer` the same
 query's plan is `SCAN orders`: every row is read.
+
+Why look at the plan instead of trusting the index? Because the planner decides, not you. If the table is tiny, or
+the filter matches most rows anyway, reading everything can be cheaper than jumping through the index, so the planner
+may ignore it. The plan is the only way to know which method was used, which makes it the first thing to read when a
+query is slow.
 
 <Callout kind="simplification">
   The experiment models an index as a sorted Python list. Real databases use B-trees: each node holds hundreds
@@ -187,6 +222,15 @@ Margaret NULL, not 0. Wrap it as `COALESCE(SUM(o.amount), 0)` when you want zero
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: storing each fact once keeps data consistent, so tables point at each other with keys, and
+joins match the pointers back up. The join type decides what happens to rows without a partner: inner drops them,
+left keeps every left row, full outer keeps both sides. Two rules explain every row count: NULL matches nothing, so
+an order with no customer never pairs, and a key with several matches repeats its row. Then speed: an index keeps
+keys sorted so a lookup halves the search at every probe, about $\log_2 n$ probes instead of $n$ reads, and the
+query plan shows whether the planner actually used it.
+
+In short:
 
 - A primary key identifies a row; a foreign key points at another table's primary key, or is NULL.
 - `INNER JOIN` keeps matched pairs, `LEFT JOIN` adds unmatched left rows, `FULL OUTER JOIN` adds unmatched rows

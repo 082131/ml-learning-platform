@@ -16,6 +16,18 @@ Writing data down means choosing a file format. <Term id="csv-format">CSV</Term>
 tool opens. <Term id="json-format">JSON</Term> is what web APIs speak. <Term id="parquet">Parquet</Term> is a
 compressed, column-by-column format built for analysis. Each one is the right choice somewhere.
 
+**Why we need this.** A production database can hold billions of rows on another machine. Pulling all of it into
+pandas to answer "sales per city" would take minutes, fill your memory and move gigabytes over the network for an
+answer that fits in three lines. Letting the database compute close to the data sends back only those three lines.
+File formats matter for the same reason from the other side: the format you write decides how big the file is, how
+fast the next system can read it, and whether it still knows that a column was a date.
+
+**The chain of this lesson.** We start with the table's schema, because it is the promise that makes queries
+possible (every row has the same typed columns). Then we follow one `SELECT` through the order the database really
+runs it in, which explains why a filter can change a group total. With that, we use the same query from Python and
+move results into pandas. The chain ends at the other end of a pipeline: writing the result down, where the choice
+between CSV, JSON and Parquet decides size, speed and whether types survive.
+
 </Section>
 
 <Section kind="technical" title="A table, its schema and one SELECT">
@@ -23,6 +35,11 @@ compressed, column-by-column format built for analysis. Each one is the right ch
 The lesson uses one table, `sales`, with eight rows. Its <Term id="table-schema">schema</Term> declares four
 columns: `id INTEGER PRIMARY KEY`, `city TEXT`, `product TEXT` and `amount INTEGER`. Every row has exactly
 these columns, `id` is unique, and `amount` is a whole number, so a query can add amounts without converting text.
+
+Why declare a schema at all, when a spreadsheet lets you type anything anywhere? Because every later step relies on
+it. `SUM(amount)` only makes sense if every `amount` is a number; a join on `id` only works if `id` means one row. The
+schema turns those assumptions into rules the database enforces when data is written, so a bad value is refused at
+the door instead of breaking a report weeks later.
 
 A `SELECT` statement has up to five parts. The database applies them in this order, which is not the order they
 are written in:
@@ -40,9 +57,22 @@ Oslo 12 + 25 + 20 = 57, Leeds 30 + 15 + 9 = 54 and Austin 8 + 40 = 48. `COUNT(*)
 and `SUM(amount)` adds their amounts. A grouped query can only output the grouping column and aggregates: there is
 no single `product` for "Oslo", so asking for it is an error in most databases.
 
+Why does the run order matter if the result is the same? Because it is *not* always the same. `WHERE` runs at step 2,
+before the groups exist, so it removes individual rows: Leeds loses its 9 and its total drops from 54 to 45. To filter
+the *groups* themselves ("cities whose total is over 50") you need `HAVING SUM(amount) > 50`, which runs after
+grouping and keeps Oslo (57) and Leeds (54) while dropping Austin (48). Keep the two apart by asking "am I testing a
+row or a group?": a row test goes in `WHERE`, a test on an aggregate goes in `HAVING`. The order also explains a
+common surprise: an alias defined in `SELECT` (step 4), such as `total`, can be used in `ORDER BY` (step 5) but not in
+`WHERE` (step 2), because `WHERE` runs before the alias exists.
+
 **Without ORDER BY, row order is not defined.** A database returns rows in whatever order is cheapest. SQLite
 happens to return the ungrouped rows in `id` order and the groups sorted by name here, but that is an accident of
 how it stores and groups them, not a promise.
+
+Why would a database not keep the order? Sorting costs time, and when a database spreads work across several threads
+or machines, or uses an index, the cheapest order changes from one run to the next. A query that "always" came back
+sorted can start coming back unsorted after the table grows or the database upgrades. If the order matters to you,
+say so with `ORDER BY`, which turns an accident into a guarantee.
 
 </Section>
 
@@ -98,6 +128,13 @@ then reads the timestamp column back from two of them. It was run with pandas 3.
 
 Parquet is about half the size of the CSV and a fifth of the JSON here, and the timestamp comes back as a
 timestamp. From CSV it comes back as `str`: the file had no way to say it was a date.
+
+Why is Parquet so much smaller and faster to read? It stores the data *column by column* instead of row by row. All
+the `city` values sit together, and since they repeat (a few cities across 10,000 rows), each one can be stored once
+with short codes after it, much like the pandas categorical dtype. JSON Lines is the largest because it repeats every
+key name on every row: 10,000 rows means 10,000 copies of `"city":`. Keep *row* and *column* formats apart by the
+question you ask: "give me this one order" suits row formats; "average one column over all orders" suits columnar
+ones, because a reader can skip every column it does not need.
 
 <Callout kind="simplification">
   Sizes depend on the data. Columns with few distinct values (like `city`) compress very well in Parquet; random
@@ -170,6 +207,15 @@ tables with joins and shows how an index makes a query fast.
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: a schema promises that every row has the same typed columns, which is what lets a database
+compute on them. A `SELECT` then runs in a fixed order, FROM, WHERE, GROUP BY, SELECT, ORDER BY, so a `WHERE` filter
+removes rows before any total is computed, `HAVING` filters whole groups afterwards, and only `ORDER BY` promises an
+order. Because the database does the heavy work close to the data, Python sends the query and pulls only the small
+result into pandas. At the end of the pipeline, the file format decides what the next system gets: CSV is readable
+everywhere but loses types, JSON carries nesting for APIs, and Parquet stores typed columns compactly for analysis.
+
+In short:
 
 - SQL describes the result; the database computes it. Clauses run as FROM, WHERE, GROUP BY, SELECT, ORDER BY.
 - WHERE filters rows before grouping; HAVING filters groups after. Only ORDER BY guarantees an order.

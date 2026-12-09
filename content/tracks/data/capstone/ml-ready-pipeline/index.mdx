@@ -12,6 +12,17 @@ end is simple. The work is in the guarantees: any day can be rerun without doubl
 rather than lost, broken data stops before it reaches a model, and every training row uses only what was known at
 the time.
 
+**Why this project.** Every lesson's guarantee depends on the others. An idempotent load is only safe to rerun if the
+raw data was kept; a quality check can only block a bad load if the orchestrator respects the block; a point-in-time
+training set only exists if the feature job kept its history. Building them together shows those dependencies, and
+the three properties below turn "I think it works" into tests that prove it.
+
+**The chain of this project.** Extraction lands the raw data unchanged, so everything later can be rebuilt from it.
+Validation splits each day into loaded and quarantined rows, so nothing disappears. The load replaces its own day,
+which makes reruns harmless, and the orchestrator uses that to retry and backfill by logical date. Quality checks
+stand between the load and every consumer, blocking what would be wrong. Feature snapshots then record history, so
+the training set can be built as of each prediction moment. The runbook explains all of it to the next person.
+
 </Section>
 
 <Section kind="technical" title="What you will build">
@@ -36,6 +47,12 @@ A repository with a pipeline, its tests and a runbook. Each part comes from a le
    $\text{raw}(d) = \text{loaded}(d) + \text{quarantined}(d)$ for every day.
 3. **No future in training.** Every training row's features come from a snapshot written before its prediction
    moment: $\text{snapshot\_day} < \text{prediction\_day}$ for every row.
+
+Why prove these with tests instead of careful code review? Because each property can be broken later by a small,
+innocent-looking change: an `INSERT` that replaces a `DELETE` plus `INSERT`, a new validation rule that drops rows
+instead of quarantining them, a join condition changed from `<` to `<=`. A test that reruns a day, counts rows or
+checks snapshot days fails the moment that happens. Keep the three apart by the question each answers: "is a rerun
+safe?", "is every row accounted for?", "did any training row see the future?".
 
 </Section>
 
@@ -115,6 +132,15 @@ Tick each milestone when it is done; your progress is saved in this browser.
 </Section>
 
 <Section kind="summary">
+
+The chain of this project: raw data is landed unchanged, so every later step can be rebuilt; validation accounts for
+every raw row as loaded or quarantined with a reason; loads replace their own day, so the orchestrator can retry and
+backfill by logical date without double-counting; quality checks block wrong data before any consumer sees it; and
+feature snapshots keep history, so the training set is built as of each prediction moment. Each guarantee is proved by
+a test, rerun-and-compare, raw equals loaded plus quarantined, and snapshot day before prediction day, and the runbook
+records why each piece exists.
+
+In short:
 
 - A reliable pipeline is a chain of guarantees: raw data is kept, bad rows are explained, loads are idempotent,
   checks stop wrong data, and features respect time.

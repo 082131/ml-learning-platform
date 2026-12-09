@@ -110,6 +110,62 @@ export const questions: QuizQuestion[] = [
     explain:
       'Plan first, then search the sorted index, read the run of matches, and fetch the rows they point to.',
   },
+  {
+    id: 'join-row-count',
+    type: 'numeric',
+    prompt:
+      'customers has 3 rows. orders has 7 rows: customer 1 has 4 orders, customer 2 has 3, customer 3 has none. How many rows does `customers LEFT JOIN orders ON o.customer_id = c.id` return?',
+    answer: 8,
+    tolerance: 0,
+    hint: 'Count matching pairs, then add one padded row per customer with no match.',
+    explain: '4 + 3 = 7 matched pairs, plus 1 row for customer 3 with NULL order columns: 8. Neither table has 8 rows.',
+  },
+  {
+    id: 'null-key-both-sides',
+    type: 'choice',
+    prompt:
+      'Two tables each have one row whose join key is NULL. In an INNER JOIN on that key, do those two rows pair up?',
+    options: [
+      {
+        text: 'No: NULL = NULL is not true, so ON treats it as false',
+        correct: true,
+        explain: 'NULL means unknown, and two unknowns are not known to be equal. Use IS NULL to find such rows.',
+      },
+      {
+        text: 'Yes: both values are the same NULL',
+        correct: false,
+        explain: 'SQL compares NULLs as unknown, not as equal.',
+      },
+      {
+        text: 'Only in a LEFT JOIN',
+        correct: false,
+        explain: 'A LEFT JOIN keeps the left NULL row padded with NULLs, but it still does not match the right NULL row.',
+      },
+    ],
+  },
+  {
+    id: 'index-cost',
+    type: 'choice',
+    prompt:
+      'Why not add an index on every column of a table that receives thousands of inserts per second?',
+    options: [
+      {
+        text: 'Each insert must also update every index to keep it sorted, so writes get slower and more storage is used',
+        correct: true,
+        explain: 'Indexes trade write cost for read speed. Add them on columns you actually filter or join on.',
+      },
+      {
+        text: 'Indexes make reads slower when there are many',
+        correct: false,
+        explain: 'Unused indexes do not slow reads; they cost on writes and storage.',
+      },
+      {
+        text: 'A table can only have one index',
+        correct: false,
+        explain: 'Tables can have many indexes. The question is whether each is worth its write cost.',
+      },
+    ],
+  },
 ];
 
 export const leftJoinExercise: Exercise = {
