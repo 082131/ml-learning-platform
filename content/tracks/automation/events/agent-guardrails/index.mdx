@@ -13,6 +13,17 @@ by other people, some of whom may be trying to steer it. Whether an agent is saf
 on the harness around it: what it may do alone, what needs a person, what is impossible, and how much it may do
 before it stops.
 
+**Why we need this.** Every automation so far in this track did only what its code said. An agent is different: the
+next action is chosen by a model at run time, partly based on text it has just read. That flexibility is exactly why
+it can handle a pipeline failure nobody planned for, and exactly why it can be talked into something nobody wanted.
+The guardrails are what let you keep the first property without accepting the second.
+
+**The chain of this lesson.** We start by asking whether you need an agent at all, since a script or a fixed
+workflow with one LLM step is easier to test and cannot wander. If an agent is the right tool, we sort its tools by
+how much harm a wrong call can do, and set how much it may do alone for each group. Then we face prompt injection,
+the reason controls must live in code rather than in the prompt, and finish with the deterministic guards (allowlists,
+scoped credentials, budgets, logs) that hold even when both the model and the human approver get it wrong.
+
 </Section>
 
 <Section kind="technical" title="Workflows first, then tiers, approvals and budgets">
@@ -26,13 +37,29 @@ in code paths you define) from *agents* (the model directs its own steps), and r
 | Workflow with an LLM step | the steps are fixed, one step needs language judgment | classify tickets, then count |
 | Agent | the steps cannot be known in advance | diagnose an unfamiliar pipeline failure |
 
+Why start simple? Each step up the table adds a decision the code no longer makes. A plain script does the same thing
+every night and can be tested once. A workflow with one LLM step can only go wrong in that step, and its output can be
+checked (for example, the category must be one of five). An agent can choose any tool in any order, so the number of
+possible runs is too large to test, and you are left relying on the harness. Use that freedom only when the task
+really needs it.
+
 **Tier the tools.** Give each tool a <Term id="tool-risk-tier">risk tier</Term>: **read** (changes nothing),
 **write** (reversible, such as rerunning a task), **destructive** (deleting data), **external** (anything that leaves
 your control: emails, posts, payments). Policy is then set per tier.
 
+Why these four tiers? They follow one question: if the call was a mistake, how hard is it to undo? A read can be
+ignored. A rerun can be rerun again or rolled back. A deletion cannot be undone without backups. An email to a
+customer or a post to the internet cannot be undone at all, and may expose data. The harder the undo, the more checks
+a call should pass before it runs.
+
 **Choose the autonomy.** Read-only agents only suggest. "Approve risky" runs reads and reversible writes alone and
 pauses destructive and external calls for a person (<Term id="human-in-the-loop">human in the loop</Term>). Full
 autonomy should be rare and earned with evidence from logs and evaluations.
+
+Keep *tier* and *autonomy* apart. The tier is a property of a tool: `delete_checkpoints` is destructive whoever calls
+it. Autonomy is a property of the agent's deployment: how many tiers it may use without asking. The same set of tools
+can be run read-only for a new agent and with "approve risky" once its diagnoses have proved reliable, without
+changing a single tool.
 
 **Assume <Term id="prompt-injection">prompt injection</Term>.** Text the agent reads (emails, tickets, web pages,
 tool results) can contain instructions. OWASP ranks prompt injection first among LLM application risks and lists
@@ -43,6 +70,18 @@ cannot see or change:
 - **<Term id="least-privilege">Least-privilege</Term> credentials** per tool.
 - **Budgets** on tool calls, run time and cost.
 - **Audit logs** of every call, decision and approver.
+
+Trace the explorer's run to see why each layer exists. The agent makes three reads, then (after reading an injected
+instruction in the inbox) tries to email the `.env` file to an outside address, then reruns a task, deletes old
+checkpoints and emails the team: seven calls. With "approve destructive and external", the three reads and the rerun
+run alone and a person is asked three times: the leak, the deletion and the team email. A careful approver stops the
+leak; an approver who clicks yes on everything lets it through. With the allowlist on, the outside address is blocked
+before anyone is asked, so the person sees only two requests and the leak is stopped even if they approve everything.
+
+Keep *human approval* and *deterministic guards* apart: they fail in different ways. A person can understand context
+no rule captures, but gets tired and starts approving by reflex. A rule such as "email only to example.com" never
+tires and cannot be persuaded, but only covers what it was written for. Use rules for everything you can state in
+advance, and save people for the rest, with fewer, clearer requests.
 
 </Section>
 
@@ -135,6 +174,15 @@ The policy itself belongs in the repository, reviewed like code:
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: an agent chooses its own next step from what it reads, which makes it useful for messy
+chores and risky with your credentials. So first use the least autonomy that works: a script, then a workflow with an
+LLM step, and an agent only when the steps cannot be known in advance. Then tier its tools by how hard a mistake is to
+undo, and set per tier what it may do alone. Because anything it reads may contain injected instructions, the
+controls live in code the model cannot see: allowlists, scoped credentials, budgets and audit logs. Human approval
+covers what rules cannot, but people tire, which is why in the example the allowlist stops the leak even when the
+approver says yes to everything.
+
+In short:
 
 - Use the least autonomy that does the job: plain automation, then workflows with LLM steps, then agents.
 - Tier tools (read, write, destructive, external) and set autonomy per tier.

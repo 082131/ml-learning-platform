@@ -48,6 +48,63 @@ export const questions: QuizQuestion[] = [
       { text: 'Fewer tool calls always produce better answers', correct: false, explain: 'Some tasks need many calls. The limit is a safety bound, not a quality lever.' },
     ],
   },
+  {
+    id: 'approvals-with-allowlist',
+    type: 'numeric',
+    prompt:
+      'The agent makes 7 calls: 3 reads, an injected email to an outside domain, a task rerun (write), a checkpoint deletion (destructive) and an email to the team’s own domain. Autonomy is "approve destructive and external", and the email allowlist is on. How many times is a person asked to approve?',
+    answer: 2,
+    tolerance: 0,
+    hint: 'The allowlist is checked before anyone is asked. Reads and reversible writes run alone.',
+    explain:
+      'The injected email is blocked by the allowlist without asking anyone. Reads and the rerun run alone. The deletion and the team email need approval: 2 requests (3 without the allowlist).',
+  },
+  {
+    id: 'tier-vs-autonomy',
+    type: 'choice',
+    prompt:
+      'A team wants its on-call agent to stop deleting files without asking. Someone proposes relabelling delete_checkpoints as a "write" tool. What is wrong with that?',
+    options: [
+      {
+        text: 'The tier describes the tool (a deletion cannot be undone), so it should stay destructive; change the autonomy setting instead, so destructive calls need approval.',
+        correct: true,
+        explain: 'Tier is a fact about the tool; autonomy is the policy about which tiers run alone.',
+      },
+      {
+        text: 'Nothing; any label works as long as the agent asks.',
+        correct: false,
+        explain: 'Labelling a deletion as reversible would let it run alone under "approve risky", the opposite of the goal.',
+      },
+      {
+        text: 'The model would notice the label and refuse the tool.',
+        correct: false,
+        explain: 'The harness applies the policy; the model does not enforce tiers.',
+      },
+    ],
+  },
+  {
+    id: 'why-workflow',
+    type: 'choice',
+    prompt:
+      'Why is "classify each ticket with an LLM, then count in code" easier to make safe than an agent given the same tools and the goal "report on yesterday’s tickets"?',
+    options: [
+      {
+        text: 'The workflow fixes the steps in code, so the model can only influence one checkable output (a category from five); the agent chooses which tools to call and in what order, so far more runs are possible and the harness must guard them all.',
+        correct: true,
+        explain: 'Every decision moved from code to the model is one more thing to guard and test.',
+      },
+      {
+        text: 'Workflows use a smaller model, which cannot be injected.',
+        correct: false,
+        explain: 'Any model can be steered by injected text; the difference is how much the model controls.',
+      },
+      {
+        text: 'Agents cannot read tickets.',
+        correct: false,
+        explain: 'They can; the point is how much freedom they have once they do.',
+      },
+    ],
+  },
 ];
 
 export const gateExercise: Exercise = {
