@@ -48,6 +48,63 @@ export const questions: QuizQuestion[] = [
     items: ['Train the challenger on validated data', 'Gate it against the champion on the same evaluation set', 'Deploy to staging and smoke-check', 'Wait for the production approval', 'Canary 10% of traffic, then roll out or roll back'],
     explain: 'Each stage is cheaper than the next and catches different failures. Approval comes after the evidence exists.',
   },
+  {
+    id: 'canary-requests',
+    type: 'numeric',
+    prompt:
+      'A service handles 40,000 requests an hour. A canary sends 5% of traffic to the challenger for 30 minutes. About how many requests reach the challenger during the canary?',
+    answer: 1000,
+    tolerance: 0,
+    hint: 'Requests in 30 minutes, then 5% of that.',
+    explain:
+      '30 minutes is 20,000 requests; 5% of 20,000 is 1,000. That is the exposure if the challenger turns out to be broken, instead of all 20,000.',
+  },
+  {
+    id: 'green-ci-failed-gate',
+    type: 'choice',
+    prompt:
+      'A pull request that adds a feature passed CI, including smoke training. A week later the retrained challenger with that feature fails the release gate. What does this most likely mean?',
+    options: [
+      {
+        text: 'Nothing is broken: CI showed the code runs and learns; the gate, on full data against the champion, showed the feature does not improve the model enough.',
+        correct: true,
+        explain: 'CI and CD answer different questions, so they can disagree without either being wrong.',
+      },
+      {
+        text: 'CI is broken, because it should have caught this.',
+        correct: false,
+        explain: 'CI on a 2,000-row sample is not designed to make the release decision.',
+      },
+      {
+        text: 'The gate is broken, because the code passed CI.',
+        correct: false,
+        explain: 'Code that works can still produce a model that is not better.',
+      },
+    ],
+  },
+  {
+    id: 'alias-rollback',
+    type: 'choice',
+    prompt:
+      'Serving loads models:/churn@champion. Version 15 was promoted an hour ago and its canary is misbehaving. Why is rolling back fast and safe?',
+    options: [
+      {
+        text: 'Rollback moves the champion alias back to version 14, which is still in the registry unchanged; nothing is rebuilt or retrained.',
+        correct: true,
+        explain: 'Promotion and rollback are both pointer moves to exact, recorded versions.',
+      },
+      {
+        text: 'The registry retrains version 14 automatically.',
+        correct: false,
+        explain: 'Nothing is retrained; the old version is kept as it was.',
+      },
+      {
+        text: 'Because version 15 overwrote version 14 in place, so the files are already loaded.',
+        correct: false,
+        explain: 'A registry keeps every version; overwriting would make rollback impossible.',
+      },
+    ],
+  },
 ];
 
 export const gateExercise: Exercise = {

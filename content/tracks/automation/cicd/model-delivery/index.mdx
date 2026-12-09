@@ -12,6 +12,17 @@ pipeline produces a candidate; automated gates compare it with production; it mo
 approves; it reaches customers gradually, with a rollback ready. The release becomes a routine button press instead
 of a nervous afternoon.
 
+**Why we need this.** A model release done by hand depends on someone remembering every check: was it evaluated on
+the right data, did any group of users get worse, is it fast enough, which file is actually deployed, and how do we go
+back? Each forgotten step is a way to ship a worse model without noticing. Automating the checks and the path to
+production means every release asks the same questions in the same order, and leaves a record of the answers.
+
+**The chain of this lesson.** We start by naming the two models in the decision, the one in production and the new
+candidate. Then the release gate turns "is the candidate better?" into rules a pipeline can check, each covering a
+different way a model can be worse. Next, a model registry and aliases make "deploy" and "roll back" one small,
+traceable step. Last, staging and a canary release limit how many users meet the new model before we are sure, and
+short-lived credentials keep the pipeline itself from becoming a security risk.
+
 </Section>
 
 <Section kind="technical" title="Gates, environments and gradual release">
@@ -20,6 +31,12 @@ of a nervous afternoon.
 (<Term id="champion-challenger">champion and challenger</Term>). Retraining is usually triggered on a schedule or by
 drift (see the DataOps track's [retraining triggers](#/learn/dataops/pipelines/retraining-triggers)); this lesson is
 about what happens after a challenger exists.
+
+Keep *CI* and *CD* apart: they test different things on different schedules. CI runs on every pull request and asks
+"is this code change sound?" using a tiny sample. CD runs when a new model has been trained, often weekly, and asks
+"is this trained model better than the one users have now?" using the full evaluation data. A green pull request can
+still produce a challenger that fails the gate next week, because the code was fine but the new data or the new
+features did not help.
 
 **The release gate.** A <Term id="release-gate">release gate</Term> is code that blocks promotion unless every rule
 holds. A typical set:
@@ -36,14 +53,36 @@ The automatic gates run in the pipeline and fail it with a non-zero exit code. T
 <Term id="deployment-environment">deployment environment</Term> with required reviewers: the job pauses until
 someone approves.
 
+Walk through the gate with the numbers from the explorer below. The champion has AUC 0.900, p95 latency 72 ms and
+slice AUCs 0.91, 0.89 and 0.86. A challenger with AUC 0.912, p95 74 ms and slices 0.92, 0.90, 0.87 gains 0.012, more
+than a minimum gain of 0.005; no slice drops; 74 ms is inside a 100 ms budget. Every automatic rule holds, so it moves
+on to staging and waits for a person. Another challenger reaches AUC 0.915, a bigger average win, but its third slice
+falls from 0.86 to 0.82, a drop of 0.04 when only 0.02 is allowed, so the gate blocks it.
+
+Why does each rule exist? Each one catches a different way a "better" model is actually worse. The minimum gain
+catches noise: a difference of 0.002 on one evaluation set can flip on the next. The slice rule catches harm hidden
+by an average, where a large group improves and a small group gets much worse. The latency rule catches a model that
+scores well offline but times out in production, where a timeout is a failed prediction. The human gate catches what
+rules cannot express, such as a release during a holiday sale.
+
 **Promote by reference.** Register every candidate in a <Term id="model-registry">model registry</Term> with its data
 version and metrics, and deploy by alias (`models:/churn@champion`). Promotion and
 <Term id="rollback">rollback</Term> become moving an alias.
+
+Why aliases instead of copying files around? The serving code asks for "the champion", and the registry answers with
+an exact version, say version 14, with its data version and metrics attached. Promoting version 15 moves the alias;
+rolling back moves it back to 14, which is still in the registry, unchanged. Nothing is rebuilt and nothing is
+guessed, so a rollback takes seconds and you always know which model answered a given request.
 
 **Release gradually.** Staging first (does it load, does it answer, is the input schema right?), then a
 <Term id="canary-release">canary</Term> with a small share of traffic, watched against error and latency limits,
 then the full rollout. The [Deploy track](#/learn/deploy/kubernetes/autoscaling-rollouts) covers rollout mechanics in
 Kubernetes.
+
+The canary turns "is it safe?" into a measurement on real traffic. With 40,000 requests an hour, a 5% canary sends
+2,000 requests an hour to the challenger, so a 30-minute canary sees about 1,000 requests. If the error limit is 1%,
+more than 10 errors in that window triggers the automatic rollback, and only those 1,000 requests, not all 20,000 of
+the half hour, were exposed to the problem.
 
 **Credentials.** Prefer <Term id="oidc-federation">OIDC federation</Term> over cloud keys stored as secrets: the job
 gets short-lived credentials scoped to the repository and environment.
@@ -139,6 +178,14 @@ roll back automatically if the canary misbehaves.
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: CI tells you the code works; continuous delivery answers the separate question of whether a
+newly trained challenger should replace the champion. The release gate turns that question into rules checked on the
+same evaluation data: a real gain (not noise), no slice that gets worse beyond a tolerance, latency inside the budget,
+and finally a person's approval. A registry with aliases makes promotion and rollback a matter of moving a pointer to
+an exact version. The release then reaches users step by step, staging, then a small canary watched against limits,
+then everyone, so a problem that slipped past the gate meets as few users as possible.
+
+In short:
 
 - CI checks code; CD decides whether a trained model is releasable, and makes releasing routine.
 - Gate the challenger against the champion on the same data: better, no slice regressions, fast enough.
