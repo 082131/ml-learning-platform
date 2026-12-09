@@ -1094,4 +1094,72 @@ export const tracks: Track[] = [
       },
     ],
   },
+  {
+    id: 'forecast',
+    title: 'Time Series and Forecasting',
+    code: 'T.16',
+    summary:
+      'Learn to predict what comes next from data ordered in time: benchmark forecasts, trend and seasonality, autocorrelation and stationarity, honest error metrics and backtesting, exponential smoothing and ARIMA, lag features and global machine learning models, prediction intervals and quantiles, anomaly detection, and turning a forecast into a decision. Interactive charts on a bakery’s daily sales throughout.',
+    chapters: [
+      {
+        id: 'foundations',
+        title: 'What makes time series different',
+        level: 'beginner',
+        lessons: [
+          { id: 'forecast/foundations/what-is-forecasting', status: 'written' },
+          { id: 'forecast/foundations/trend-seasonality', status: 'written' },
+          { id: 'forecast/foundations/autocorrelation-stationarity', status: 'written' },
+        ],
+      },
+      {
+        id: 'evaluation',
+        title: 'Evaluating forecasts honestly',
+        level: 'intermediate',
+        lessons: [
+          { id: 'forecast/evaluation/forecast-metrics', status: 'written' },
+          { id: 'forecast/evaluation/backtesting', status: 'written' },
+        ],
+      },
+      {
+        id: 'classical',
+        title: 'Classical models',
+        level: 'intermediate',
+        lessons: [
+          { id: 'forecast/classical/exponential-smoothing', status: 'outline' },
+          { id: 'forecast/classical/arima', status: 'outline' },
+        ],
+      },
+      {
+        id: 'ml',
+        title: 'Machine learning for forecasting',
+        level: 'advanced',
+        lessons: [
+          { id: 'forecast/ml/lag-features', status: 'outline' },
+          { id: 'forecast/ml/global-models', status: 'outline' },
+        ],
+      },
+      {
+        id: 'uncertainty',
+        title: 'Uncertainty and anomalies',
+        level: 'advanced',
+        lessons: [
+          { id: 'forecast/uncertainty/prediction-intervals', status: 'outline' },
+          { id: 'forecast/uncertainty/anomaly-detection', status: 'outline' },
+        ],
+      },
+      {
+        id: 'production',
+        title: 'Forecasts in production',
+        level: 'advanced',
+        lessons: [{ id: 'forecast/production/forecast-to-decision', status: 'outline' }],
+      },
+      {
+        id: 'capstone',
+        title: 'Capstone',
+        level: 'advanced',
+        project: 'forecast/capstone/bakery-forecast',
+        lessons: [{ id: 'forecast/capstone/bakery-forecast', status: 'outline' }],
+      },
+    ],
+  },
 ];

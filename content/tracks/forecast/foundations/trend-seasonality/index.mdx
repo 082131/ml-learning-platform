@@ -1,0 +1,204 @@
+import { decomp, decomposePy, statsmodelsCode, yourDecomp } from './code';
+import { decompExercise, questions } from './quiz';
+
+<Section kind="intuition" title="Three things are happening at once">
+
+Look at a few months of the bakery's sales and your eye picks out three different things at the same time. There is a
+**slow drift**: business is gradually growing. There is a **repeating wave**: every week the same shape, quiet Monday,
+busy Saturday. And there is **jitter**: no two Saturdays are exactly the same, because of weather, a school trip, luck.
+
+Last lesson's seasonal naive forecast used all three at once, without separating them: it copied last week, jitter
+included, and could not see the growth. If we could pull the three apart, we could reason about each one on its own:
+"the trend is rising by about 0.2 loaves a day", "Saturdays sell about 18 more than an average day", "the leftover
+noise is about ±4.5 loaves". That separation is called a **decomposition**, and it is the first thing a forecaster
+looks at when meeting a new series.
+
+</Section>
+
+<Section kind="technical" title="Trend, season and remainder">
+
+### The big picture
+
+Smooth the series over exactly one season to get the **trend** → subtract (or divide by) the trend to leave the
+seasonal wave plus noise → average that, position by position in the season, to get the **seasonal pattern** → what
+is left after removing both is the **remainder**. Then check: does the remainder look like structureless noise? If it
+still has a pattern, the model is missing something.
+
+### The three parts
+
+- The <Term id="trend">trend</Term> is the slow movement up or down once the repeating swings and the noise are averaged
+  out.
+- The <Term id="seasonality">seasonality</Term> is a pattern that repeats with a fixed, known **period**, written $m$:
+  $m = 7$ for daily data with a weekly pattern, $m = 12$ for monthly data with a yearly one.
+- The **remainder** is everything else: the noise, plus anything the first two parts got wrong.
+
+A <Term id="classical-decomposition">classical decomposition</Term> estimates these in three steps.
+
+### Step 1: the trend from a centred moving average
+
+The question this step answers: *what would sales be if every day were an average day?* To get that, average each day
+with its neighbours over **exactly one season**. A <Term id="centred-moving-average">centred moving average</Term> of
+7 days takes 3 days before, the day itself and 3 days after. Because that window holds one Monday, one Tuesday and so
+on up to one Sunday, the weekly ups and downs cancel out, and what remains is the level.
+
+For example, the trend on day 3 (a Thursday) is the average of days 0 to 6: $(103 + 112 + 119 + 124 + 139 + 137 +
+131) / 7 = 123.57$. The first three and last three days have no trend value, because their window would run off the
+ends of the data.
+
+For an even season length such as 12 months, a 12-month window cannot be centred on a month (it would sit between two
+months). The fix is to average two neighbouring 12-month windows, which gives weights of $\tfrac{1}{24}$ on the two
+outer months and $\tfrac{1}{12}$ on the eleven in between: a "2×12 moving average". The idea is the same: one full
+season, centred.
+
+### Step 2: the seasonal pattern
+
+Subtract the trend from each value. What is left is "how far above or below an average day this day was", which mixes
+the weekday effect with noise. To separate them, **average by position in the season**: all the Mondays together, all
+the Tuesdays together, and so on. The noise averages out across the 19 or 20 weeks; the weekday effect does not.
+
+Finally, shift the seven averages so they add up to zero. Why? The trend already carries the level. If the weekday
+effects added up to, say, +2 over a week, two loaves of level would be counted twice. For the bakery the result is:
+
+| Mon | Tue | Wed | Thu | Fri | Sat | Sun |
+| --- | --- | --- | --- | --- | --- | --- |
+| −13.0 | −13.0 | −6.4 | −2.3 | +9.3 | +18.5 | +6.8 |
+
+The recipe that generated the data used −14, −11, −7, −2, +9, +18 and +7, so the decomposition recovers it to within a
+couple of loaves, with noise blurring Monday and Tuesday together.
+
+### Step 3: the remainder, and the check
+
+Remainder = data − trend − seasonal effect. For a Saturday, day 5: $137 - 122.86 - 18.5 = -4.36$: that Saturday was
+about 4 loaves quieter than expected. The remainder's spread (standard deviation) is 4.46 loaves, close to the noise
+of 5 that went into the recipe. That is the check passing: once trend and season are removed, what is left looks like
+noise.
+
+### Additive or multiplicative?
+
+So far each part was **added**: $y = T + S + R$. That assumes the seasonal swing has the same size in loaves whatever
+the level. For the bakery that is fine. But look at the classic airline passengers series (monthly, 1949 to 1960,
+real data from Box and Jenkins): the summer peak grows as the airline grows.
+
+- In July 1949 the trend was 126.8 thousand passengers. An additive July effect of +63.8 predicts $126.8 + 63.8 =
+  190.6$; the actual was 148. Too big.
+- In July 1959 the trend was 430.7. Additive predicts $430.7 + 63.8 = 494.5$; the actual was 548. Too small.
+
+The additive model has to use **one** July effect for every year, so it averages a small early swing and a large late
+one and fits neither. A **multiplicative** decomposition, $y = T \times S \times R$, says instead "July is 22.7% above
+the trend" (an index of 1.227). It predicts $126.8 \times 1.227 = 155.5$ for 1949 and $430.7 \times 1.227 = 528.3$ for
+1959: much closer in both years, because the swing now scales with the level.
+
+The rule of thumb: **if the seasonal swings grow with the level, use multiplicative** (or take logarithms and use
+additive, since $\log(T \times S \times R) = \log T + \log S + \log R$).
+
+### What decomposition is for, and what it is not
+
+Decomposition is a description of the past. It tells you how strong the trend and the seasonality are and whether a
+model has the right shape. It is **not a forecast**: the centred moving average needs 3 days *after* each day, so its
+latest value does not exist when you need to forecast. Using it as a feature is a classic way to leak the future into
+a model, which lesson 8 returns to. The forecasting methods in chapter 3 (Holt–Winters) estimate level, trend and
+season in a way that only looks backwards.
+
+Modern libraries often use **STL** (seasonal-trend decomposition using loess) instead of the classical method. STL
+lets the seasonal pattern change slowly over time and is less disturbed by outliers, but the three-part idea is the
+same.
+
+</Section>
+
+<Section kind="visual" title="Try it: take a series apart">
+
+Choose a series and a model. The first chart shows the data and its trend, the middle panel the seasonal pattern, and
+the last chart what the decomposition cannot explain, in the series' own units so the two models are comparable.
+
+<Experiment def={decomp} title="Decomposition explorer">
+  <FcDecomp />
+  <Readout title="Decomposition" />
+</Experiment>
+
+Things to try:
+
+- **Airline, additive.** The bottom chart fans out: large unexplained swings at both ends (spread 21.4 in the first
+  three years, 26.7 in the last three). The single additive pattern is too big for the early years and too small for
+  the late ones.
+- **Airline, multiplicative.** The unexplained part shrinks everywhere: its spread over the whole series drops from
+  19.3 to 9.9. July is now ×1.227 and November ×0.801.
+- **Bakery, both models.** The leftover spread is 4.46 either way. When the swings do not grow with the level, the
+  two models agree, and additive is the simpler one to explain.
+
+</Section>
+
+<Section kind="code" title="A decomposition by hand, then with statsmodels">
+
+The three steps in plain Python on the bakery series:
+
+<PythonRunner example={decomposePy} title="decompose.py" />
+
+In practice you call `seasonal_decompose` from statsmodels (recorded output, statsmodels 0.15.0):
+
+<Code example={statsmodelsCode} title="air_decompose.py" />
+
+The explorer's settings as a call:
+
+<Experiment def={decomp} title="your settings as code" controls={false}>
+  <Code example={yourDecomp} title="settings.py" />
+</Experiment>
+
+</Section>
+
+<Section kind="mistakes" title="Decomposition mistakes">
+
+<CommonMistake
+  title="A moving-average window that is not one full season"
+  wrong={'trend = centred_ma(SALES, 5)'}
+  error="(no error) the trend wiggles with the weekly pattern"
+  cause="A 5-day window centred on Thursday contains Saturday but not Monday, so the weekday effect does not cancel."
+  fix="Use a window of exactly m (or 2×m for even m): centred_ma(SALES, 7)."
+/>
+
+<CommonMistake
+  title="Additive decomposition for swings that grow"
+  wrong={'seasonal_decompose(air, period=12, model="additive")'}
+  error="(no error) the remainder fans out: too big early, too small late"
+  cause="One fixed-size July effect cannot fit both a small and a large airline."
+  fix={'Use model="multiplicative", or decompose np.log(air) additively.'}
+/>
+
+<CommonMistake
+  title="Using the centred trend to predict"
+  wrong="features['trend'] = trend   # from seasonal_decompose, used to predict the same day"
+  error="(no error) suspiciously good validation scores that vanish in production"
+  cause="Each centred trend value averages half a season of future days."
+  fix="Only use features computed from values before the forecast time (lesson 8)."
+/>
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={decompExercise}>
+  Compute normalised seasonal indices, additive and multiplicative.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain of this lesson: a series mixes a slow **trend**, a repeating **season** and **noise**. A **centred moving
+average over exactly one season** cancels the season and leaves the trend. Removing the trend and **averaging by
+position** in the season gives the seasonal pattern, **normalised** so it does not double-count the level. What is left
+is the **remainder**, which should look like noise. When the swings **grow with the level**, as in the airline data,
+switch from additive to **multiplicative** (or take logs). And remember that a centred average describes the past: its
+newest values need the future, so it cannot be used to forecast.
+
+The remainder "looking like noise" was judged by eye. The next lesson gives a precise tool for that judgement, and for
+spotting patterns in general: autocorrelation.
+
+Next: [Autocorrelation and stationarity](#/learn/forecast/foundations/autocorrelation-stationarity).
+
+</Section>

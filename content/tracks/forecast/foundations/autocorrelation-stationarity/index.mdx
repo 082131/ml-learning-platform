@@ -1,0 +1,221 @@
+import { acfDef, acfPy, testsCode, yourAcf } from './code';
+import { acfExercise, questions } from './quiz';
+
+<Section kind="intuition" title="Does today remember yesterday?">
+
+Here is a simple question you can ask any series: **if I know the value at some moment, how much does that tell me
+about the value a few steps later?** For the bakery, knowing that last Saturday was busy tells you a lot about this
+Saturday. Knowing today's coin toss tells you nothing about tomorrow's.
+
+Autocorrelation turns that question into a number for every gap. "Auto" means "with itself": we correlate the series
+with a shifted copy of itself. A strong number at a gap of 7 days says "the series remembers what happened a week
+ago". A number near zero at every gap says "the past tells you nothing": the series is pure noise, and no model can do
+better than guessing the average.
+
+This one tool does three jobs in forecasting. It **reveals patterns** (trend, seasonality) at a glance. It **checks a
+model**: once a good model has taken out everything predictable, what is left should have no autocorrelation. And it
+tells you whether a series is **stationary**, the property most classical models need. This lesson takes those jobs
+one at a time.
+
+</Section>
+
+<Section kind="technical" title="Autocorrelation, white noise and stationarity">
+
+### The big picture
+
+Shift the series by k steps and correlate it with itself → plot that for k = 1, 2, 3, … (the ACF) → compare each bar
+with the band that pure noise would stay inside → read the shape: peaks at 7, 14, 21 mean a weekly season, a slow fade
+means a trend or a wandering level → if the series is not stationary, difference it and look again.
+
+### Autocorrelation at one lag
+
+<Term id="autocorrelation">Autocorrelation</Term> at lag $k$ is the correlation between each value and the value $k$
+steps earlier:
+
+$$
+r_k = \frac{\sum_{t=k}^{n-1} (y_t - \bar y)(y_{t-k} - \bar y)}{\sum_{t=0}^{n-1} (y_t - \bar y)^2}
+$$
+
+Read it piece by piece. $y_t - \bar y$ is "how far above or below average is today". The top multiplies that by the
+same thing $k$ steps earlier: the product is positive when both are above average or both are below, negative when one
+is up and the other down. Adding the products up says whether the two move together. Dividing by the total squared
+deviation scales the answer to between −1 and 1, like any correlation, so different lags and different series can be
+compared.
+
+For the bakery's 126 history days: $r_1 = 0.63$, $r_7 = 0.81$, $r_{14} = 0.70$. Yesterday is informative, but the same
+weekday last week is more informative still. That is the number behind lesson 1's result that seasonal naive beat
+naive.
+
+### The ACF plot, and the noise band
+
+Plot $r_k$ for many lags and you get the **ACF** (autocorrelation function). Even a series with no pattern at all will
+show small non-zero bars, just by chance, so we need a yardstick. For <Term id="white-noise">white noise</Term>
+(independent values with constant mean and spread), about 95% of the sample autocorrelations fall inside
+$\pm 1.96 / \sqrt{n}$. With $n = 126$ that is $\pm 0.175$. Bars inside the band are consistent with chance; bars well
+outside it are structure.
+
+Two cautions. First, the band is for **each lag separately**, so among 20 lags of pure noise about one bar will poke
+out by chance. Second, a joint test exists for "are the first $h$ autocorrelations all zero?": the **Ljung–Box test**.
+A small p-value says there is structure somewhere in the first $h$ lags.
+
+### Reading the shapes
+
+The shape of the ACF is a fingerprint:
+
+| Series | ACF shape | Why |
+| --- | --- | --- |
+| White noise | every bar inside the band | nothing in the past helps |
+| Weekly season | peaks at 7, 14, 21 | values a whole number of weeks apart are on the same weekday |
+| Trend or a wandering level | large bars that fade slowly | nearby values share the same level |
+| Bakery | peaks at 7, 14, 21 on top of a slow fade | both a weekly season and growth |
+
+A <Term id="random-walk">random walk</Term> is the purest "wandering level": each value is the previous one plus a
+random step. Its ACF starts near 1 and fades slowly (0.93, 0.86, 0.78, … for our simulated walk), even though each
+step is pure noise.
+
+### Partial autocorrelation
+
+The ACF has a blind spot. If today depends on yesterday, and yesterday depended on the day before, then today and two
+days ago will also be correlated, even with no direct link. The
+<Term id="partial-autocorrelation">partial autocorrelation</Term> (PACF) at lag $k$ measures the correlation that is
+left **after removing the effect of the lags in between**. For a series where only yesterday matters directly, the
+PACF has one big bar at lag 1 and nothing after, while the ACF fades gradually. Lesson 7 uses this difference to pick
+ARIMA models.
+
+### Stationarity: when the past is a fair guide
+
+A series is <Term id="stationarity">stationary</Term> when its mean, its spread and its autocorrelations **do not
+depend on when you look**. White noise is stationary. The bakery is not: its mean rises over time (trend) and depends
+on the weekday (season).
+
+Why does it matter? Classical models learn numbers from the past ("the average is 136", "the lag-1 correlation is
+0.5") and assume those numbers hold in the future. If the average keeps rising, a model that learned "136" is wrong
+about next month. Stationarity is the condition under which the past is a fair guide to the future.
+
+### Differencing: making a series stationary
+
+The usual fix is <Term id="differencing">differencing</Term>: model the **changes** instead of the levels.
+
+- The **first difference** $y_t - y_{t-1}$ removes a steady trend: if sales grow by 0.25 a day, the daily change hovers
+  around 0.25, with no trend left. But it does not remove the weekly pattern: Monday minus Sunday is always negative,
+  Saturday minus Friday always positive. On the bakery, the lag-1 difference still has $r_7 = 0.63$.
+- The **seasonal difference** $y_t - y_{t-7}$ compares each day with the same weekday a week before. The weekday effect
+  cancels, and so does a steady trend (it becomes a constant 7 × 0.25 = 1.75). On the bakery, almost all structure is
+  gone: $r_1 = 0.07$, $r_{14} = 0.03$.
+
+One bar remains: $r_7 = -0.46$. This is not a pattern in the data; it is an echo of the differencing itself. Each day's
+noise enters once with a plus sign (as $y_t$) and again, seven days later, with a minus sign (as $y_{t-7}$ in the next
+week's difference). Differencing pure noise at lag 7 produces exactly $r_7 = -0.5$. Lesson 7 shows how ARIMA models
+this echo with a "moving average" term.
+
+### Checking with tests
+
+Two standard tests complement the plot, and they ask opposite questions:
+
+- **ADF** (augmented Dickey–Fuller): the null hypothesis is "not stationary". A small p-value is evidence **for**
+  stationarity.
+- **KPSS**: the null hypothesis is "stationary". A small p-value is evidence **against** stationarity.
+
+On the raw bakery series, ADF gives p = 0.926 (cannot reject "not stationary") and KPSS gives p ≤ 0.01 (reject
+"stationary"): both say non-stationary. After the lag-7 difference, ADF gives p < 0.001 and KPSS p ≥ 0.10: both now
+say stationary. The Ljung–Box p-value is still small (0.0004), because of the −0.46 echo at lag 7: stationary does not
+mean "no autocorrelation left".
+
+</Section>
+
+<Section kind="visual" title="Try it: read the fingerprints">
+
+Pick a series. Bars outside the dashed band are drawn in red and listed in the caption.
+
+<Experiment def={acfDef} title="ACF explorer">
+  <FcAcf />
+  <Readout title="Autocorrelation" />
+</Experiment>
+
+Things to try:
+
+- **Bakery as is.** Peaks at 7, 14 and 21 stand out above a slow fade. In the PACF, lag 1 (0.63) and lags 6 and 7 are
+  large: today relates directly to yesterday and to the same weekday last week.
+- **Lag-1 difference.** The trend is gone, but look at lags 7, 14, 21: the weekly pattern is still there, and many
+  negative bars in between.
+- **Lag-7 difference.** Only lag 7 (−0.46) remains outside the band: the differencing echo.
+- **Pure noise.** Every bar inside the band. This is what "nothing left to predict" looks like.
+- **Random walk.** A slow fade from 0.93. The PACF has a single big bar at lag 1: today is yesterday plus noise.
+
+</Section>
+
+<Section kind="code" title="Autocorrelation by hand, and the tests">
+
+The formula and the differences in plain Python:
+
+<PythonRunner example={acfPy} title="acf.py" />
+
+The ADF, KPSS and Ljung–Box tests with statsmodels (recorded output, statsmodels 0.15.0):
+
+<Code example={testsCode} title="stationarity.py" />
+
+The explorer's series with statsmodels:
+
+<Experiment def={acfDef} title="your settings as code" controls={false}>
+  <Code example={yourAcf} title="settings.py" />
+</Experiment>
+
+</Section>
+
+<Section kind="mistakes" title="Autocorrelation mistakes">
+
+<CommonMistake
+  title="Reading the ADF and KPSS p-values the same way"
+  wrong="KPSS p = 0.01, small, so the series is stationary."
+  error="(misconception) KPSS's null hypothesis is 'stationary': a small p-value rejects stationarity"
+  cause="ADF and KPSS have opposite null hypotheses."
+  fix="ADF small → stationary; KPSS small → not stationary. Use them together, with the ACF plot."
+/>
+
+<CommonMistake
+  title="Removing only the trend from a seasonal series"
+  wrong={'model_on(np.diff(sales))   # first difference only'}
+  error="(no error) the lag-7 autocorrelation stays at 0.63"
+  cause="A first difference cancels a steady trend but not a weekday pattern."
+  fix="Use a seasonal difference (lag 7 for daily data with a weekly season), and check the ACF afterwards."
+/>
+
+<CommonMistake
+  title="Chasing every bar that pokes out of the band"
+  wrong="Lag 17 is at 0.18, just outside ±0.175, so the model needs a lag-17 term."
+  error="(misconception) about 1 lag in 20 falls outside a 95% band by chance alone"
+  cause="The band is a per-lag 95% range, not a guarantee."
+  fix="Act on strong, interpretable lags (1, 7, 14); use the Ljung–Box test for a joint check."
+/>
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={acfExercise}>
+  Compute autocorrelations and list the lags outside the noise band.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain of this lesson: **autocorrelation** measures how much a series remembers its own past at each gap. Plotting
+it for many lags (the **ACF**) against the **±1.96/√n band** of pure noise shows which memories are real. The shape is
+a fingerprint: peaks at multiples of 7 mean a weekly **season**, a slow fade means a **trend** or a wandering level, and
+no bars means **white noise**. The **PACF** shows only the direct links. A series whose mean, spread and
+autocorrelations stay the same over time is **stationary**, and that is what lets a model trust the past. **Differencing**
+gets there: lag 1 removes a trend, lag 7 removes the weekly pattern too. ADF and KPSS confirm it from opposite sides.
+
+We now know what is in the series. Before building models that exploit it, we need a fair way to say which forecast is
+better. The next chapter is about measuring forecast error honestly.
+
+Next: [Forecast error metrics](#/learn/forecast/evaluation/forecast-metrics).
+
+</Section>
