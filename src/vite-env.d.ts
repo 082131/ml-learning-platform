@@ -9,3 +9,8 @@ declare module '*.mdx' {
   const Content: ComponentType<{ components?: MDXComponents }>;
   export default Content;
 }
+declare module 'virtual:glossary-usage' {
+  /** Lesson ID → glossary term IDs its MDX uses, in order of first appearance (scripts/glossary-usage.ts). */
+  const usage: Record<string, string[]>;
+  export default usage;
+}

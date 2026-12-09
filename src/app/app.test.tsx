@@ -141,6 +141,29 @@ describe('routes', () => {
     ).toBeGreaterThan(0);
   });
 
+  it('glossary search filters terms and shows mixed-up pairs both ways', async () => {
+    renderWithApp(<AppRoutes />, { route: '/glossary' });
+    const search = await screen.findByRole('searchbox', { name: 'Search the glossary' });
+    await userEvent.type(search, 'hyperparameter');
+    const entry = await screen.findByText('Hyperparameter', { selector: 'dt > span' });
+    const card = entry.closest<HTMLElement>('[id^="term-"]')!;
+    expect(within(card).getByText('Don’t mix up with')).toBeInTheDocument();
+    expect(within(card).getByRole('link', { name: 'Parameter' })).toHaveAttribute('href', '/glossary?term=parameter');
+    expect(screen.getByText(/of \d+ terms/)).toBeInTheDocument();
+    await userEvent.clear(search);
+    await userEvent.type(search, 'zzqx');
+    expect(await screen.findByText(/No terms match/)).toBeInTheDocument();
+  });
+
+  it('written lessons list their glossary terms, linking to the glossary', async () => {
+    renderWithApp(<AppRoutes />, { route: '/learn/ml/foundations/what-is-ml' });
+    const region = await screen.findByRole('region', { name: 'Terms in this lesson' });
+    expect(within(region).getByRole('link', { name: 'Machine learning (ML)' })).toHaveAttribute(
+      'href',
+      '/glossary?term=machine-learning',
+    );
+  });
+
   it('settings imports a file and resets with confirmation', async () => {
     const { store } = renderWithApp(<AppRoutes />, { route: '/settings' });
     const input = await screen.findByLabelText('Progress file to import');
