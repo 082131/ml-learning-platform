@@ -17,6 +17,17 @@ Three things follow from that rule, and they explain most of Git's behaviour:
   message. Change anything in the past and every id after it changes, so everyone can see it happened.
 - **Ids can be checked.** If a disk or a network corrupts an object, its content no longer matches its name.
 
+**Why we need this.** Git's commands make sense once you know what they write. Why is a commit id different on your
+machine than on a colleague's for "the same change"? Why does amending a commit give it a new id? Why does a renamed
+file cost nothing? Each answer follows from the one rule above, and knowing it turns surprising behaviour into
+something you can predict and explain.
+
+**The chain of this lesson.** We start with the rule: stored data is named by a hash of its content. Then we meet the
+four kinds of objects and see how they point at each other: blobs hold file contents, trees hold names and point at
+blobs, commits point at one tree and their parents. Because each object's id covers the ids it points to, the ids form
+a chain from the files up to the latest commit, which is why any change in the past changes every id after it.
+Finally, branches turn out to be just files holding one commit id.
+
 </Section>
 
 <Section kind="technical" title="Four object types">
@@ -34,12 +45,32 @@ Each object's id is the SHA-1 of a short header and the content:
 
 **id = SHA-1 of ( `<type> <size>`, a zero byte, then the content )**
 
+Work it once by hand. A file containing `hello` and a newline is 6 bytes. Its blob is hashed as the bytes `blob 6`, a
+zero byte, then `hello` and the newline, and SHA-1 of that is `ce013625030ba8dba906f756967f9e9ca394464a`, the id the
+sandbox shows. Why include the type and size? So that a blob and a tree with the same bytes still get different ids,
+and so a truncated object is detected immediately.
+
 `git add` writes blobs. `git commit` writes one tree per folder, from the deepest up, and then the commit. A
 branch is not an object at all: it is a file in `.git/refs/heads/` that holds one commit id.
+
+Why does changing an old commit change every later id? Each commit stores its parent's id inside its own content.
+Change anything in a commit (a file, the message, even the date) and its id changes; the next commit stored the old
+id as its parent, so its content no longer matches and it needs a new id too, and so on to the newest commit. It is
+the same chaining as the pipeline cache keys in the Deployment track: each id quotes the previous one, so nothing in
+the past can change without changing everything that came after.
+
+Keep a *file* and a *blob* apart. A blob is only the bytes; the name and permissions live in the tree that points to
+it. That is why two files with the same content share one blob, and why renaming a file writes a new tree but no new
+blob. Keep a *branch* and a *commit* apart too: a commit is a permanent object named by its content, while a branch
+is a movable label, a tiny file whose content changes every time you commit.
 
 Git has used SHA-1 since 2005. SHA-1 collisions can now be manufactured, so Git uses a hardened SHA-1 that detects
 the known attack, and supports SHA-256 repositories (`git init --object-format=sha256`). Hosting support for
 SHA-256 is still limited, so almost every repository you meet uses SHA-1.
+
+Why does your id differ from a colleague's for the same code change? Because the commit's content includes the author,
+the committer and both timestamps, not just the files. Two people committing identical files a second apart produce
+different commit objects, so different ids. The trees and blobs, which depend only on the files, are identical.
 
 </Section>
 
@@ -138,6 +169,15 @@ gets the same three ids. Change a byte and run it again:
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: Git names every stored object by the hash of its content, so identical content is stored
+once and any change shows up as a new id. Blobs hold file bytes, trees hold names and point at blobs and other trees,
+and commits point at one root tree and their parents, along with author, dates and message. Because each object's
+content includes the ids it points to, the ids form a chain: change a file and its blob, its trees and the commit get
+new ids, and change an old commit and every later commit's id changes too. Branches sit outside this chain as small
+movable files that hold the id of the latest commit.
+
+In short:
+
 
 - Git stores four kinds of objects (blob, tree, commit, annotated tag), each named by the SHA-1 of a typed header
   and its content.
