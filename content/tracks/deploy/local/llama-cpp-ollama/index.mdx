@@ -13,6 +13,18 @@ memory are on the desk; weights in system RAM are across town.
 models. This lesson runs a GGUF model from Python and over HTTP, then works out how many layers fit on a GPU
 and what speed to expect.
 
+**Why we need this.** Local LLMs are where the previous two lessons pay off: a quantized GGUF file is small enough
+for a laptop or a single consumer GPU. But "small enough" is rarely all-or-nothing. A model can fit partly on the GPU,
+and the long context you asked for can push layers off it. Without a way to estimate, people guess `-ngl`, hit an
+out-of-memory error or get a fraction of the speed they expected, and blame the hardware.
+
+**The chain of this lesson.** We follow what llama.cpp does with a GGUF file: map it, place the first `-ngl` layers on
+the GPU, and allocate a KV cache whose size we can compute from the model's shape and the context length. Because
+every new token reads every weight once, the time per token is the time to read the GPU's share of the weights plus
+the time to read the RAM's share, and the slow RAM term usually dominates. That one estimate explains how many layers
+to offload, why context length costs speed, and why a smaller quantization can be worth much more than its size.
+Then we run a model from Python and over an OpenAI-compatible API.
+
 </Section>
 
 <Section kind="technical" title="What llama.cpp does with your settings">
@@ -31,6 +43,11 @@ $$
    For the tiny model from the last two lessons (8 layers, 4 KV heads, head dimension 64) at 512 tokens:
    $2 \times 8 \times 4 \times 64 \times 512 \times 2 = 4{,}194{,}304$ bytes = 4 MiB, which is exactly what its
    load log reports below. For Llama 3.1 8B at 8,192 tokens it is 1 GiB.
+
+   Why does context length cost GPU memory before you have typed anything? Because llama.cpp allocates the KV cache
+   for the full `-c` up front, so that a conversation never fails halfway when it grows. Asking for 32,768 tokens on
+   an 8B model reserves 4 GiB immediately, whether or not your prompts ever get that long, and that 4 GiB is GPU
+   memory no longer available for layers.
 3. **Generates**: the prompt is processed in batches (*prefill*), then one token at a time. Each new token
    passes through every layer, so it reads every weight once.
 
@@ -43,8 +60,25 @@ $$
 The two terms add up because layers run one after another. A GPU reads memory 5 to 15 times faster than a
 desktop CPU, so even a few layers left in RAM can dominate. This is <Term id="gpu-offload">GPU layer offloading</Term>.
 
+Work an example from the experiment: Llama 3.1 8B in Q8_0 on an 8 GB GPU (272 GB/s), with RAM at 60 GB/s. 30 layers
+fit, 6.47 GiB on the GPU, and 0.95 GiB stays in RAM. Reading the GPU part takes about
+$6.47 \cdot 2^{30} / 272 \times 10^9 \approx 25.5$ ms; reading the RAM part about $0.95 \cdot 2^{30} / 60 \times 10^9
+\approx 17.0$ ms. So 13% of the weights take 40% of the time, and the total of about 42.5 ms gives about 23.5 tokens
+per second. Moving those last layers onto the GPU, by choosing a smaller quantization, is what lifts Q4_K_M to about
+60 tokens per second on the same card.
+
+Keep *memory that fits* and *memory that is fast* apart. A model "fits" in a 32 GB laptop with 16 GB in RAM, and it
+will run, but every token waits on the slowest memory it touches. The useful question is not "does it load?" but
+"what share of the bytes per token comes from slow memory?"
+
 Both llama.cpp's `llama-server` and Ollama expose an <Term id="openai-compatible-api">OpenAI-compatible API</Term>,
 so the same client code works against either, or against vLLM in the next lesson.
+
+Keep *llama.cpp*, *llama-server* and *Ollama* apart: they are layers of the same stack. llama.cpp is the C++ library
+and runtime that executes the model. llama-server is the HTTP server built on it, which adds the API, slots for
+parallel requests and a web page. Ollama wraps the same engine in a tool that also downloads models, stores them and
+picks settings such as GPU layers automatically. Choosing among them is choosing how much control you want, not a
+different engine.
 
 <Callout kind="simplification">
   The estimate treats every token as a pure weight read: it ignores prompt processing, reading the KV cache (which
@@ -170,6 +204,16 @@ servers batch far more efficiently.
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: llama.cpp maps a GGUF file, puts the first `-ngl` layers on the GPU and reserves a KV cache
+for the full context, and both compete for the same GPU memory. Generating a token reads every weight once, so its
+time is the GPU share of the bytes over GPU bandwidth plus the RAM share over RAM bandwidth, and because RAM is many
+times slower, a small share left in RAM can take a large share of the time. That explains the practical rules: offload
+everything that fits, ask only for the context you need, and use a smaller quantization or a quantized KV cache to
+pull the last layers onto the GPU. llama-server, llama-cpp-python and Ollama all wrap the same engine behind an
+OpenAI-compatible API, so clients do not care which one runs.
+
+In short:
+
 
 - llama.cpp memory-maps a GGUF file, puts the first `-ngl` layers on the GPU and allocates the KV cache for `-c` tokens.
 - Each token reads every weight once, so time per token ≈ GPU bytes / GPU bandwidth + RAM bytes / RAM bandwidth.

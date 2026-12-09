@@ -82,6 +82,63 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'split-time',
+    type: 'numeric',
+    prompt:
+      'A model reads 6 GB per token from a GPU at 300 GB/s and 1 GB per token from RAM at 50 GB/s. Using time per token = GPU bytes / GPU bandwidth + RAM bytes / RAM bandwidth, about how many tokens per second is the ceiling? (whole number)',
+    answer: 25,
+    tolerance: 0.5,
+    hint: 'Compute both times in milliseconds and add them.',
+    explain:
+      'GPU: 6 / 300 = 20 ms. RAM: 1 / 50 = 20 ms. Total 40 ms, so 25 tokens per second. One seventh of the bytes takes half the time.',
+  },
+  {
+    id: 'context-costs-layers',
+    type: 'choice',
+    prompt:
+      'On an 8 GB GPU, Llama 3.1 8B Q4_K_M fits entirely at -c 8192 but only 30 layers fit at -c 32768, and speed drops from about 60 to 41 tokens/s. Why does a longer allowed context slow down every token, even short chats?',
+    options: [
+      {
+        text: 'llama.cpp reserves the KV cache for the full context up front (4 GiB at 32,768 tokens), which pushes layers into RAM, and every token then reads those layers from slow memory.',
+        correct: true,
+        explain: 'The cost is paid at load time, not as the chat grows. Ask for the context you need, or quantize the KV cache.',
+      },
+      {
+        text: 'Longer contexts make each matrix multiplication larger.',
+        correct: false,
+        explain: 'The weight matrices are the same size at any context; the extra cost comes from where the layers now live.',
+      },
+      {
+        text: 'The GPU automatically lowers its clock speed when the context is long.',
+        correct: false,
+        explain: 'Clock speed does not depend on -c; memory placement does.',
+      },
+    ],
+  },
+  {
+    id: 'q8-vs-q4-speed',
+    type: 'choice',
+    prompt:
+      'On the 8 GB GPU, Q8_0 is about twice the size of Q4_K_M, but its estimated speed is 23.5 tokens/s against 59.8, more than 2.5 times slower. Why more than the size ratio?',
+    options: [
+      {
+        text: 'Q8_0 does not fit fully, so part of it is read from RAM at a fraction of the GPU’s bandwidth; Q4_K_M fits entirely and reads everything from fast memory.',
+        correct: true,
+        explain: 'Speed depends on where the bytes live, not only how many there are. Pulling the last layers onto the GPU is worth more than the bytes saved.',
+      },
+      {
+        text: 'Q8_0 arithmetic is slower than Q4_K_M arithmetic.',
+        correct: false,
+        explain: 'Generation here is limited by memory reads, not arithmetic; the estimate counts only bytes and bandwidth.',
+      },
+      {
+        text: 'Q8_0 uses a larger KV cache.',
+        correct: false,
+        explain: 'The KV cache type is set separately (F16 by default) and is the same for both weight types.',
+      },
+    ],
+  },
 ];
 
 export const nglExercise: Exercise = {
