@@ -85,6 +85,77 @@ export const questions: QuizQuestion[] = [
     explain:
       '5.36 − 0.98 = 4.38 ms: an 18% improvement at best. Profile before optimizing; here the JSON parsing is the target.',
   },
+  {
+    id: 'which-stage',
+    type: 'choice',
+    prompt:
+      'A request takes 5.36 ms: 80% JSON parsing, 18% model, 2% other. You can either make the model infinitely fast or make parsing 10 times faster. Which gives the shorter request?',
+    options: [
+      {
+        text: 'Faster parsing: 0.20 + 0.80 / 10 = 0.28 of the time, about 1.5 ms, against about 4.4 ms for an infinitely fast model.',
+        correct: true,
+        explain:
+          'Amdahl’s law: the untouched part still takes as long as before. Removing all 18% of the model leaves 82%; shrinking the 80% part leaves only 28%.',
+      },
+      {
+        text: 'The infinitely fast model, because nothing beats an infinite speed-up.',
+        correct: false,
+        explain: 'An infinite speed-up of a small share is capped at 1 / (1 − 0.18) ≈ 1.22 overall.',
+      },
+      {
+        text: 'They are the same, because both remove the slowest step.',
+        correct: false,
+        explain: 'The model is not the slowest step here; parsing is. That is exactly what the stage breakdown revealed.',
+      },
+    ],
+  },
+  {
+    id: 'closed-more-requests',
+    type: 'choice',
+    prompt:
+      'In the 5-second load test with a 1-second freeze, the closed-loop client completes 400 requests with p99 10 ms, the open-loop client 250 with p99 985 ms. Why is the closed-loop result the misleading one, even though it finished more requests?',
+    options: [
+      {
+        text: 'It sends only when a reply arrives, so it sends nothing during the freeze and records one slow request instead of the dozens real users would have sent.',
+        correct: true,
+        explain:
+          'Its extra requests come from sending as fast as the server answers when the server is healthy. Real users keep arriving whether or not the server is frozen.',
+      },
+      {
+        text: 'The open-loop client overloads the server, which causes the freeze.',
+        correct: false,
+        explain: 'The freeze is part of the server in both runs; 50 req/s at 10 ms each is well below what it can handle.',
+      },
+      {
+        text: 'Closed-loop clients measure latency from when the request should have been sent.',
+        correct: false,
+        explain: 'That is what open-loop clients do; it is the reason they count the waiting caused by the freeze.',
+      },
+    ],
+  },
+  {
+    id: 'twenty-calls-p99',
+    type: 'choice',
+    prompt:
+      'A benchmark of 20 calls reports p99 = 16.45 ms; the same benchmark with 2,000 calls reports 19.69 ms. What best explains the difference?',
+    options: [
+      {
+        text: 'A stall that happens once per 100 calls is usually absent from 20 calls, so the small run’s p99 never sees the slow tail it is supposed to describe.',
+        correct: true,
+        explain: 'p99 describes the slowest 1%. You need many more than 100 calls before that 1% is several real observations.',
+      },
+      {
+        text: 'Longer runs make the GPU hotter and slower.',
+        correct: false,
+        explain: 'Drift is real on long runs, but here the simulated GPU does not drift; the difference comes from sampling the rare stall.',
+      },
+      {
+        text: 'The 2,000-call run did not warm up.',
+        correct: false,
+        explain: 'Both runs used the same warm-up; the difference is how many calls landed on a periodic stall.',
+      },
+    ],
+  },
 ];
 
 export const percentileExercise: Exercise = {

@@ -12,6 +12,18 @@ would have piled up behind a freeze.
 This lesson builds a benchmark that avoids each trap, then uses a profiler to find where a request's time and
 memory actually go. The rule throughout: measure before optimizing, and know what your measurement measured.
 
+**Why we need this.** Every decision in the earlier lessons, which hardware, which precision, which batch size, ends
+with "then measure". A wrong measurement is worse than none: it makes you buy the wrong GPU, ship a regression as an
+improvement, or spend a week speeding up the model when the real delay is in parsing the request. Measuring well is
+a skill of its own, with specific traps that make results look better than reality.
+
+**The chain of this lesson.** We start with what to report: latency as percentiles, because the slow tail is what
+users feel. Then come the four parts of a sound benchmark, each closing one trap: warm-up removes one-time setup,
+synchronization makes the clock wait for the GPU, enough samples make the tail visible, and fixed conditions make the
+result repeatable. Under load, the client's design decides whether freezes show up at all. Once the numbers are
+honest, a stage breakdown and Amdahl's law tell you where speeding up would actually help, and peak memory tells you
+whether the batch fits.
+
 </Section>
 
 <Section kind="technical" title="What to measure and how">
@@ -30,6 +42,10 @@ A sound benchmark has four parts:
    result to the CPU) before reading the clock, or use CUDA events.
 3. **Enough samples**: estimating p99 needs well over 100 calls; hundreds to thousands is better. Repeat the whole
    run, since results drift with clock speeds, temperature and neighbors on shared machines.
+
+   Why so many? p99 is the value only 1 call in 100 exceeds, so 100 calls give you about one such call to base it
+   on, and 20 calls give you none. If something slow happens once every 100 calls, as the simulated stall does, a
+   20-call run will usually miss it entirely and report a p99 that is really a p95.
 4. **Fixed conditions**: the same batch size, input shapes, precision and hardware you will deploy, recorded next
    to the result.
 
@@ -39,10 +55,27 @@ slow request instead of the dozens real users would have sent meanwhile. That is
 <Term id="coordinated-omission">coordinated omission</Term>. An *open-loop* client sends on a schedule regardless of
 replies, like independent users, and measures each request from when it should have been sent.
 
+Why does the closed-loop client finish *more* requests and still give the wrong answer? Because it sends as fast as
+the server replies. In the 5-second run with a 1-second freeze, it has 4 working seconds at 10 ms per request, so it
+completes 400, and during the freeze it simply sends nothing. The open-loop client sends at a fixed 50 per second,
+250 in all, and the roughly 50 that were due during the freeze all wait behind it. The closed-loop result measures
+the server only when the server is fast; the open-loop result measures what users would actually see.
+
+Keep *latency* and *throughput* apart in this setting too. The closed-loop test reports higher throughput and better
+latency, and both are artifacts of the client slowing down with the server. A trustworthy load test fixes the
+arrival rate (the throughput you are asking for) and then measures the latency at that rate.
+
 **Where the time goes** comes from a <Term id="profiler">profiler</Term>. Time each stage of the request
 (parsing, preprocessing, host-to-device copy, model, postprocessing, serialization) before profiling the model
 itself. Amdahl's law sets the ceiling: speeding up a part that takes a fraction $f$ of the time by a factor $s$
 gives an overall speed-up of $1 / ((1 - f) + f / s)$, never more than $1 / (1 - f)$.
+
+What does the formula say in words? The part you don't touch, $1 - f$, still takes as long as before; the part you
+speed up shrinks to $f / s$. Their sum is the new time as a fraction of the old. If the model is 18% of a request,
+even an infinitely fast model ($s \to \infty$) leaves 82% of the time, an overall speed-up of at most
+$1 / 0.82 \approx 1.22$. If parsing is 80% and you make it 10 times faster, the new time is
+$0.20 + 0.80 / 10 = 0.28$ of the old, a speed-up of about 3.6. The bigger the share, the bigger the payoff, which is
+why you measure the shares before choosing what to optimize.
 
 **Peak memory** decides whether a batch fits. Measure it (`tracemalloc` for NumPy on the CPU,
 `torch.cuda.max_memory_allocated()` on a GPU) and compare it with your estimate from the
@@ -88,6 +121,11 @@ through a two-layer network, and is serialized back.
 The model is 18% of the request; parsing JSON is 80%. By Amdahl's law, an infinitely fast model would cut the
 median from 5.36 ms to 4.38 ms. Sending the pixels as binary (for example raw bytes or a NumPy buffer) would attack
 the part that matters. The memory estimate matched only after counting both (64, 2048) arrays that exist at once.
+
+Work the two options through with the measured 5.36 ms median. Making the model infinitely fast saves at most its
+18%, leaving about 4.4 ms. Making JSON parsing 10 times faster instead leaves about $5.36 \cdot 0.28 \approx 1.5$ ms.
+The second change is far easier than an infinitely fast model and saves three times as much, which is the whole
+argument for timing every stage before touching the model.
 
 On a GPU, the PyTorch profiler shows time per operator and a timeline. (Not run while writing the lesson: no GPU
 or PyTorch in the build environment.)
@@ -188,6 +226,16 @@ Now the load test. The server answers each request in 10 ms and freezes once, 2 
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: a timing is only useful if you know what it measured. Latency is reported as percentiles,
+because users feel the slow tail that a mean hides. A sound benchmark warms up so one-time setup is excluded,
+synchronizes so the clock waits for the GPU, takes enough samples that rare slow calls appear in p99, and records
+the conditions so the result can be repeated. Under load, an open-loop client keeps sending on schedule, so freezes
+show up as the delays real users would see; a closed-loop client slows down with the server and hides them. With
+honest numbers, a stage breakdown and Amdahl's law show which part is worth speeding up (here parsing, not the
+model), and peak memory, checked against an estimate, shows whether the batch fits.
+
+In short:
+
 
 - Report latency as percentiles from hundreds to thousands of calls; the mean hides the tail.
 - Warm up before timing and synchronize GPU work before reading the clock.
