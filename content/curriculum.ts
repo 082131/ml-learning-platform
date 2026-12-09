@@ -1134,7 +1134,7 @@ export const tracks: Track[] = [
         title: 'Machine learning for forecasting',
         level: 'advanced',
         lessons: [
-          { id: 'forecast/ml/lag-features', status: 'outline' },
+          { id: 'forecast/ml/lag-features', status: 'written' },
           { id: 'forecast/ml/global-models', status: 'outline' },
         ],
       },
