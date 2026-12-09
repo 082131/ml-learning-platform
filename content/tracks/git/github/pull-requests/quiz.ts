@@ -47,6 +47,75 @@ export const questions: QuizQuestion[] = [
     items: ['Create a branch and commit', 'Push the branch and open the PR', 'CI runs and reviewers comment', 'Push fixes to the same branch', 'Merge once approved and green, then delete the branch'],
     explain: 'Everything happens on the branch until the final merge into main.',
   },
+  {
+    id: 'up-to-date-why',
+    type: 'choice',
+    prompt:
+      'A PR’s checks are green, main’s checks are green, and after merging, main’s tests fail. Which protection rule would most likely have prevented this?',
+    options: [
+      {
+        text: 'Require branches to be up to date: CI would then have tested the branch with the latest main included, which is the code that actually lands.',
+        correct: true,
+        explain: 'Green checks on the head branch say nothing about how it combines with commits added to main since.',
+      },
+      {
+        text: 'Require conversation resolution.',
+        correct: false,
+        explain: 'Resolved threads are a good habit but do not test the merged code.',
+      },
+      {
+        text: 'Block force pushes.',
+        correct: false,
+        explain: 'Force pushes were not involved; the problem is untested combinations.',
+      },
+    ],
+  },
+  {
+    id: 'codeowners-trace',
+    type: 'choice',
+    prompt:
+      'CODEOWNERS reads, in order: "* @ml-team", "/configs/ @platform", "/configs/xgb/ @alice". Who owns configs/xgb/params.yaml and configs/lgbm/params.yaml?',
+    options: [
+      {
+        text: '@alice owns configs/xgb/params.yaml (last match); @platform owns configs/lgbm/params.yaml.',
+        correct: true,
+        explain: 'The last matching line wins. Both files match lines 1 and 2; only the xgb file also matches line 3.',
+      },
+      {
+        text: '@ml-team owns both, because "*" matches everything.',
+        correct: false,
+        explain: '"*" matches both, but later, more specific lines override it.',
+      },
+      {
+        text: 'All three teams must approve both files.',
+        correct: false,
+        explain: 'Only the last matching line’s owners are requested for each file.',
+      },
+    ],
+  },
+  {
+    id: 'approval-vs-checks',
+    type: 'choice',
+    prompt:
+      'A PR changes a model’s feature set. All tests pass. Why might a reviewer still request changes?',
+    options: [
+      {
+        text: 'Tests check that the code runs as specified; a reviewer judges what tests cannot, such as whether the new feature leaks the target or whether the reported metric gain is believable.',
+        correct: true,
+        explain: 'Status checks and approvals answer different questions, which is why protected branches usually require both.',
+      },
+      {
+        text: 'Reviewers must request changes at least once per PR.',
+        correct: false,
+        explain: 'There is no such rule; approval is fine when the change is sound.',
+      },
+      {
+        text: 'Passing tests mean the code must be wrong.',
+        correct: false,
+        explain: 'Passing tests are good evidence; they just cannot cover every concern.',
+      },
+    ],
+  },
 ];
 
 export const ownersExercise: Exercise = {
