@@ -48,6 +48,75 @@ export const questions: QuizQuestion[] = [
     items: ['One-sentence description', 'Installation', 'Usage (quick start)', 'Model and results', 'Contributing', 'License'],
     explain: 'What it is, how to get it, how to use it, how good it is, how to help, what you may do with it.',
   },
+  {
+    id: 'doctest-catches',
+    type: 'choice',
+    prompt:
+      'A refactor changes normalize() to return a NumPy array instead of a list. The docstring example still shows a list. With doctests running in CI, what happens?',
+    options: [
+      {
+        text: 'The doctest fails because the printed output no longer matches, so the PR must update either the code or the example before it merges.',
+        correct: true,
+        explain: 'An example that is also a test cannot go stale silently.',
+      },
+      {
+        text: 'Nothing; docstrings are ignored by Python.',
+        correct: false,
+        explain: 'Docstrings are stored in __doc__, and the doctest module runs the examples in them.',
+      },
+      {
+        text: 'The doctest updates the example automatically.',
+        correct: false,
+        explain: 'Doctests compare output; they never rewrite the documentation.',
+      },
+    ],
+  },
+  {
+    id: 'comment-or-docstring',
+    type: 'choice',
+    prompt:
+      'Where should "eps is clipped to 1e-7 because log(0) is undefined" go, and where should "returns the mean log loss over the batch" go?',
+    options: [
+      {
+        text: 'The first is a comment next to the clipping line (why the code does it); the second belongs in the docstring (what a caller gets back).',
+        correct: true,
+        explain: 'Comments serve readers of the implementation; docstrings serve callers who never read the body.',
+      },
+      {
+        text: 'Both in the docstring, so everything is in one place.',
+        correct: false,
+        explain: 'Implementation reasons clutter the caller’s view and drift when the implementation changes.',
+      },
+      {
+        text: 'Both in the README.',
+        correct: false,
+        explain: 'The README is for the project as a whole; per-function details belong next to the function.',
+      },
+    ],
+  },
+  {
+    id: 'segment-metric',
+    type: 'choice',
+    prompt:
+      'A model card reports 0.91 AUC overall and 0.70 for customers who joined in the last month. Why include the second number?',
+    options: [
+      {
+        text: 'It tells users where the model is weak, which the overall score hides; a team relying on it for new customers needs to know.',
+        correct: true,
+        explain: 'Results by segment are a core part of a model card because averages hide the cases that matter.',
+      },
+      {
+        text: 'Model cards must list every possible subgroup.',
+        correct: false,
+        explain: 'They should list the segments that matter for the intended use, not every subgroup.',
+      },
+      {
+        text: 'To show that the overall AUC is wrong.',
+        correct: false,
+        explain: 'The overall AUC is correct; it is just an average that includes stronger and weaker segments.',
+      },
+    ],
+  },
 ];
 
 export const docCheckExercise: Exercise = {
