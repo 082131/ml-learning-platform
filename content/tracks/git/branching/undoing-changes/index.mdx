@@ -13,6 +13,17 @@ of them really do throw work away. The way through is to ask two questions befor
 And one rule makes the rest less frightening: **anything that was ever committed can be found again for weeks**,
 through the <Term id="reflog">reflog</Term>. Uncommitted edits are the only thing Git cannot bring back.
 
+**Why we need this.** Mistakes in Git are routine: a debug print committed, a file staged by accident, a commit on the
+wrong branch, a secret pushed. Each has a quick, safe fix, and each has a fix that looks similar and makes it worse,
+such as resetting a branch others have pulled or running `--hard` over an afternoon of uncommitted work. Choosing the
+right undo depends on knowing where the change lives and who else has it.
+
+**The chain of this lesson.** The previous lessons gave Git's three areas and showed that commits are permanent
+objects while branches are movable labels. Undo follows directly: a change in the working tree or the staging area is
+undone by restoring files; a change in your own commits is undone by moving the branch label back with `reset`, whose
+modes decide how many of the three areas follow; a change in a shared commit is undone by adding a new commit that
+reverses it. The reflog, which records where HEAD has been, is the safety net for everything that was ever committed.
+
 </Section>
 
 <Section kind="technical" title="Which command for which situation">
@@ -35,11 +46,30 @@ the change spreads:
 | `--mixed` (default) | moved | reset to the commit | kept |
 | `--hard` | moved | reset to the commit | reset to the commit |
 
+Read the table from left to right as "how far the undo reaches". Every mode moves the branch label, which is why the
+commits after the target drop out of `git log`. `--soft` stops there, so the changes from those commits sit in the
+staging area, ready to be committed again, for example as one combined commit. `--mixed` also resets the staging
+area, so the changes are still in your files but unstaged, ready to be split into different commits. `--hard` also
+resets the files, so the changes are gone from everywhere except the commits themselves, which the reflog can still
+find. Any uncommitted edits, though, are overwritten for good.
+
 <Term id="git-revert">`git revert X`</Term> does not remove X. It computes the opposite change and commits it, so the
 history reads "did X, then undid X". That is the only safe undo on a branch other people have pulled.
 
+Keep *reset* and *revert* apart by what happens to other people's copies. `reset` rewrites your branch so the commits
+were never there; anyone who already pulled them still has them, and their next pull brings them right back or
+produces a confusing merge. `revert` leaves the bad commit in place and adds its opposite, so every copy of the branch
+agrees on the history and simply moves forward. Rewriting is fine for commits only you have; adding is the only
+option once others have them.
+
 <Term id="stash">`git stash`</Term> saves staged and unstaged changes to tracked files as hidden commits and cleans the
 working tree, so you can switch branches; `git stash pop` reapplies them.
+
+Why can the reflog find a commit that `git log` cannot? `git log` starts from branches and follows parents backwards,
+so a commit no branch reaches is invisible to it. The reflog is a separate diary of every commit HEAD has pointed to,
+written each time you commit, switch, reset or rebase. A commit that dropped out of every branch is still in that
+diary, and `git reset --hard HEAD@{n}` moves the branch back to it. Entries expire after about 90 days (30 for
+unreachable commits), after which garbage collection may delete the commits themselves.
 
 </Section>
 
@@ -141,6 +171,16 @@ Setting work aside:
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: choose an undo by where the change is and who else has it. Changes in the working tree or
+staging area are undone with `restore`, the only place where work can be lost for good. Changes in your own commits
+are undone by moving the branch back with `reset`: `--soft` keeps them staged, `--mixed` keeps them in your files,
+`--hard` removes them from both. Changes others already have are undone with `revert`, which adds an opposite commit
+so every copy of the branch stays in agreement. Because commits are permanent objects and the reflog records every
+commit HEAD has visited, anything ever committed can be found again for weeks, which makes committing early the best
+protection.
+
+In short:
+
 
 - Pick the undo by where the change is: working tree (`restore`), index (`restore --staged`), last commit
   (`--amend`), local commits (`reset`), pushed commits (`revert`).
