@@ -85,6 +85,63 @@ export const questions: QuizQuestion[] = [
     explain:
       '5 / 8 = 62.5%, up from 5 / 13 = 38%. The CPU is still the limit: a second worker would let the GPU set the pace.',
   },
+  {
+    id: 'shared-vs-own-bytes',
+    type: 'choice',
+    prompt:
+      'Raising the batch from 1 to 32 moves the linear layer far to the right on the roofline but leaves decode attention at about 1 FLOP per byte. What is the underlying difference?',
+    options: [
+      {
+        text: 'The linear layer’s bytes are weights shared by every sequence; attention’s bytes are each sequence’s own KV cache, so more sequences add bytes in proportion to FLOPs.',
+        correct: true,
+        explain: 'Batching amortizes only bytes that are shared. Per-sequence data grows with the batch, so its intensity is fixed.',
+      },
+      {
+        text: 'Attention runs on the CPU while the linear layer runs on the GPU.',
+        correct: false,
+        explain: 'Both run on the GPU; the difference is in what they read, not where they run.',
+      },
+      {
+        text: 'Attention is compute-bound, so its intensity cannot change.',
+        correct: false,
+        explain: 'At about 1 FLOP per byte attention is deeply memory-bound, far left of any GPU’s ridge.',
+      },
+    ],
+  },
+  {
+    id: 'faster-gpu-pipeline',
+    type: 'numeric',
+    prompt:
+      'A worker spends 8 ms preparing each batch of 32 images on the CPU, then the GPU runs it in 5 ms, one after the other. If you replace the GPU with one twice as fast (2.5 ms), how many images per second does the pipeline reach? (whole number)',
+    answer: 3048,
+    tolerance: 1,
+    hint: 'Without overlap, each batch takes CPU time plus GPU time.',
+    explain:
+      '8 + 2.5 = 10.5 ms per batch, so 32 / 0.0105 ≈ 3,048 images/s, up only from 2,462. Overlapping CPU and GPU with the original GPU gives max(8, 5) = 8 ms per batch, 4,000 images/s.',
+  },
+  {
+    id: 'two-ridges',
+    type: 'choice',
+    prompt:
+      'One lesson puts the L4’s ridge point at about 88 FLOPs per byte, another at 403. Which explanation is right?',
+    options: [
+      {
+        text: 'They assume different peaks: 88 uses the FP32 peak with efficiency factors, 403 the FP16 tensor-core peak at face value. Lower precision raises the compute roof and moves the ridge right.',
+        correct: true,
+        explain: 'A ridge point is peak divided by bandwidth, so it depends on which peak you mean. Always check precision and assumptions.',
+      },
+      {
+        text: 'One of them is a typo.',
+        correct: false,
+        explain: 'Both follow from their stated assumptions: 30.3 × 0.7 / (300 × 0.8) ≈ 88 and 121 / 0.3 ≈ 403.',
+      },
+      {
+        text: 'The L4’s memory bandwidth differs between the lessons.',
+        correct: false,
+        explain: 'Both use 300 GB/s (one at 80% of it). The large difference comes from the compute peak.',
+      },
+    ],
+  },
 ];
 
 export const bottleneckExercise: Exercise = {

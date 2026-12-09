@@ -13,6 +13,18 @@ numbers along each axis) and a <Term id="dtype">dtype</Term> (what kind of numbe
 you will see when deploying a model are mismatches between the tensor a client sends and the tensor the model was
 built for.
 
+**Why we need this.** The model itself rarely breaks in deployment; the boundary around it does. A client sends one
+image instead of a batch, a new app version sends pixels in a different scale, an export fixes the batch size to 1 by
+accident. Some of these crash far from their cause, and some never crash at all and simply return wrong answers. Being
+able to follow a tensor's shape and dtype through the model is how you find the first kind quickly and design checks
+that catch the second.
+
+**The chain of this lesson.** We start with the input form: what shape and dtype the model was trained on. Batching
+then adds a leading dimension, and we follow it through every operation to see why the same weights serve any batch
+size. Writing those operations as a list gives the computational graph, which is what export formats and runtimes
+work with, including whether a dimension is fixed or named. The chain ends with the three classic boundary mistakes,
+ordered from loud to silent, and the checks that stop them.
+
 </Section>
 
 <Section kind="technical" title="Shapes, batches and the graph">
@@ -35,6 +47,12 @@ A matrix multiplication (B, 64) @ (64, 16) only needs the inner sizes to match; 
 (16,) is added to every row by <Term id="broadcasting">broadcasting</Term>. So the same weights work for any batch
 size, and one call on 8 images does the work of 8 calls with one read of the weights.
 
+Why does batching help so much if the arithmetic is the same? Because the slow part is often not the arithmetic but
+reading the weights from memory. One call on one image reads all of $W_1$ and $W_2$ to do a small amount of work; one
+call on 8 images reads them once and does 8 times the work with them. Keep the *batch dimension* and the *feature
+dimension* apart: the batch axis (axis 0) counts independent examples and can be any size; the feature axis (64 here)
+is fixed by the trained weights and must match exactly.
+
 **Outputs.** The model returns one row of 10 scores per image; `argmax(axis=1)` picks the highest score in each row.
 Postprocessing has its own assumptions: `axis=1` assumes the batch is axis 0.
 
@@ -44,6 +62,12 @@ Postprocessing has its own assumptions: `axis=1` assumes the batch is axis 0.
 exported graph, a dimension can be fixed (1) or a
 <Term id="symbolic-dimension">symbolic dimension</Term> with a name ("batch") that accepts any size.
 
+Why record the computation as a graph instead of just running the code? A graph is the whole forward pass written down
+before it runs, so a runtime can look at all of it at once: check that every shape fits, decide where each tensor
+lives in memory, and merge steps (for example the MatMul and Add of a layer) into one faster kernel. Running Python line
+by line gives no such overview. This is also why the dimension names matter: a graph exported with batch fixed to 1 is
+a promise that every input will have exactly one example, and the runtime holds you to it.
+
 **Three ways to get it wrong:**
 
 | Mistake | First operation that notices | What you see |
@@ -51,6 +75,13 @@ exported graph, a dimension can be fixed (1) or a
 | Image not flattened: (B, 8, 8) | `x @ W1` | ValueError: … size 64 is different from 8 |
 | No batch dimension: (64,) | `argmax(axis=1)`, four steps later | AxisError: axis 1 is out of bounds |
 | Pixels divided by 255 | nothing | 229 of 360 right instead of 349 |
+
+Why is the missing batch dimension caught so late? NumPy accepts a (64,) vector times a (64, 16) matrix and returns a
+(16,) vector, so the first three operations look fine; only `argmax(axis=1)` asks for a second axis that does not
+exist. The error message then points at postprocessing, four steps away from the real cause. Why is the scale mistake
+never caught? Dividing by 255 instead of 16 keeps the shape and dtype perfect; it only makes every pixel about 16 times
+too small, which no shape check can see. Keep *shape errors* and *value errors* apart: the first can be checked
+mechanically at the boundary, the second only by comparing outputs with recorded correct ones.
 
 </Section>
 
@@ -166,6 +197,15 @@ The exercise below is step 2 and 3 for the digits model.
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: a model accepts one exact kind of tensor per input, a shape plus a dtype, built the way the
+training data was built. Batching stacks inputs along a leading axis that passes through every operation unchanged, so
+the same weights serve any batch size and one read of the weights does many examples' work. Written as a list of
+operations, the forward pass is a graph that runtimes can check, plan and optimize, where each dimension is either
+fixed or named. At the boundary, shape mistakes fail, sometimes far from their cause, while scale and layout mistakes
+fail nowhere, so servers normalize and check every input and compare the served model with recorded outputs.
+
+In short:
 
 - A tensor is a shape plus a dtype; a model accepts exactly one kind of each per input.
 - Batching adds a leading dimension that passes through every operation; weights are shared across the batch.

@@ -7,7 +7,7 @@ Measure a pencil with a ruler marked every millimeter and you might write down 1
 every centimeter you would write 14 cm: shorter to write, but up to half a centimeter off. Fewer marks means less
 to write down and more rounding.
 
-Every number a model stores is written on such a ruler. The previous lesson counted the bytes per weight: 4 for
+Every number a model stores is written on such a ruler. The memory-estimation lesson counted the bytes per weight: 4 for
 FP32, 2 for FP16 or BF16, 1 for INT8. Fewer bytes mean less memory and less data to move, which is often what
 limits inference speed. The price is rounding. This lesson looks at what each format keeps, what it loses, and
 how to measure whether the loss matters for a real model.
@@ -15,6 +15,19 @@ how to measure whether the loss matters for a real model.
 There are two kinds of ruler. A <Term id="floating-point">floating-point</Term> format spaces its marks closely
 near zero and further apart for large numbers, so it covers a huge range. An integer format with a scale, which
 is what <Term id="quantization">quantization</Term> produces, spaces its marks evenly over one chosen range.
+
+**Why we need this.** Halving the bytes per weight halves the memory a model needs and, for memory-bound layers, can
+nearly halve the time to read its weights. That is often the difference between a model fitting on one GPU or two,
+or running at an acceptable speed on a CPU. But every saved bit is a coarser ruler, and the model's answers are built
+from millions of rounded numbers. You need to know how much rounding each format adds, where it adds it, and how to
+check whether the model still works.
+
+**The chain of this lesson.** We first look inside floating-point formats: an exponent that sets the range and a
+mantissa that sets the precision, which explains why FP16 and BF16 behave so differently with the same 16 bits. Then
+we switch to integers with a scale: choose the size of one step, round each weight to the nearest step, and the error
+is at most half a step. From that one fact follow the rest: fewer bits mean bigger steps, one large weight stretches
+the step for everyone, and per-channel or asymmetric scales are ways of keeping the step small where it matters.
+Finally we measure the damage on a real model.
 
 </Section>
 
@@ -47,6 +60,18 @@ FP32 stores $0.100000001490116\ldots$ and BF16 stores $0.10009765625$. FP16 and 
 spend their bits differently: FP16 is more precise, BF16 has FP32's range. A value of 70,000 becomes infinity in
 FP16 but 70,144 in BF16.
 
+Why does the gap grow for large numbers? Because the mantissa always has the same number of bits, and the exponent
+scales the whole thing. FP16 has 10 mantissa bits, so between 1 and 2 it has 1,024 evenly spaced values, a gap of
+about 0.001. Between 2,048 and 4,096 it still has only 1,024 values, so the gap is 2: FP16 cannot store 2,049 and
+rounds it to 2,048. The error is always about the same *fraction* of the number, not the same amount, which is the
+floating-point bargain.
+
+Keep *range* and *precision* apart, because they fail differently. Running out of range is loud and total: a value
+above 65,504 becomes infinity in FP16, and one infinity spreads into NaNs through the rest of the computation.
+Running out of precision is quiet and gradual: values are a little off, and the errors only show up as slightly
+different outputs. This is why BF16, which gives up precision to keep FP32's range, is often the safer 16-bit choice
+for large models whose activations can grow big.
+
 **Integers with a scale.** INT8 stores whole numbers from −128 to 127. To represent real weights, pick a
 <Term id="scale-zero-point">scale</Term>, the real value of one integer step, and store $q = \text{round}(w / \text{scale})$.
 To use the weight, dequantize: $\hat w = q \times \text{scale}$. In symmetric quantization with $b$ bits,
@@ -59,13 +84,35 @@ so the largest weight maps exactly to $\pm q_{\max}$. Take $w = [0.31, -1.27, 0.
 $q_{\max} = 127$ and $\text{scale} = 1.27 / 127 = 0.01$. Then $0.057 / 0.01 = 5.7$ rounds to 6, which
 dequantizes to $0.06$: an error of $0.003$. Rounding moves every weight by **at most half a step**, here 0.005.
 
+Why is the error bound half a step? Because rounding picks the nearest integer, and no real number is ever more than
+half way between two neighbors. That makes the step size, the scale, the one number that controls quality. Now drop
+to 4 bits: $q_{\max} = 7$, so the scale becomes $1.27 / 7 \approx 0.181$, eighteen times larger. The same weights
+become $[2, -7, 0, 5, -2]$ and dequantize to about $[0.363, -1.27, 0, 0.907, -0.363]$. The 0.057 weight has vanished
+to zero, and the largest error is now 0.057 instead of 0.004. Each bit removed halves the number of levels and so
+doubles the step.
+
+Why does the largest weight decide everything? Because the scale is $\max |w| / q_{\max}$. Suppose the second weight
+were an outlier, $-12.7$ instead of $-1.27$. At 8 bits the scale would become 0.1, and 0.057 would round to 1 and come
+back as 0.1, an error of 0.043, more than ten times worse, though only one weight changed. One extreme value
+stretches the ruler for all the others, which is the problem the next two ideas address.
+
 **Asymmetric quantization** adds a zero point $z$, the integer that stands for 0: $q = \text{round}(w / \text{scale}) + z$
 and $\hat w = (q - z) \times \text{scale}$. The scale is $(\max - \min) / (2^b - 1)$, so the range $[\min, \max]$
 (widened to include 0) is spread over all $2^b$ integers. It helps when values are not centered on zero.
 
+Why add a zero point? Suppose a tensor's values run from 0 to 6, as activations after a ReLU do. Symmetric
+quantization must cover −6 to 6, so half its levels stand for negative numbers that never occur. Asymmetric
+quantization maps 0 to 6 onto all 256 integers, giving a step of $6 / 255 \approx 0.024$ instead of
+$6 / 127 \approx 0.047$: twice as fine for the same 8 bits.
+
 **Per tensor or per channel.** One scale for a whole matrix is set by its largest weight. If some rows hold much
 smaller weights, they land on only a few integers. <Term id="per-channel-quantization">Per-channel quantization</Term>
 gives each output row (channel) its own scale, at the cost of storing one scale per row.
+
+Keep *per-channel* and *asymmetric* apart: they fix different waste. Per-channel fixes rows of very different sizes
+by giving each its own step. Asymmetric fixes ranges that are lopsided around zero by shifting where the levels sit.
+They combine well, and the experiment shows it: at 2 bits, adding per-channel scales lifts the model from 121 to 225
+correct, and adding a zero point as well lifts it to 329.
 
 Step through the five-weight example, then run it:
 
@@ -200,6 +247,17 @@ but they use the same scale and zero-point arithmetic.
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: storing numbers in fewer bits saves memory and time but rounds every value, like using a
+ruler with fewer marks. Floating-point formats split their bits between an exponent, which sets the range, and a
+mantissa, which sets the precision, so FP16 rounds more finely but overflows above 65,504, while BF16 keeps FP32's
+range with coarser rounding. Quantization instead stores integers with a scale; rounding moves each weight by at most
+half a step, so the scale decides the quality. Fewer bits double the step for each bit removed, and one large weight
+stretches the step for everyone, which is why per-channel scales (one step per row) and zero points (levels placed
+where the values are) help. Since nothing warns you about rounding, you finish by measuring: weight error to see how
+far values moved, accuracy on held-out data to see whether it matters.
+
+In short:
+
 
 - Floating point spends bits on an exponent (range) and a mantissa (precision). BF16 keeps FP32's range with less
   precision; FP16 is more precise but overflows above 65,504.

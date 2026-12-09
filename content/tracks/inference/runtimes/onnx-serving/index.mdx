@@ -12,6 +12,18 @@ can play it, and a good conductor can rearrange the parts to play it more effici
 is the orchestra and the conductor: it reads the graph, rewrites it into fewer, faster steps, and runs it on
 whatever hardware it has. This lesson shows what that rewriting does, on a graph small enough to read node by node.
 
+**Why we need this.** Training code is written for flexibility: Python, many small operations, easy to change. A
+production server wants the opposite: no Python dependencies it does not need, the fewest possible steps, and the
+fastest kernels for the hardware it runs on, which may not even be the hardware the model was trained on. Exporting
+to a standard graph and handing it to a runtime separates those two worlds. The price is a new place for mistakes:
+the exported graph has to compute exactly what the training code did.
+
+**The chain of this lesson.** We start with export: running the model once and writing down its operations as a
+graph. Because the whole graph is known in advance, the runtime can rewrite it before running anything: fold steps
+whose inputs never change and fuse neighboring steps into one kernel. We count what that saves on the digits model,
+in nodes and in bytes moved. Then the execution providers decide which hardware runs each node, and serving runtimes
+add batching and model management on top. The chain ends with the parity test that proves the export is correct.
+
 </Section>
 
 <Section kind="technical" title="Export, optimize, execute">
@@ -40,9 +52,27 @@ Each node is a kernel launch, and each tensor passed between nodes is written to
 1 the unoptimized graph moves $8 \cdot (132 + 1{,}184) = 10{,}528$ bytes between nodes, of which 9,472 are the two
 weight transposes; the extended graph moves $8 \cdot 90 = 720$. The outputs were identical at every level.
 
+Where do those numbers come from? Each value passed between nodes is written once (4 bytes in float32) and read once
+by the next node (4 more bytes), hence the 8. The unoptimized graph passes 132 activation values per row (64 after
+Mul, 16 after each of MatMul, Add and Relu, 10 after each of MatMul and Add) plus the 1,184 transposed weights, which
+are recomputed on every call. Folding removes the transposes, because their input is a constant: the result can be
+computed once at load time. Fusion removes the in-between results of MatMul then Add, and of Gemm then Relu, because
+one kernel computes them in registers and writes only its final output.
+
+Keep *constant folding* and *operator fusion* apart. Folding removes work entirely: something that gave the same
+answer on every call is computed once, before serving starts. Fusion keeps all the work but does it in fewer steps,
+saving the launches and the trips to memory between them. A runtime does both, and both leave the outputs unchanged,
+but folding only applies to parts of the graph that never depend on the input.
+
 **Execute.** An <Term id="execution-provider">execution provider</Term> runs nodes on a device: CPU, CUDA,
 TensorRT, OpenVINO, CoreML and others. You list providers in order of preference; nodes the first cannot run fall
 back to the next, usually the CPU, with copies in between.
+
+Why is that fallback a trap? Because it is silent. If the CUDA provider cannot run one node, ONNX Runtime runs it on
+the CPU instead, which means copying its input from the GPU and its output back, on every call. The model still gives
+the right answer, just more slowly, and nothing fails. The [hardware lesson](#/learn/inference/hardware/cpu-vs-gpu)
+showed why copies across PCIe are expensive; a fallback in the middle of the graph adds two of them per call. Check
+which provider each node actually got, for example with the session's profiling output.
 
 **Serving runtimes** go beyond running one graph:
 
@@ -111,6 +141,11 @@ Things to try:
 - Raise the batch to 512. The fixed cost of the transposes matters less and the per-row intermediates more: the
   extended graph still passes 33% fewer bytes than the unoptimized one.
 
+Why does the saving shrink with batch? The transposes cost the same 9,472 bytes per call whatever the batch, while
+the intermediates grow with every row. At batch 1 the transposes dominate, so folding them away removes most of the
+traffic; at batch 512 the per-row intermediates dominate, and only fusion, which removes some of them (from 132 to
+90 per row, about a third), still helps.
+
 </Section>
 
 <Section kind="mistakes" title="Export and runtime mistakes">
@@ -172,6 +207,16 @@ benchmark on the target hardware.
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: export writes the model down as a graph of standard operators plus weights, so it can run
+without the training framework. Because the whole graph is known before it runs, a runtime can rewrite it: constant
+folding computes once what never changes (such as weight transposes), and fusion merges neighboring steps into one
+kernel, so fewer launches run and fewer intermediate tensors go through memory, without changing the outputs.
+Execution providers then map each node to hardware, and any node the preferred provider cannot run falls back,
+silently, to another one with copies in between. Serving runtimes add batching and model management on top. Since
+export can succeed and still be wrong, every export ends with a parity test on real inputs.
+
+In short:
+
 
 - ONNX stores a model as a graph of standard operators plus weights; any compatible runtime can run it.
 - Runtimes fold constants and fuse operators, so fewer kernels run and fewer intermediate tensors touch memory.

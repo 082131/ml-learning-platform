@@ -76,6 +76,75 @@ export const questions: QuizQuestion[] = [
     hint: 'Multiply the four sizes, then 4 bytes each, then divide by 2²⁰.',
     explain: '16 · 3 · 224 · 224 = 2,408,448 values · 4 bytes = 9,633,792 bytes = 9.19 MiB.',
   },
+  {
+    id: 'trace-shape',
+    type: 'choice',
+    prompt:
+      'A client sends 12 images already flattened, shape (12, 64). What shape do the logits and the labels have?',
+    options: [
+      {
+        text: 'Logits (12, 10), labels (12,)',
+        correct: true,
+        explain: 'The batch axis passes through both matmuls unchanged; argmax over axis 1 removes the 10 scores.',
+      },
+      {
+        text: 'Logits (10,), labels ()',
+        correct: false,
+        explain: 'That would be one image without a batch axis. Here every tensor keeps the leading 12.',
+      },
+      {
+        text: 'Logits (12, 16), labels (12,)',
+        correct: false,
+        explain: '16 is the hidden layer. The second matmul maps 16 to 10 scores.',
+      },
+    ],
+  },
+  {
+    id: 'fixed-batch-export',
+    type: 'choice',
+    prompt:
+      'A model was exported with input shape [1, 64]. The server starts batching 8 requests together. What happens?',
+    options: [
+      {
+        text: 'The runtime rejects the (8, 64) input: the graph promises exactly one example',
+        correct: true,
+        explain: 'Export with a symbolic batch dimension ("batch") to accept any batch size.',
+      },
+      {
+        text: 'It works, because matrix multiplication accepts any batch size',
+        correct: false,
+        explain: 'NumPy would, but an exported graph with a fixed dimension is checked by the runtime before running.',
+      },
+      {
+        text: 'It silently uses only the first image',
+        correct: false,
+        explain: 'Runtimes check declared shapes and raise rather than truncate.',
+      },
+    ],
+  },
+  {
+    id: 'shape-vs-value',
+    type: 'choice',
+    prompt:
+      'Which mistake can a shape-and-dtype check at the server boundary NOT catch?',
+    options: [
+      {
+        text: 'Images sent in BGR channel order to a model trained on RGB',
+        correct: true,
+        explain: 'Same shape, same dtype, different meaning. Only comparing outputs with recorded correct ones reveals it.',
+      },
+      {
+        text: 'Images of shape (B, 8, 8) to a model expecting (B, 64)',
+        correct: false,
+        explain: 'A shape check catches this, or reshapes it on purpose.',
+      },
+      {
+        text: 'float64 input to a model declared as float32',
+        correct: false,
+        explain: 'A dtype check catches this, as ONNX Runtime does.',
+      },
+    ],
+  },
 ];
 
 export const batchExercise: Exercise = {

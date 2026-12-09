@@ -12,6 +12,17 @@ what comes back), limits (how big, how long, how many at once), signals (am I ru
 answered), and a package that runs the same everywhere (a container). Then it needs a way to change versions
 without betting all users on the new one: a canary.
 
+**Why we need this.** Most production incidents with models are not about the model's accuracy. They are a request
+the code did not expect, a slow call that ties up the server, a new replica that receives traffic before its model
+has loaded, a library version that differs between laptop and server, or a new model version that is worse and
+reaches every user at once. Each protection in this lesson exists because one of those keeps happening.
+
+**The chain of this lesson.** We start at the edge: the API contract decides which requests reach the model at all,
+and limits decide how much work one request or a flood of them can cause. Health checks then tell the orchestrator
+when a replica may receive that traffic. The container makes the whole thing run the same everywhere, so it can be
+copied into replicas, and a load test of that container tells us how many replicas we need. Finally, a canary changes
+versions safely, and its size is a trade-off we can calculate.
+
 </Section>
 
 <Section kind="technical" title="The parts of a model service">
@@ -27,6 +38,17 @@ without betting all users on the new one: a canary.
 **Health checks.** <Term id="readiness-probe">Liveness</Term> (`/healthz`: the process is up; restart it if not)
 and readiness (`/readyz`: the model is loaded and warm; send traffic only now). Loading a large model can take
 minutes, so the two must be separate.
+
+Why does merging them cause trouble? Picture a single check during a three-minute model load. If it says "healthy"
+as soon as the process starts, the load balancer sends requests to a replica that cannot answer them, and users get
+errors. If it says "unhealthy" until the model is loaded, the orchestrator decides the process is broken and restarts
+it, and the load starts over, forever. Two checks answer two different questions: liveness asks "should this process
+be restarted?", readiness asks "should this replica get traffic right now?"
+
+Keep the *timeout* and the *bounded queue* apart as well: they protect against different floods. The timeout (504)
+protects one client from waiting forever on one slow request. The bounded queue (503) protects the server from
+accepting more requests than it can finish, so that everyone already inside still gets a fast answer. A server with
+only a timeout can still drown, because each timed-out request keeps running.
 
 **Concurrency.** A server handles several requests at once with threads, processes or async I/O, and may group
 them into batches for the model (the [batching lesson](#/learn/inference/throughput/batching-throughput)). Set the
@@ -45,6 +67,12 @@ $$
 $$
 
 where the extra replica covers a failure or a rollout.
+
+Why plan for 65% and not 100% of the measured capacity? The [batching lesson](#/learn/inference/throughput/batching-throughput)
+showed that latency climbs steeply near capacity, because random bursts have no spare room to drain into. Our load
+test shows the same thing: at 4 clients the server ran about 689 requests per second at a 5 ms median; at 16 clients
+it ran 665 at 19.5 ms. Throughput had stopped growing and only waiting was added. Sizing at 65% keeps each replica in
+the part of the curve where latency is still flat.
 
 **Rollouts.** A new model version goes out gradually:
 
@@ -126,6 +154,13 @@ Close to the intended 80% and 5% for the first and last rows. With rarer errors 
 row, only 244 requests) the counts are too coarse for the approximation, and the test catches the regression only
 72% of the time. Simulate your own alarm rule before trusting it.
 
+Why does the share split the harm into two parts? The test needs a fixed number of canary requests, $n = 1{,}597$ to
+tell 1% from 0.5%, whatever the share. During those requests the new version causes $1{,}597 \cdot 0.005 \approx 8$
+extra failures, also whatever the share; a bigger share only collects them faster. After the alarm, though, the canary
+keeps receiving its share until the rollback finishes: at 200 requests per second and 5% that is 10 per second for
+120 seconds, 1,200 requests and 6 more failures, 14 in all. At 50% it is 12,000 requests and 60 more failures. So the
+share decides how fast you learn and how much the rollback costs, and an instant rollback removes the second part.
+
 </Section>
 
 <Section kind="experiment" title="Plan a canary">
@@ -203,6 +238,16 @@ Things to try:
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: turning a model into a service means protecting it from what users and networks do. The API
+contract rejects bad input before it reaches the model, and limits (timeouts for one slow request, a bounded queue
+for a flood) keep any one problem from taking the server down. Liveness and readiness are separate so a loading
+replica is neither restarted nor sent traffic too early. A container makes the server identical everywhere, so it
+can be load tested once and copied into replicas, sized with headroom because latency rises steeply near capacity.
+New versions go out as a canary: the test needs a fixed number of requests, so the share sets how quickly you find a
+regression and how much harm happens during the rollback, which is why the rollback should be automatic.
+
+In short:
+
 
 - Validate requests at the edge, bound their size and duration, and say which model version answered.
 - Separate liveness from readiness, and become ready only after the model is loaded and warm.

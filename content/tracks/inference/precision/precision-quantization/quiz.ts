@@ -105,6 +105,64 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'four-bit-small-weight',
+    type: 'choice',
+    prompt:
+      'Quantizing w = [0.31, -1.27, 0.057, 0.894, -0.402] symmetrically per tensor, the 0.057 weight comes back as 0.06 at 8 bits but as 0 at 4 bits. Why?',
+    options: [
+      {
+        text: 'At 4 bits q_max is 7, so the step grows to 1.27 / 7 ≈ 0.181; 0.057 is less than half a step and rounds to 0.',
+        correct: true,
+        explain:
+          'The step is set by the largest weight and the number of levels. With fewer levels, every step is wider, and small weights fall into the zero bucket.',
+      },
+      {
+        text: '4-bit formats cannot represent positive numbers below 0.1.',
+        correct: false,
+        explain: 'The smallest nonzero value depends on the scale, which depends on the weights; with a smaller max |w| it could be tiny.',
+      },
+      {
+        text: 'At 4 bits the largest weight is clipped, which shifts every other weight.',
+        correct: false,
+        explain: 'Symmetric scaling maps the largest weight exactly to ±q_max, so nothing is clipped; the other weights are rounded independently.',
+      },
+    ],
+  },
+  {
+    id: 'outlier-scale',
+    type: 'numeric',
+    prompt:
+      'At 8 bits symmetric per tensor (q_max = 127), a tensor’s largest absolute value is 12.7 because of one outlier. What is the largest possible rounding error for any other weight in that tensor?',
+    answer: 0.05,
+    tolerance: 0.0001,
+    hint: 'First find the scale, the size of one step. Rounding moves a value by at most half a step.',
+    explain:
+      'scale = 12.7 / 127 = 0.1, so the error bound is 0.05. Without the outlier (max 1.27) it would be 0.005: one value made every other weight ten times less precise.',
+  },
+  {
+    id: 'range-vs-precision',
+    type: 'choice',
+    prompt:
+      'A model’s activations sometimes reach 80,000. In FP16 it returns NaN; in BF16 it runs with slightly different outputs. What explains the two behaviors?',
+    options: [
+      {
+        text: 'FP16 runs out of range (80,000 > 65,504 becomes infinity, which spreads into NaN); BF16 has FP32’s range but fewer mantissa bits, so it only rounds more coarsely.',
+        correct: true,
+        explain: 'Range failures are loud and total; precision loss is quiet and gradual. BF16 trades the second for protection from the first.',
+      },
+      {
+        text: 'BF16 has more mantissa bits than FP16, so it is more precise.',
+        correct: false,
+        explain: 'It is the other way round: BF16 has 7 mantissa bits, FP16 has 10. BF16’s advantage is its 8-bit exponent.',
+      },
+      {
+        text: 'FP16 is an integer format and cannot store fractions.',
+        correct: false,
+        explain: 'FP16 is floating point with 1 sign, 5 exponent and 10 mantissa bits.',
+      },
+    ],
+  },
 ];
 
 export const quantExercise: Exercise = {

@@ -76,6 +76,75 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'fold-vs-fuse',
+    type: 'choice',
+    prompt:
+      'Going from disabled to basic, the digits graph loses its two Transpose nodes and its MatMul + Add pairs become Gemm. Which change removes work entirely, and which only does the same work in fewer steps?',
+    options: [
+      {
+        text: 'Removing the Transposes is constant folding: their input is a fixed weight, so the result is computed once at load time. Gemm is fusion: the multiply and add still happen, in one kernel.',
+        correct: true,
+        explain: 'Folding only applies to parts of the graph that never depend on the input; fusion applies to any matching pattern of operations.',
+      },
+      {
+        text: 'Both remove work: the Transposes and the Adds are no longer computed at all.',
+        correct: false,
+        explain: 'The bias is still added inside Gemm; only the separate kernel and its intermediate tensor disappear.',
+      },
+      {
+        text: 'Both are fusion: the Transposes are merged into the MatMuls.',
+        correct: false,
+        explain: 'The Transpose acts on a constant, so it is computed ahead of time and stored, not fused into a kernel that runs on every call.',
+      },
+    ],
+  },
+  {
+    id: 'silent-fallback',
+    type: 'choice',
+    prompt:
+      'You serve an ONNX model with providers [CUDA, CPU]. Results are correct, but latency is twice what you expected on the GPU. What is the most likely cause to check first?',
+    options: [
+      {
+        text: 'Some nodes fell back to the CPU provider, so each call copies tensors across PCIe and back in the middle of the graph.',
+        correct: true,
+        explain: 'Fallback is silent and keeps results correct, so only latency shows it. Check which provider each node was assigned.',
+      },
+      {
+        text: 'The optimization level changed the model’s outputs.',
+        correct: false,
+        explain: 'Graph optimizations do not change what is computed; the results are correct, as the question says.',
+      },
+      {
+        text: 'ONNX models always run at half speed compared with PyTorch.',
+        correct: false,
+        explain: 'Runtimes are usually as fast or faster than the framework; a large slowdown points to a specific problem such as fallback.',
+      },
+    ],
+  },
+  {
+    id: 'batch-shrinks-saving',
+    type: 'choice',
+    prompt:
+      'At batch 1 optimization cuts the bytes between nodes from 10,528 to 720; at batch 512 the saving is only about a third. Why?',
+    options: [
+      {
+        text: 'The folded transposes were a fixed 9,472 bytes per call; at large batch the per-row intermediates dominate, and fusion only cuts those from 132 to 90 values per row.',
+        correct: true,
+        explain: 'Fixed costs matter most when there is little other work, the same pattern as kernel launches and copies in the hardware lesson.',
+      },
+      {
+        text: 'Optimizations are switched off above batch 64.',
+        correct: false,
+        explain: 'The graph is the same at every batch size; only the share of each kind of cost changes.',
+      },
+      {
+        text: 'The weights grow with the batch size.',
+        correct: false,
+        explain: 'The weights are the same 1,184 values at any batch; only activations grow.',
+      },
+    ],
+  },
 ];
 
 export const parityExercise: Exercise = {

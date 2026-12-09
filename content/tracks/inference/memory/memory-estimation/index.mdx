@@ -21,6 +21,17 @@ things:
 If all three don't fit, the model does not run more slowly: it doesn't run at all. So the first question about
 any deployment is how much memory it needs, and the answer is arithmetic you can do before buying or renting a GPU.
 
+**Why we need this.** GPUs come in fixed sizes (24, 48, 80 GiB and so on), and renting the next size up can double
+the hourly cost. Guess too small and the server crashes with "CUDA out of memory" the first time a long conversation
+arrives; guess too big and you pay for memory that sits empty. The estimate also tells you which lever to pull when
+memory runs short: quantizing the weights, shrinking the cache, or capping the batch each fix a different term.
+
+**The chain of this lesson.** We start with the weights, because they are the fixed cost: count the parameters from
+the config, multiply by bytes per weight. What is left after the weights is the budget for traffic. The KV cache is
+the first thing that eats it, one slice per token per conversation, so we derive its formula from what attention
+stores. Activations are the smaller, short-lived third term. Adding the three tells us whether a deployment fits and,
+divided the other way, how many conversations fit at once.
+
 </Section>
 
 <Section kind="technical" title="Three terms, each from the model's config">
@@ -48,6 +59,12 @@ publishes. In BF16 that is $8{,}030{,}261{,}248 \cdot 2 = 16{,}060{,}522{,}496$ 
 <Term id="gibibyte">GiB</Term> ($2^{30}$ bytes), so this is $16{,}060{,}522{,}496 / 2^{30} = 14.96$ GiB, even
 though it is 16.06 GB.
 
+Why bother with the exact count instead of reading "8B" off the name? Because the name is rounded, and precision
+multiplies the rounding. "8B" could mean anything from 7.5 to 8.5 billion; in BF16 that is a range of 2 GB, which near
+a GPU's limit is the difference between fitting and not. Counting from the config also shows *where* the parameters
+are: here the MLP matrices hold about 81% of each layer, which is why MLP width matters more for memory than head
+count.
+
 **2. KV cache.** In every layer, attention turns each token into a query, a key and a value vector. A new token's
 query must be compared with the keys of all earlier tokens and then mixes their values. Those keys and values
 never change, so instead of recomputing them for every new token, the server stores them:
@@ -68,6 +85,16 @@ $$
 The tensor has shape (layers, 2, batch, kv_heads, seq_len, head_dim) = (32, 2, 1, 8, 8192, 128): the formula is
 just the product of its sizes times the bytes per value.
 
+Why does grouped-query attention matter so much here? Because kv_heads sits directly in the formula. If Llama 3.1 8B
+cached all 32 heads, one token would cost 512 KiB instead of 128 KiB, and one 8,192-token conversation would need
+4.00 GiB instead of 1.00. The weights would barely change, but the number of conversations that fit on a GPU would
+fall by about four times. Sharing key/value heads is a design decision made for inference memory.
+
+Keep the *weights* and the *KV cache* apart, because they behave in opposite ways. The weights are one copy shared by
+every request: serving 1 or 100 conversations costs the same 14.96 GiB. The KV cache is one copy per conversation and
+grows token by token: 100 conversations of 8,192 tokens need 100 GiB. That is why the weights decide whether a model
+can run at all on a GPU, while the cache decides how many people it can serve at once.
+
 **3. Activations.** Generation has two phases (<Term id="prefill">prefill and decode</Term>). Prefill runs the
 whole prompt through the model at once; decode then produces one token per step, using the cache. Activations
 peak during prefill. Because the layers run one after another, only about one layer's intermediate tensors are
@@ -81,6 +108,11 @@ $$
 **Total.** $14.96 + 1.00 + 0.56 = 16.52$ GiB, so one 8,192-token conversation fits on a 24 GiB GPU. Eight of
 them at once need $8 \cdot 1.00 = 8.00$ GiB of cache and $8 \cdot 0.56 = 4.50$ GiB of activations, 27.46 GiB in
 total, which does not.
+
+Keep the *KV cache* and the *activations* apart too, because both grow with batch and sequence length. The cache is
+kept for the whole conversation: every token's keys and values stay until the conversation ends, across every layer.
+Activations are temporary: they exist only for the layer being computed and are freed as soon as the next layer has
+used them. That is why the cache covers all 32 layers in its formula and the activation estimate covers just one.
 
 <Callout kind="simplification">
   The activation term is a rough estimate of one layer's peak during prefill, assuming the attention kernel never
@@ -187,6 +219,12 @@ weights (14.96 GiB), about 65 GiB are left. Each conversation needs 1.00 GiB of 
 add 0.56 GiB per sequence processed at once, so by this estimate about 41 conversations fit at full length. With
 the KV cache in INT8 each needs only 0.50 GiB.
 
+Which lever buys more capacity? Work it through. Quantizing the weights to INT4 shrinks them from 14.96 to 3.74 GiB,
+leaving 76.26 GiB, and $76.26 / 1.56 \approx 48$ conversations: 7 more. Quantizing the KV cache to INT8 instead
+leaves the weights at 14.96 GiB but cuts each conversation to $0.50 + 0.56 = 1.06$ GiB, and
+$65.04 / 1.06 \approx 61$ conversations: 20 more. Weight quantization is what makes a too-big model fit; once it fits,
+the per-conversation cost is what decides how many users you can serve.
+
 Real servers rarely reserve the full context for every conversation. vLLM, for example, stores the cache in
 fixed-size blocks and allocates them as a conversation grows (PagedAttention), so short conversations don't hold
 memory they never use. Many servers also process long prompts in chunks, which caps the activation peak. The
@@ -220,6 +258,16 @@ formulas in this lesson are still how you size the GPU and set the limits on bat
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: a GPU's memory must hold the weights, the KV cache and the activations, and if they don't
+fit the model does not run. The weights come first and are fixed: parameters counted from the config, times bytes per
+weight, shared by every request. Whatever is left is the budget for traffic. The KV cache spends it, one slice per
+token per conversation, because attention stores each earlier token's keys and values instead of recomputing them;
+its formula is just the shape of that stored tensor. Activations add a smaller, temporary peak during prefill.
+Dividing the remaining memory by the per-conversation cost gives how many conversations fit, and each decision
+(quantize weights, quantize the cache, fewer key/value heads, shorter context) changes exactly one of those terms.
+
+In short:
+
 
 - Weights = parameters × bytes per weight. They are a fixed cost, shared by all requests.
 - KV cache = 2 × layers × kv_heads × head_dim × tokens × sequences × bytes. It grows with traffic and is what

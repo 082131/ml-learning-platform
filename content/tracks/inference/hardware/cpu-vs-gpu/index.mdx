@@ -13,6 +13,18 @@ multiplication needs every weight of a layer. If each weight is used for only on
 time waiting for numbers, and the faster calculators sit idle. Whether a GPU is worth it for a model depends on
 both: how much parallel arithmetic there is, and how much of it there is per byte fetched.
 
+**Why we need this.** "Use a GPU" is the default advice for neural networks, and it is often wrong for inference. A
+GPU instance can cost several times as much per hour as a CPU one, and for a small model or a trickle of single
+requests it may not even be faster. To make the choice on evidence, you need a way to predict which hardware wins
+for *your* model, batch size and traffic, and a way to measure it without fooling yourself.
+
+**The chain of this lesson.** We first count what each chip can do: arithmetic per second and bytes per second. A
+dense layer needs both, so its time is set by whichever runs out first; the ratio of FLOPs to bytes tells us which.
+At batch 1 that ratio is tiny, so both chips wait on memory, and bigger batches raise it until arithmetic becomes the
+limit. On top of that come two fixed costs a GPU adds, kernel launches and copies over PCIe, which decide the small
+cases. Put together, they give an estimate you can test, then a real measurement and the timing rules that keep it
+honest.
+
 </Section>
 
 <Section kind="technical" title="Arithmetic, bandwidth and overhead">
@@ -37,6 +49,23 @@ At batch 1 a 4096-wide layer moves 67,141,632 bytes for 33,554,432 FLOPs: half a
 the GPU wait on memory; the layer is <Term id="memory-bound">memory-bound</Term>. At batch 256 the bytes barely
 change and the FLOPs grow 256 times; the layer becomes compute-bound and the GPU's arithmetic advantage shows.
 
+Why does the batch change the picture so much? Look at the two parts of the byte count. The weights, $4d^2$ bytes,
+are read once per call no matter how many rows there are; only the activations, $8Bd$ bytes, grow with the batch. For
+$d = 4096$ the weights are 67,108,864 bytes and one row of input and output is just 32,768. So going from batch 1 to
+batch 64 multiplies the FLOPs by 64 but the bytes only from 67,141,632 to 69,206,016, and the ratio climbs from 0.5 to
+31 FLOPs per byte. Each weight fetched is now used 64 times instead of once.
+
+The FLOPs per byte at which a chip switches from waiting on memory to waiting on arithmetic is its *ridge point*:
+usable peak divided by usable bandwidth. With the lesson's 70% and 80% factors, the laptop CPU's ridge is
+$537.6 / 71.68 = 7.5$ FLOPs per byte, and the L4's is $21{,}210 / 240 pprox 88$. A 4096-wide layer passes 7.5 at
+about batch 16 and 88 at about batch 194. That is why, in the experiment, the CPU turns compute-bound long before the
+GPU does: its arithmetic is so much smaller that it runs out of it first.
+
+Keep *memory-bound* and *compute-bound* apart, because they call for opposite fixes. A memory-bound layer gets faster
+with faster memory or fewer bytes (smaller weights, as in the quantization lessons), and a faster calculator does
+nothing for it. A compute-bound layer gets faster with more FLOP/s or fewer FLOPs, and faster memory does nothing for
+it. Guessing the wrong one means paying for hardware that does not help.
+
 **Overhead.** Every GPU operation is a <Term id="kernel-launch">kernel launch</Term>, queued by the CPU, costing a
 few microseconds whatever its size. A tiny layer can take longer to launch than to run.
 
@@ -44,6 +73,12 @@ few microseconds whatever its size. A tiny layer can take longer to launch than 
 request's input must be copied in and its output copied back, a
 <Term id="host-device-transfer">host-to-device transfer</Term> over PCIe. PCIe Gen4 x16 is rated at 31.5 GB/s, a
 tenth of the L4's memory bandwidth.
+
+Why do these two fixed costs matter if they are only microseconds? Because they do not shrink with the work. Eight
+layers at 5 µs per launch add 0.04 ms whether the layers are 256 wide or 4096 wide. For the 4096-wide model that is
+under 2% of the 2.289 ms; for a 256-wide model whose actual arithmetic takes a few microseconds, it is most of the
+time. The copies behave the same way: they scale with the request's input and output, not with the model, so a
+small model on a GPU spends a large share of each request just moving data across the PCIe bus.
 
 For the default settings, eight 4096-wide layers at batch 1, the estimate gives 7.509 ms on an 8-core laptop CPU
 and 2.289 ms on an L4, of which 0.011 ms are the copies. Both are memory-bound: the L4 wins because its memory is
@@ -90,6 +125,11 @@ On a 4-thread cloud VM it printed:
 At batch 1 the layer took 0.774 ms to read 64 MiB of weights: $67{,}108{,}864 / 0.000774 \approx 87$ GB/s, close
 to the machine's memory bandwidth, while the arithmetic ran at 43 GFLOP/s. At batch 512 the same weights served
 512 rows and the CPU reached 392 GFLOP/s. That is the memory-bound to compute-bound transition, measured.
+
+Why trust the measurement over the estimate? The estimate tells you which way the numbers should move and roughly
+where the switch happens; the measurement tells you what your machine actually does. Here they agree on the shape:
+87 GB/s at batch 1 is just under the 89.6 GB/s DDR5 figure, so the layer really was waiting on memory, and the
+tenfold jump in GFLOP/s by batch 512 is the batch turning the same weights into much more work.
 
 Timing on a GPU needs two extra steps. Kernel launches are asynchronous, so the CPU must wait for the GPU before
 reading the clock:
@@ -176,6 +216,16 @@ sides, then measure on the hardware you will deploy on.
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: a CPU has a little fast arithmetic and a GPU has a lot, but both must fetch every weight
+from memory. A dense layer's time is set by whichever runs out first, and the FLOPs per byte decide which. At batch 1
+each weight is used once, so the layer is memory-bound on both chips, and the GPU wins only by as much as its memory
+is faster. Larger batches reuse each weight more, pass first the CPU's low ridge point and then the GPU's high one,
+and that is where the GPU's arithmetic advantage appears. For small work, the GPU's fixed costs, kernel launches and
+PCIe copies, can outweigh everything, which is why the right answer depends on model size and traffic and why you
+estimate first and then measure with warm-up, synchronization and copies included.
+
+In short:
+
 
 - A GPU has far more parallel arithmetic than a CPU; both are limited by memory bandwidth when each weight is used
   only a few times.

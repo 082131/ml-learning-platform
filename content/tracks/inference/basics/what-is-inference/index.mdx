@@ -14,6 +14,18 @@ compute, no backward pass and no weight update. That sounds like less work, and 
 does it millions of times, for people who are waiting, on hardware someone pays for by the hour. Making that fast
 and cheap is the job of an inference engineer.
 
+**Why we need this.** Most of a successful model's lifetime cost is not training; it is serving. A model trained once
+for a week may then answer requests every second for a year. Each saving in that loop, a smaller memory footprint, a
+faster forward pass, a cheaper machine, is multiplied by every request, and each slowdown is felt by every user. To
+make those savings you first need a sharp picture of what inference does and does not have to do compared with
+training.
+
+**The chain of this lesson.** We start by listing what a training step does and seeing which parts inference drops:
+the loss, the backward pass, the gradients and the optimizer state. Dropping them shrinks memory and arithmetic, and we
+count both on one example network. The bigger consequence is that weights stop changing, which opens the door to
+every later optimization in the track. The chain ends with how a model is served (online, batch, streaming) and the
+four goals that every serving decision trades against each other.
+
 </Section>
 
 <Section kind="technical" title="What changes when training stops">
@@ -23,6 +35,11 @@ one <Term id="gradient">gradient</Term> per weight, and an optimizer update. To 
 keeps every layer's intermediate values (the activations) until the gradients are computed. An optimizer such as
 <Term id="adam">Adam</Term> also keeps <Term id="optimizer-state">optimizer state</Term>: two extra numbers per
 weight.
+
+Why does training need all that extra memory? The backward pass works from the output back to the input, and at each
+layer it needs the values that layer saw on the way forward to compute its gradient. So training must hold every
+layer's activations at once until the backward pass reaches it. Inference never goes backward, so it can throw each
+layer's input away as soon as the next layer has used it.
 
 An inference call keeps only the first step. That removes three costs:
 
@@ -38,9 +55,22 @@ For the running example, a dense network 784 → 512 → 512 → 10 (669,706 par
 with Adam needs 10.91 MiB, inference 2.87 MiB. The arithmetic is $2 \cdot 668{,}672 \cdot 64 = 85{,}590{,}016$
 FLOPs for inference (668,672 is the number of weights without the biases) and three times that for a training step.
 
+Where do the per-parameter numbers come from? For memory: a float32 weight is 4 bytes; training adds a 4-byte
+gradient and Adam's two 4-byte moments, so $4 + 4 + 8 = 16$ bytes, four times inference's 4. For this network that is
+$669{,}706 \times 4$ bytes $= 2.55$ MiB of weights against $10.22$ MiB for weights plus training state, before
+activations. For arithmetic: the forward pass does one multiply and one add per weight per example (2 FLOPs); the
+backward pass computes two things per layer, the gradient for the weights and the gradient to pass to the layer before,
+each about the same work as the forward pass, so roughly 4 more. That is why a training step is about $6$ and inference
+$2$ FLOPs per weight.
+
 **Fixed weights change everything downstream.** Because nothing is updated, a served model can be converted to
 lower precision, compiled for one GPU, exported to another runtime, copied to many machines and shared by every
 request. Each later lesson in this track uses that freedom.
+
+Why does "fixed" unlock so much? During training, every number must stay precise enough to absorb tiny updates, and
+the model must stay in a form an optimizer can change. Once training stops, nobody will ever update a weight again, so
+you can round it to 8 bits, fuse layers into one kernel, or rewrite the graph for a different runtime, as long as the
+outputs stay close enough. Everything in the precision, compression and runtime lessons rests on that.
 
 **Three ways to serve.** <Term id="online-inference">Online inference</Term> answers each request while someone
 waits: a fraud check during a payment. <Term id="batch-inference">Batch inference</Term> scores a large stored
@@ -52,6 +82,12 @@ tokens of a chat reply.
 takes, usually as a percentile such as p95), <Term id="throughput">throughput</Term> (requests or tokens per
 second), cost (per million predictions) and accuracy (the same answers the trained model gave). Most of this track
 is about trading these against each other.
+
+Keep *latency* and *throughput* apart, because improving one often hurts the other. Latency is how long one user
+waits; throughput is how many requests the machine finishes per second. Waiting a few milliseconds to group requests
+into a batch raises throughput (the GPU does more useful work per pass) but adds those milliseconds to each request's
+latency. Which one to favour follows from the serving mode: an online fraud check lives or dies by latency, an
+overnight batch job only by throughput and cost.
 
 <Callout kind="simplification">
   The memory counts here are the arrays the math needs. A real framework adds its own working memory and, on a
@@ -177,6 +213,15 @@ on the KV cache, which the [memory lesson](#/learn/inference/memory/memory-estim
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: a training step runs a forward pass, a loss, a backward pass and an update, and keeps every
+activation plus gradients and optimizer state to make the backward pass possible. Inference keeps only the forward pass,
+so it needs about 4 instead of 16 bytes per parameter and about 2 instead of 6 FLOPs per weight per example, and it can
+discard each layer's activations as it goes. Because the weights never change again, a served model can be compressed,
+compiled, converted and shared freely. How it is served, online, batch or streaming, decides how latency, throughput,
+cost and accuracy are weighed, and latency and throughput in particular often pull in opposite directions.
+
+In short:
 
 - Inference is the forward pass with fixed weights: no loss, no gradients, no optimizer state.
 - It needs about a quarter of the memory per parameter of Adam training, and a third of the arithmetic per example.
