@@ -102,6 +102,63 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'size-from-bpw',
+    type: 'numeric',
+    prompt:
+      'An F32 GGUF file is 97.08 MiB. Using size proportional to bits per weight, about how many MiB should a Q8_0 version at 8.51 bits per weight be? (two decimals)',
+    answer: 25.82,
+    tolerance: 0.05,
+    hint: 'Scale 97.08 by 8.51 / 32.',
+    explain:
+      '97.08 × 8.51 / 32 ≈ 25.82 MiB, matching the measured 25.81. Size follows bits per weight, which is why the memory request can be computed before deploying.',
+  },
+  {
+    id: 'quant-moves-everything',
+    type: 'choice',
+    prompt:
+      'You switch the capstone deployment from Q4_K_M to Q8_0 for better quality. Which other settings should you revisit?',
+    options: [
+      {
+        text: 'The memory request and limit (bigger file), how many replicas fit per node, the startup probe’s timing (longer load) and the spare room a surge pod needs during rollouts.',
+        correct: true,
+        explain: 'The file size and load time feed into memory, packing, probes and rollouts. One choice moves all of them.',
+      },
+      {
+        text: 'Nothing; quantization only affects quality.',
+        correct: false,
+        explain: 'It also changes the file size and load time, which the manifest’s numbers are built on.',
+      },
+      {
+        text: 'Only the Service, because the API changes with the quantization.',
+        correct: false,
+        explain: 'llama-server’s API is the same for every GGUF type; the resource numbers are what change.',
+      },
+    ],
+  },
+  {
+    id: 'tolerance-first',
+    type: 'choice',
+    prompt:
+      'Why does the brief ask you to write down the quality tolerance before measuring any variant?',
+    options: [
+      {
+        text: 'So the choice is a fixed rule (drop variants above the line, take the smallest of the rest) rather than a judgement bent by the numbers you happen to see.',
+        correct: true,
+        explain: 'A tolerance set afterwards tends to move to fit the favourite variant; set first, anyone can repeat the decision.',
+      },
+      {
+        text: 'Because perplexity cannot be measured without a tolerance.',
+        correct: false,
+        explain: 'Perplexity is measured the same way either way; the tolerance only decides what you do with it.',
+      },
+      {
+        text: 'So that every variant passes.',
+        correct: false,
+        explain: 'The point is to reject variants that lose too much quality, not to approve all of them.',
+      },
+    ],
+  },
 ];
 
 export const chooseExercise: Exercise = {
