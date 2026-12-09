@@ -47,19 +47,22 @@ The explorer scores a plan against six checks, one for each trap the track taugh
    here (6.71): its trend and weekday effects go stale as the shop grows.
 5. **The 80% interval covers 70 to 90% of days (lesson 10).** Calibrated on errors from days 56 to 83, scored on days
    84 to 139. Not on the same days: that would be close to 80% by construction.
-6. **Orders at the critical ratio (lesson 12).** With price $4, cost $1.50 and no salvage, bake the 62.5% quantile:
+6. **Orders at the critical ratio (lesson 12).** With price \$4, cost \$1.50 and no salvage, bake the 62.5% quantile:
    the forecast plus the 62.5% quantile of its past errors.
 
 ### What a passing plan looks like
 
 Two plans pass all six checks:
 
-| Plan (horizon 2, rolling origin, critical ratio) | MAE | Seasonal naive | Coverage | Profit per day |
-| --- | --- | --- | --- | --- |
-| weekday mean + empirical interval | 5.92 | 6.39 | 73% | $358.61 |
-| Holt–Winters + normal interval | 5.49 | 6.39 | 75% | $358.50 |
-| for comparison: seasonal naive + critical ratio | 6.39 | 6.39 | 84% | $355.87 |
-| for comparison: weekday mean, baking the forecast | 5.92 | 6.39 | | $354.82 |
+Every plan below forecasts two days ahead, is validated by rolling origin, and is scored on days 84 to 139, where
+seasonal naive has MAE 6.39.
+
+| Plan | MAE | Coverage | Profit a day |
+| --- | --- | --- | --- |
+| weekday mean, empirical interval, critical ratio | 5.92 | 73% | \$358.61 |
+| Holt–Winters, normal interval, critical ratio | 5.49 | 75% | \$358.50 |
+| seasonal naive, critical ratio (for comparison) | 6.39 | 84% | \$355.87 |
+| weekday mean, baking the forecast (for comparison) | 5.92 | | \$354.82 |
 
 Three things are worth noticing, because a good report would discuss them:
 
@@ -70,8 +73,8 @@ Three things are worth noticing, because a good report would discuss them:
 - **The interval choice depends on the model.** For the weekday mean the empirical interval passes (73%) and the
   normal one does not (68%); for Holt–Winters it is the other way round (75% normal, 64% empirical). Neither method is
   "the right one": coverage measured on the next period decides, as in lesson 10.
-- **The decision rule is worth as much as the model.** Moving from baking the forecast to the critical ratio adds $3.79
-  a day to the weekday mean; moving from seasonal naive to Holt–Winters (both at the critical ratio) adds $2.63.
+- **The decision rule is worth as much as the model.** Moving from baking the forecast to the critical ratio adds \$3.79
+  a day to the weekday mean; moving from seasonal naive to Holt–Winters (both at the critical ratio) adds \$2.63.
 
 ### What the full project adds
 

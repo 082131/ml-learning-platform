@@ -7,8 +7,8 @@ The baker never asked "what will sell tomorrow?" for its own sake. The real ques
 loaves do I put in the oven?" A forecast is an input to that decision, and the decision has its own logic.
 
 Suppose the forecast says 150 and the baker trusts it. Should they bake 150? Think about the two ways to be wrong. If
-they bake 150 and 160 customers come, they lose ten sales, $2.50 of margin each. If they bake 150 and only 140 come,
-ten loaves go in the bin, $1.50 of baking cost each. Running out costs more than leftovers do, so it makes sense to bake
+they bake 150 and 160 customers come, they lose ten sales, \$2.50 of margin each. If they bake 150 and only 140 come,
+ten loaves go in the bin, \$1.50 of baking cost each. Running out costs more than leftovers do, so it makes sense to bake
 a little more than the middle guess. How much more depends on the two prices and on how uncertain the forecast is,
 which is why the previous two lessons were about uncertainty.
 
@@ -35,9 +35,9 @@ buy each morning). Fresh bread is the textbook case: today's loaves cannot be so
 
 Two prices define it:
 
-- **cost of being short** by one loaf, c_u (u for under) = price − cost = $4.00 − $1.50 = $2.50: the margin of a sale
+- **cost of being short** by one loaf, c_u (u for under) = price − cost = \$4.00 − \$1.50 = \$2.50: the margin of a sale
   we could have made.
-- **cost of being over** by one loaf, c_o = cost − salvage = $1.50 − $0 = $1.50: the baking cost of a loaf nobody
+- **cost of being over** by one loaf, c_o = cost − salvage = \$1.50 − \$0 = \$1.50: the baking cost of a loaf nobody
   buys, minus whatever it can still be sold for.
 
 ### Why the answer is a quantile
@@ -45,8 +45,8 @@ Two prices define it:
 Picture the baker deciding whether to add **one more loaf** to an order. That loaf only sells if demand exceeds the
 current order. Call the probability of that p.
 
-- With probability p it sells: we gain c_u = $2.50 (a shortage avoided).
-- With probability 1 − p it is left over: we lose c_o = $1.50.
+- With probability p it sells: we gain c_u = \$2.50 (a shortage avoided).
+- With probability 1 − p it is left over: we lose c_o = \$1.50.
 
 The extra loaf is worth baking while p × 2.50 > (1 − p) × 1.50. As the order grows, p falls (exceeding a bigger
 order is less likely), and the last loaf worth baking is where the two sides are equal:
@@ -60,8 +60,8 @@ p = 1.50 / 4.00 = 0.375. "Demand exceeds the order with probability 0.375" means
 - **c_u + c_o** below: the total at stake when one loaf ends up on the wrong side.
 - The result is a probability: the share of days on which, ideally, we do **not** sell out.
 
-Read it in both directions. A high margin and cheap leftovers (premium loaf at $6, cost $1) give 5 / 6 = 0.833: stock
-generously, sell out rarely. A thin margin (cost $3) gives 1 / 4 = 0.25: stock below the middle, sell out often, and
+Read it in both directions. A high margin and cheap leftovers (premium loaf at \$6, cost \$1) give 5 / 6 = 0.833: stock
+generously, sell out rarely. A thin margin (cost \$3) gives 1 / 4 = 0.25: stock below the middle, sell out often, and
 that is correct. **The forecast's job is to describe demand; the costs decide which point of it to act on.** This also
 connects back to lesson 10: the order is exactly the q = 0.625 quantile forecast that pinball loss trains, so a model
 trained with pinball loss at the critical ratio outputs order quantities directly.
@@ -74,11 +74,11 @@ On the last 56 days, never used for calibration:
 
 | Rule | Bakes | Profit per day | Leftovers per day | Sold-out days |
 | --- | --- | --- | --- | --- |
-| bake the forecast | forecast | $354.82 | 1.16 | 36 of 56 |
-| bake the critical quantile | forecast + 6.69 | $358.71 | 4.29 | 16 of 56 |
+| bake the forecast | forecast | \$354.82 | 1.16 | 36 of 56 |
+| bake the critical quantile | forecast + 6.69 | \$358.71 | 4.29 | 16 of 56 |
 
-Three loaves more in the bin each day, twenty fewer sold-out days, and $3.89 a day more profit: about $1,400 a year for
-one shop, from the same forecast. With the premium economics ($6, $1) the gain is $15.45 a day.
+Three loaves more in the bin each day, twenty fewer sold-out days, and \$3.89 a day more profit: about \$1,400 a year for
+one shop, from the same forecast. With the premium economics (\$6, \$1) the gain is \$15.45 a day.
 
 Two observations are worth slowing down for:
 
@@ -88,7 +88,7 @@ Two observations are worth slowing down for:
   measures the gap between the forecast and the quantile we want.
 - **The profit curve is flat near its peak.** In the explorer, any level from about 0.45 to 0.75 earns within a
   dollar of the best. Getting the critical ratio roughly right matters; the third decimal does not. With a thin margin
-  (cost $3), the critical rule ($138.71) even earned slightly less than baking the forecast ($139.14), within the noise
+  (cost \$3), the critical rule (\$138.71) even earned slightly less than baking the forecast (\$139.14), within the noise
   of 56 days and a quantile estimated from a calmer period: the method is sound, but the gain is small when both
   mistakes cost nearly the same.
 
@@ -143,11 +143,11 @@ Set the price, baking cost and leftover value, and the baking rule. The chart sh
 
 Things to try:
 
-- **Defaults, then the critical-ratio rule:** $354.82 becomes $358.71; sold-out days fall from 36 to 16.
-- **Leftover value $1** (sold to a café at closing): the critical ratio jumps to 0.833 and the rule bakes about 10 extra
+- **Defaults, then the critical-ratio rule:** \$354.82 becomes \$358.71; sold-out days fall from 36 to 16.
+- **Leftover value \$1** (sold to a café at closing): the critical ratio jumps to 0.833 and the rule bakes about 10 extra
   loaves. Cheap leftovers make generous baking safe.
-- **Price $6, cost $1:** the curve rises steeply on the left: under-baking a high-margin product is expensive.
-- **Cost $3:** critical ratio 0.25, and the curve now falls steeply on the right. Note how flat the top is in every
+- **Price \$6, cost \$1:** the curve rises steeply on the left: under-baking a high-margin product is expensive.
+- **Cost \$3:** critical ratio 0.25, and the curve now falls steeply on the right. Note how flat the top is in every
   case.
 
 </Section>
