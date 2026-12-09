@@ -26,6 +26,7 @@ const TRACK_LINKS: NavItem[] = curriculum.tracks.map((t) => ({
 }));
 const UTIL_LINKS: NavItem[] = [
   { to: '/interview', label: 'Interview', title: 'Interview prep' },
+  { to: '/portfolio', label: 'Portfolio', title: 'Portfolio projects' },
   { to: '/glossary', label: 'Glossary' },
   { to: '/bookmarks', label: 'Bookmarks' },
   { to: '/settings', label: 'Settings' },

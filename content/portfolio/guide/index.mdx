@@ -1,0 +1,173 @@
+import { readmeTemplate, repoFiles, strongReadme, weakReadme } from './code';
+import { bootstrapExercise, questions } from './quiz';
+
+<Section kind="intuition" title="A repository is an argument, not a diary">
+
+Picture the person who opens your project. It is usually a hiring manager or an engineer on the team, with your
+CV in one tab and your GitHub in another. They have a few minutes, and they are trying to answer one question: **can
+this person build something that works, measure it honestly, and explain why they made each choice?** They cannot
+see the weekend you spent debugging. They can only see what is written down.
+
+So the simplest way to think about a portfolio repository is as an **argument with evidence**. The argument is a
+claim ("this model finds 61% of loan defaults, much better than the current rule"). The evidence is everything that
+lets a stranger believe the claim: a fair comparison, the numbers with their uncertainty, the code that produced
+them, and a way to run it again. A diary, by contrast, records what you did in the order you did it ("first I tried
+X, then Y..."). Diaries are honest but hard to judge, because the reader has to dig for the conclusion.
+
+This changes what "finished" means. A project is not finished when the model trains. It is finished when a stranger
+can read the first screen, understand the result, and, if they want, reproduce it in a few minutes. That is why every
+portfolio project on this site ends with the same deliverables, and why this guide comes first.
+
+</Section>
+
+<Section kind="technical" title="The four layers a reviewer reads">
+
+Reviewers read a repository in layers, and they stop as soon as a layer fails. Each layer answers a different
+question, and each one only matters if the one before it worked. Think of it as a chain: **what is it → did it work →
+how does it work → can I check it**.
+
+**Layer 1: the first screen (what is it, and did it work?).** The title, one summary paragraph and the headline
+result. The summary says the problem, who has it, what you built, and the main number next to a baseline. A
+**baseline** is the simplest reasonable way to solve the same problem: always guessing the most common class, the
+rule the business already uses, or plain keyword search. It is there because a number alone has no meaning. "0.94
+accuracy" sounds great until you learn that guessing the common class scores 0.92. The baseline turns your number
+into a claim about how much *your work* added.
+
+**Layer 2: the results (how sure are you?).** A table with one row per system (the baseline first, then your
+variants) and one column per metric. Next to each headline metric you put its uncertainty, because your test set is
+one random sample. If you had drawn a different 1,000 rows, the number would move a little. The question the
+uncertainty answers is: *would the ranking of these rows survive a different sample?*
+
+The easiest way to measure that is a <Term id="confidence-interval">confidence interval</Term> from the
+**bootstrap**. The idea is simple: pretend your test set is the whole world, and draw many new test sets from it
+*with replacement* (the same row can be picked twice). Score your model on each one. The spread of those scores is how
+much your headline number would wobble by chance. Take the middle 95% of them and you have a 95% interval. In the
+exercise below you write it in ten lines. With the solution's seed, a model that is right on 80 of 100 rows gets
+an interval of about [0.72, 0.87]; the same 80% on 1,000 rows gets [0.776, 0.824]. Same accuracy, very different
+certainty. That is why the size of the test set belongs in the README too.
+
+**Layer 3: how it works and why (can I trust your judgment?).** A short diagram or list of the stages, and the key
+decisions with their reasons. This is where you show the thinking an employer is hiring for. Two habits do most of
+the work:
+
+- An <Term id="ablation">ablation</Term> table: remove one part at a time (the reranker, the extra features, the
+  fine-tuning) and show how much each part contributed. It answers "which of your ideas actually mattered?"
+- **Error analysis**: read 30 to 50 of the cases your system gets wrong and group them ("ambiguous question", "date
+  formats", "clients under 25"). It turns "the model is 82% right" into "here is the 18% and here is why".
+
+**Layer 4: reproducibility (can I check it myself?).** Commands that rebuild the result, pinned library versions,
+a fixed <Term id="random-seed">random seed</Term>, tests, and <Term id="continuous-integration">continuous
+integration</Term> that runs those tests on a clean machine. Most reviewers will not actually rerun your project.
+But the fact that they *could* is what makes the numbers in layers 1 and 2 believable.
+
+Last, a **Limitations** section closes the argument. It is tempting to hide weaknesses, but the opposite works: saying
+"recall is 0.12 lower for clients under 25, and this data is from one bank in 2005" shows you understand your
+system better than a reader could in five minutes. Senior reviewers often read this section first.
+
+<Callout kind="note">
+  The [README lesson in the Git track](#/learn/git/docs/readmes-docstrings) covers the README as documentation for
+  users. This guide is about a different reader: someone judging whether *you* did good work. The two overlap, but a
+  portfolio README leads with the result and its evidence.
+</Callout>
+
+</Section>
+
+<Section kind="code" title="The structure and the README template">
+
+Every project on this site can use the same skeleton. Choose a file to see what it is for. Notice that each file
+answers one of the reviewer's questions from the four layers: the README is layer 1, `RESULTS.md` is layer 2,
+`DECISIONS.md` is layer 3, and the Makefile, lock file, tests and CI are layer 4.
+
+<RepoTree files={repoFiles} title="portfolio-project/" />
+
+Each project page gives its own version of this tree, with the files that project needs. The README itself follows
+one template. Hover or focus the marked lines to see why each part is there:
+
+<Code example={readmeTemplate} title="README.md" />
+
+Two writing rules make the template work. First, **write the summary last**: you only know the headline once the
+results are in, and a summary written early tends to describe intentions rather than outcomes. Second, **one number
+per claim, with its comparison**: "0.61 recall against 0.35 for the current rule" is a claim; "great recall" is not.
+
+</Section>
+
+<Section kind="practice" title="Check a README">
+
+Paste a README (your own, or a project you admire) and see which parts a reviewer looks for are present. Start with
+the weak example, then load the strong one and compare. The strong example's numbers are invented to show the
+format; they are not results from a real run.
+
+<ReadmeChecker weak={weakReadme} strong={strongReadme} />
+
+Read the strong example once more and notice how each sentence connects to the next layer. The summary makes a
+claim with a number and a baseline. The table backs the claim and adds a cost column. The interval says how firm the
+number is. The reproduce block says how to check it. The limitations say where not to trust it. Remove any one of
+these and the argument gets weaker in a specific way: without the baseline the number has no meaning, without the
+interval the comparison may be noise, and without the commands the whole table is "trust me".
+
+</Section>
+
+<Section kind="mistakes" title="What makes reviewers stop reading">
+
+<CommonMistake
+  title="A headline without a comparison"
+  wrong={'## Results\nOur model reached 94% accuracy!'}
+  error="No error. The reviewer cannot tell whether 94% is good."
+  cause="Without a baseline the number has no reference point. With 92% of rows in one class, 94% is close to doing nothing."
+  fix={'| System | Accuracy | Recall (minority) |\n| --- | --- | --- |\n| Majority class | 0.92 | 0.00 |\n| Our model | 0.94 ± 0.01 | 0.48 |'}
+/>
+
+<CommonMistake
+  title="Results that only exist inside a notebook"
+  wrong={'notebooks/final_FINAL_v3.ipynb   # run all cells (takes 40 min, needs the file on my desktop)'}
+  error="No error, but nobody can reproduce the numbers, and cells run out of order give different results."
+  cause="Notebooks keep hidden state between cells and are hard to test or review in a pull request."
+  fix={'make data && make train   # src/ holds the code, notebooks only explore\nmake test                 # CI runs this on every push'}
+/>
+
+<CommonMistake
+  title="Committing data, models or secrets"
+  wrong={'git add .   # adds data/raw.csv (300 MB), model.pkl and .env with an API key'}
+  error="GitHub rejects files over 100 MB; a pushed key is public within minutes."
+  cause="Large files and secrets in git history stay there even after you delete them in a later commit."
+  fix={'# .gitignore\ndata/\nmodels/\n.env\n# and a Makefile target that downloads the data and checks its hash'}
+/>
+
+<Callout kind="warning">
+  Check every dataset's license before you publish. All projects on this site use data that allows reuse with
+  attribution (or has no stated restriction from a public agency); name the source and license in your README.
+</Callout>
+
+</Section>
+
+<Section kind="check" title="Knowledge check">
+
+These questions test how the parts of the argument depend on each other, not definitions.
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise" title="Put an interval on your headline">
+
+<MiniExercise exercise={bootstrapExercise}>
+  Write the bootstrap interval for accuracy in plain Python. You will reuse it in every project's results section,
+  with your own test predictions in place of the 1s and 0s.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The reader of a portfolio project is a stranger with a few minutes, so the repository has to work as an argument.
+The first screen makes a claim: what you built and one headline number next to a baseline, because a number only
+means something next to a simple alternative. The results table backs the claim, and the bootstrap interval says
+whether the gaps in that table are bigger than the noise of a finite test set. The "how it works" section, with an
+ablation and an error analysis, shows the judgment behind the result. The reproduce section, with pinned versions,
+tests and CI, makes all of it checkable. The limitations section closes the argument by showing you know where it
+stops being true.
+
+When you talk about the project in an interview, follow the same chain out loud: problem, baseline, result,
+evidence, decisions, limits. The [interview prep](#/interview) page has practice questions for each role.
+
+</Section>
