@@ -51,6 +51,63 @@ export const questions: QuizQuestion[] = [
       { text: 'POST bodies are lost on retry; resend them with PUT instead', correct: false, explain: 'Bodies are resent fine, and switching verbs does not make the operation idempotent.' },
     ],
   },
+  {
+    id: 'capped-total',
+    type: 'numeric',
+    prompt:
+      'A client uses exponential backoff without jitter: base 2 s, cap 10 s, at most 6 attempts. Every attempt fails. How many seconds does it spend waiting in total before giving up?',
+    answer: 34,
+    tolerance: 0,
+    hint: '6 attempts means 5 waits. Double from 2 s and cap each wait at 10 s.',
+    explain:
+      'The waits are 2, 4, 8, then 16 and 32 both capped to 10: 2 + 4 + 8 + 10 + 10 = 34 s. Without the cap they would add up to 62 s.',
+  },
+  {
+    id: 'timeout-then-retry',
+    type: 'choice',
+    prompt:
+      'A script calls an API with no timeout and a retry policy of 5 attempts with backoff. The server accepts the connection and then never answers. What happens?',
+    options: [
+      {
+        text: 'The script hangs on the first attempt forever: without a timeout the request never fails, so the retry policy never gets a failure to act on.',
+        correct: true,
+        explain: 'The timeout is what turns a hang into a failure. Retries only act on failures.',
+      },
+      {
+        text: 'It retries 5 times with backoff, then fails.',
+        correct: false,
+        explain: 'That needs each attempt to end. A hung request without a timeout never ends.',
+      },
+      {
+        text: 'The retry policy notices the slow response and retries early.',
+        correct: false,
+        explain: 'Retry policies react to errors and failed responses, not to slowness; that is the timeout’s job.',
+      },
+    ],
+  },
+  {
+    id: 'jitter-vs-backoff',
+    type: 'choice',
+    prompt:
+      'One lone client retries a flaky endpoint. Its owner adds full jitter to the exponential backoff. What does jitter mainly change for this single client?',
+    options: [
+      {
+        text: 'Very little: jitter exists to spread many clients apart. For one client it only makes the waits random (and shorter on average); backoff is what spaces its retries.',
+        correct: true,
+        explain: 'Backoff is a per-client idea; jitter is a many-clients idea that prevents synchronised bursts.',
+      },
+      {
+        text: 'It makes the client recover much faster from outages.',
+        correct: false,
+        explain: 'A single client has nobody to collide with; the outage ends when the service recovers.',
+      },
+      {
+        text: 'It replaces the need for a cap and an attempt limit.',
+        correct: false,
+        explain: 'Full jitter draws from 0 up to the exponential value, so the cap and attempt limit still bound it.',
+      },
+    ],
+  },
 ];
 
 export const backoffExercise: Exercise = {
