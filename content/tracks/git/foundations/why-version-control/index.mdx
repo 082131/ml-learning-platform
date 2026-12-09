@@ -16,6 +16,16 @@ For ML work this matters twice over. A model is the product of code, data, confi
 code is not versioned, no result can be reproduced, and a <Term id="reproducibility">reproducible</Term> result is
 the only kind a team can build on.
 
+**Why we need this.** Without version control, three everyday questions have no reliable answer: "what changed since
+it last worked?", "which code made this model?" and "how do two people work on the same files without overwriting each
+other?". Copies with clever names answer none of them, because nobody can tell what is inside each copy or how the
+copies relate. A history of snapshots, each with a reason, answers all three.
+
+**The chain of this lesson.** We start with what Git keeps apart: the files you edit, the snapshot you are preparing,
+and the snapshots you have saved. Moving changes between those three areas is all `git add` and `git commit` do. The
+status codes then tell you, file by file, where each change currently sits. Finally, `.gitignore` decides which files
+never enter the history at all, which matters most for the data, checkpoints and secrets of an ML project.
+
 </Section>
 
 <Section kind="technical" title="Working tree, staging area, repository">
@@ -32,6 +42,11 @@ The staging area is what makes Git different from "save". You can change five fi
 each commit holds one logical change. A commit records the staged snapshot of **every** tracked file, not just the
 changed ones; unchanged files point to content already stored, so a commit costs only what changed.
 
+Why have a middle area at all, instead of saving the working tree directly? Because the files on disk usually hold
+more than one idea at once: a bug fix in `train.py`, a half-written note in `README.md`, a debug print you will
+remove. The staging area lets you choose which of those changes form the next snapshot. That is what makes each
+commit one logical change, and one logical change is what can later be reviewed, reverted or traced on its own.
+
 `git status --short` prints two letters per file. The left letter compares the staging area with the last commit
 (HEAD); the right letter compares the working tree with the staging area:
 
@@ -43,8 +58,23 @@ changed ones; unchanged files point to content already stored, so a commit costs
 | `M ` | Modified and staged |
 | `MM` | Staged, then modified again: the commit gets the staged version |
 
+Trace `MM` to see the two letters at work. You edit `train.py` and run `git add train.py`: the staging area now
+differs from the last commit, so the left letter is `M`, and the working tree matches the staging area, so the right
+letter is blank (`M `). You then edit `train.py` again: the working tree now differs from the staging area, so the
+right letter becomes `M` too (`MM`). A commit at this moment saves the first edit only, because a commit takes the
+staging area, not the files on disk.
+
+Keep *staged* and *committed* apart. Staged means "chosen for the next snapshot": it is not yet in history, and a
+`git restore --staged` takes it back out without a trace. Committed means "saved in history" with an id, an author and
+a date, and from then on it can be found again even after later changes.
+
 Files you never want in the repository (data, checkpoints, secrets) go in a <Term id="gitignore">.gitignore</Term>.
 Ignoring only affects untracked files: once a file is committed, it is in history for good.
+
+Why does ignoring come too late for a committed file? `.gitignore` tells Git which untracked files to leave out when
+it looks for new ones. A file that is already tracked is not "new": Git keeps recording its changes whatever
+`.gitignore` says. And even after `git rm --cached` stops tracking it, every earlier commit still contains it, so a
+leaked password or a 2 GB dataset remains in the history that every clone downloads.
 
 </Section>
 
@@ -154,6 +184,16 @@ A commit message is for the person reading `git log` later, often you:
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: copies with clever names cannot tell you what changed, which version made a result, or how
+to combine two people's work, so version control keeps a history of snapshots instead. Git separates the files you
+edit, the snapshot you are preparing and the snapshots you have saved; `git add` chooses changes for the next
+snapshot and `git commit` saves it, which is how each commit can hold exactly one logical change. The two status
+letters show where each file's changes sit, staged on the left and unstaged on the right. `.gitignore` keeps data,
+checkpoints and secrets from ever being tracked, and it must come first, because history never forgets a committed
+file.
+
+In short:
+
 
 - Version control keeps a history of snapshots of a whole project, each with an author, a date and a reason.
 - Git has three areas: working tree (your files), staging area (the next commit) and repository (all commits).
