@@ -13,6 +13,17 @@ good enough, and whether a change made it better? You write a test. Collect ques
 and count how often that passage comes back. Every retrieval decision in this lesson, from index settings to rerankers,
 is judged with that count.
 
+**Why we need this.** The RAG lesson searched 7 short articles, where checking every chunk is instant. A real company
+has millions of chunks, and searching them all for every question is too slow; the faster indexes that fix that
+trade a little accuracy for speed. At the same time, every setting you can change (chunk size, hybrid weight, index
+parameters, reranker) moves retrieval quality up or down, and you cannot see that by trying three questions. Speed
+and quality both need numbers, and this lesson supplies the tools for each.
+
+**The chain of this lesson.** We start with why exact search does not scale, then with two indexes that search only
+part of the data: IVF, which searches a few clusters, and HNSW, which walks a graph of neighbors. Both can miss, so we
+need a way to measure misses: recall@k and MRR on questions with known answers. That same measurement then judges every
+other choice, such as hybrid search or chunk size, so changes are kept only when they beat the noise of the test set.
+
 </Section>
 
 <Section kind="technical" title="Indexes, metadata and retrieval metrics">
@@ -25,6 +36,12 @@ query first compares itself with the `nlist` cluster centers, then scans only th
 clusters. With 32 clusters and `nprobe = 4`, it scans about 4/32 of the vectors. Neighbors that sit just across a
 cluster boundary are missed; raising `nprobe` finds them and costs time.
 
+Why accept misses at all? Because the trade is usually excellent. Scanning 4 of 32 clusters looks at about 12.5% of the
+vectors, roughly 8 times less work, and in the experiment below it still finds 96% of the true top 10. For RAG, where
+only a handful of chunks reach the model anyway, a rare miss of the 9th-best neighbor seldom changes the answer. Keep
+the two settings apart: `nlist` is chosen once when the index is built (how many sections the library has); `nprobe` is
+chosen per query (how many sections you are willing to walk through).
+
 **HNSW.** An <Term id="hnsw">HNSW</Term> index links each vector to a few near neighbors, in layers that get sparser
 toward the top. A search starts at the top, walks greedily toward the query, and drops down a layer whenever it can't
 get closer, keeping `ef_search` candidates. It reaches high recall with few comparisons, uses extra memory for the links
@@ -34,6 +51,11 @@ and needs no training. It is the default index in many <Term id="vector-database
 name and version of the embedding model. A <Term id="metadata-filter">metadata filter</Term> restricts a search to
 what a user may see or what the question is about.
 
+Why store the model name with every vector? A vector only has meaning relative to the model that made it, like a
+coordinate on one particular map. If half your chunks were embedded with one model and half with an upgraded one, a
+query embedded with the new model compares directions across two different maps, and the scores are meaningless,
+without any error being raised. Keeping the model version next to each vector is what lets you detect and avoid that.
+
 **Measuring retrieval.** For each evaluation question, find the rank of the passage that answers it.
 
 - <Term id="recall-at-k">Recall@k</Term> is the share of questions whose answer is in the top $k$. Only the top $k$
@@ -42,6 +64,11 @@ what a user may see or what the question is about.
   answer first.
 
 Ranks 1, 2 and a miss give recall@1 $= 1/3$, recall@3 $= 2/3$ and MRR $= (1 + 1/2 + 0)/3 = 0.5$.
+
+Keep the two metrics apart by the question each answers. Recall@k asks "did the answer make it into the top $k$ at
+all?": it is a yes or no per question, and it is what decides whether the model can possibly answer. MRR asks "how high
+up was it?": rank 1 earns 1, rank 2 earns 0.5, rank 4 only 0.25, so it rewards putting the answer first. Two systems
+can have the same recall@3 and very different MRR, which matters when you later lower $k$ to save tokens.
 
 The same word has a second use: for an ANN index, recall@k is the share of the exact top $k$ that the index also
 returned. The first experiment uses that meaning, the second the RAG meaning.
@@ -159,6 +186,16 @@ lesson](#/learn/ai/reliability/evals-guardrails).
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: exact search compares the query with every vector, which is too slow at scale, so ANN indexes
+search a fraction. IVF scans only the `nprobe` nearest of `nlist` clusters, HNSW walks a graph of neighbors, and both
+trade a few missed neighbors for a large speed-up that you tune at query time. Each vector is stored with its text,
+metadata for filtering and the model that made it, because vectors from different models cannot be compared. To know
+whether any of this works, recall@k (did the answer reach the top $k$?) and MRR (how high was it?) are measured on
+questions with known answer passages, and every change, from index settings to hybrid search, is kept only if it beats
+the noise of that set.
+
+In short:
 
 - Exact search compares every vector; ANN indexes (IVF, HNSW) compare a fraction and miss a few neighbors.
 - IVF's `nprobe` and HNSW's `ef_search` move along the recall-speed trade-off at query time.

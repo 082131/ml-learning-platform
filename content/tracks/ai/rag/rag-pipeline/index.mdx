@@ -19,6 +19,18 @@ time there.
 The documents in this lesson are the help center of Lumen Notes, a note-taking app invented for this course: seven
 short articles on plans, refunds, payments, security, email, sync errors and the API.
 
+**Why we need this.** Retraining a model every time a policy changes is slow and expensive, and even then the model
+cannot show where its answer came from. RAG keeps the model as it is and changes what it reads, so a document edited
+this morning is used this afternoon, and every answer can point at the passage it relied on. That makes RAG the
+standard way to build assistants over company documents, and the reason this track spends two lessons on it.
+
+**The chain of this lesson.** Indexing comes first and happens once: documents are cut into chunks, and each chunk is
+embedded so it can be found by meaning. For every question, the question is embedded too and the closest chunks are
+retrieved; a second, keyword-based score then reranks those few candidates to rescue exact terms that embeddings blur.
+The best chunks are assembled into a numbered prompt, and the model answers from them with citations. Because each
+stage depends on the one before it, a wrong answer is diagnosed stage by stage, starting from whether the right passage
+ever reached the prompt.
+
 </Section>
 
 <Section kind="technical" title="Chunk, retrieve, rerank, assemble, generate">
@@ -28,6 +40,13 @@ short articles on plans, refunds, payments, security, email, sync errors and the
 1. **Chunk.** <Term id="chunking">Chunking</Term> splits each document into windows of `size` words; consecutive
    windows share `overlap` words, so a window starts every `size − overlap` words. A document of 100 words with size
    40 and overlap 10 gives chunks starting at words 0, 30 and 60.
+
+   Why chunk at all, and why overlap? A whole article mixes several topics, so its single embedding points somewhere
+   between them and matches no question well; small chunks each point at one topic. But a hard cut can split one fact
+   in two ("Monthly plans are" | "not refunded."), and neither half answers the question. Overlap repeats the last few
+   words of one chunk at the start of the next, so a fact near a boundary appears whole in at least one chunk. Keep
+   the two settings apart: size trades *precision* (small) against *context* (large); overlap only protects the
+   boundaries.
 2. **Embed.** Each chunk gets a 384-number embedding from all-MiniLM-L6-v2, as in
    [the previous lesson](#/learn/ai/representations/tokens-embeddings). The vectors for every chunk setting in this
    lesson were computed ahead of time; the chunking itself runs live, and each chunk's text is looked up in the
@@ -47,10 +66,23 @@ short articles on plans, refunds, payments, security, email, sync errors and the
 
    Dividing by the largest BM25 among the candidates puts the keyword score on a 0 to 1 scale, like the cosine.
    With $w = 0$ the cosine order is kept. The top $k$ chunks after reranking go on.
+
+   A worked case with made-up numbers and $w = 0.5$: chunk X has cosine 0.62 and a normalized BM25 of 0.2, chunk Y has
+   cosine 0.55 and the top BM25, 1.0. X scores $0.5 \times 0.62 + 0.5 \times 0.2 = 0.41$, Y scores
+   $0.5 \times 0.55 + 0.5 \times 1.0 = 0.775$, so Y moves ahead. Why two scores? They fail differently. Embeddings
+   find paraphrases ("get my money back" for "refund") but blur rare exact strings such as E-402 and B-402; keywords
+   catch exact strings but miss paraphrases. Why rerank only the 8 candidates instead of scoring everything twice? The
+   first stage is cheap enough for millions of chunks; the second can afford to be slower and more careful because it
+   only sees a handful.
 5. **Assemble.** Build one prompt: instructions, the $k$ chunks numbered [1] to [k] with their article titles,
    and the question. This makes the answer <Term id="grounding">grounded</Term> and checkable.
 6. **Generate.** The language model writes the answer. A good answer cites [n] for each claim; your code can check
    that every cited number exists and that the cited chunk supports the claim.
+
+   Why number the chunks and demand citations? An answer that says "[2]" can be checked: your code confirms chunk 2
+   exists, and a reviewer can read it. An answer with no citations gives no way to tell a grounded sentence from a
+   fluent invention. The instruction to say "the context doesn't say" matters just as much, because it gives the model
+   an honest option when retrieval found nothing useful.
 
 <Callout kind="simplification">
   Three shortcuts keep this lesson runnable in a browser. Chunks are counted in words; production systems count
@@ -179,6 +211,16 @@ evaluation](#/learn/ai/rag/vector-db-eval) builds that evaluation.
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: RAG answers from your documents without retraining by putting the right passages into the
+prompt. Indexing cuts each document into overlapping chunks, small enough to have one topic, and embeds them. For each
+question, cosine similarity retrieves candidates by meaning, and a keyword score reranks those few to rescue exact terms
+such as error codes. The best chunks go into a numbered prompt that asks for citations and permits "not in the
+context", so answers can be checked. Since every stage feeds the next, a wrong answer is diagnosed in order: does the
+content exist, did chunking keep it whole, did retrieval bring it into the prompt, and only then did the model use it
+faithfully.
+
+In short:
 
 - RAG retrieves passages from your documents and puts them in the prompt; the model is not retrained.
 - Chunk size trades precision for context; overlap keeps facts near a boundary in one piece.

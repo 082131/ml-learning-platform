@@ -103,6 +103,62 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'first-text-vs-total',
+    type: 'numeric',
+    prompt:
+      'Time to first token is 2 s and the model writes 50 tokens per second. A 600-token reply streams. After how many seconds does the user see the complete reply?',
+    answer: 14,
+    tolerance: 0,
+    hint: 't_total = t_first + N / speed',
+    explain: '2 + 600 / 50 = 14 s. Streaming does not shorten this; it makes the first words appear at 2 s instead of 14.',
+  },
+  {
+    id: 'status-after-start',
+    type: 'choice',
+    prompt:
+      'The provider fails after your endpoint has streamed 300 tokens. Why can’t the endpoint answer with HTTP 503 at that point?',
+    options: [
+      {
+        text: 'The 200 status was sent with the first byte; a status is sent only once, so the failure must travel as an error event',
+        correct: true,
+        explain: 'Statuses belong to the start of a response. Mid-stream failures go into the stream, and the frontend must handle them.',
+      },
+      {
+        text: 'Because 503 is only for rate limits',
+        correct: false,
+        explain: '503 means "unavailable", but the timing is the issue: the status is already fixed.',
+      },
+      {
+        text: 'It can: the browser will replace the 200 with the 503',
+        correct: false,
+        explain: 'HTTP has no way to change the status of a response already in progress.',
+      },
+    ],
+  },
+  {
+    id: 'buffer-why',
+    type: 'choice',
+    prompt:
+      'One network read ends with `data: {"text": "Hel` and the next begins with `lo"}\\n\\n`. What should an SSE client do with the first read?',
+    options: [
+      {
+        text: 'Keep it in the buffer and emit nothing until the blank line that ends the event arrives',
+        correct: true,
+        explain: 'An event is complete only at its blank line. Parsing pieces on their own would break events cut mid-line.',
+      },
+      {
+        text: 'Display "Hel" immediately',
+        correct: false,
+        explain: 'The JSON is incomplete, so it cannot be parsed yet. Wait for the rest of the event.',
+      },
+      {
+        text: 'Treat it as an error and retry the request',
+        correct: false,
+        explain: 'Pieces ending mid-event are normal network behaviour, not an error.',
+      },
+    ],
+  },
 ];
 
 export const sseExercise: Exercise = {

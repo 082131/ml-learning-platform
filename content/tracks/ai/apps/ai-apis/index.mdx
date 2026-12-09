@@ -11,6 +11,17 @@ model provider's API key), and passes the answer back piece by piece as it is wr
 Getting this right is what makes an AI feature feel fast and fail gracefully: the user sees words after a second instead
 of a spinner for twenty, and a provider hiccup becomes a "try again" message instead of a blank screen.
 
+**Why we need this.** Everything so far happened in scripts. A real feature lives behind a web page, used by people
+who will not wait twenty seconds, on networks that cut silent connections, through a provider that sometimes fails
+halfway through an answer. The server in between is where you protect the key, refuse bad or abusive requests before
+they cost money, keep users reading instead of waiting, and turn failures into something they can recover from.
+
+**The chain of this lesson.** We start with the endpoint's four jobs, in the order that saves the most money:
+validate, call, stream, log. Streaming comes next because the timing formula shows how much of a long reply's wait it
+removes. Streaming needs a format, server-sent events, and a client that can rebuild events from network pieces cut at
+random places. The chain ends with errors, which must be reported differently before and after the stream has started,
+because once the first byte is sent, the HTTP status can no longer change.
+
 </Section>
 
 <Section kind="technical" title="Endpoint, stream, errors">
@@ -19,6 +30,11 @@ of a spinner for twenty, and a provider hiccup becomes a "try again" message ins
 <Term id="input-validation">validates</Term> the request (types, lengths, who is asking), calls the model with the
 server's <Term id="api-key">API key</Term>, streams the reply back, and logs what happened (tokens, latency, errors).
 Validation comes first because rejecting a bad request costs nothing; a model call always costs money.
+
+Why must the browser never call the provider directly? Anything the browser has, its user has. A key sent to a page
+can be copied from the network tab in seconds and used to run up a bill on your account, and the provider cannot tell
+your users from someone else. Your server is the only place where "who is asking, and how much may they spend?" can be
+enforced.
 
 **Why stream.** A reply of $N$ tokens takes about
 
@@ -31,15 +47,31 @@ With a 1 s <Term id="time-to-first-token">time to first token</Term>, 40 tokens 
 1 s. Streaming also keeps bytes flowing, so timeouts on silent connections (common in HTTP clients, proxies and load
 balancers) don't cut the request off.
 
+Keep the two times apart, because streaming improves only one of them. The *total* time is unchanged: 21 seconds of
+generation take 21 seconds either way. What changes is the *time until the user sees something*, from 21 seconds to 1.
+People judge speed mostly by that first moment, and they can read while the rest arrives. The formula also shows where
+the remaining waiting comes from: the first-token time (prompt length, provider load) and the reply length divided by
+speed, which is why shorter answers are the other big lever.
+
 **The format.** Model APIs and your own endpoint stream with <Term id="server-sent-events">server-sent events</Term>:
 plain text where each event is an `event:` line, one or more `data:` lines and a blank line. The client reads the body as
 it arrives. Network reads end at arbitrary byte positions, so the client keeps a buffer and completes an event only at
 its blank line.
 
+Why can't the client simply split each piece it receives on newlines? Because the network does not know where events
+end. A piece may end in the middle of `data: Hel`, and the next one start with `lo\n\n`. A client that parsed each
+piece on its own would show "Hel" and then a broken event. The buffer keeps the unfinished tail and only emits an event
+when its blank line arrives, so the text is identical however the bytes were cut, as the experiment shows.
+
 **Errors.** Before the stream starts, use HTTP statuses: 422 for invalid input, 429 when a user exceeds your own rate
 limit, 503 when the provider is down after retries. After the first byte, the status (200) is already sent, so failures
 travel as an `error` event that the frontend turns into a message with a retry button. Keep the user's question in the
 page so a retry doesn't make them type it again.
+
+Why two different mechanisms? HTTP sends the status code once, at the very start of the response. Before streaming
+begins you can still say "422" or "503", and the client's normal error handling takes over. Once the first event has
+gone out with "200 OK", the only way to say "something broke" is inside the stream itself, so the frontend has to
+treat an `error` event, or a stream that closes without `done`, as a failure, never as a short but complete answer.
 
 <Callout kind="simplification">
   The timing model is the formula above with the values you choose; real time to first token and speed vary with load,
@@ -149,6 +181,15 @@ Things to try:
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: the browser talks only to your endpoint, which validates the request first (cheap), holds the
+key, calls the model, streams the reply and logs the outcome. Streaming leaves the total time unchanged but moves the
+first visible words from the end of generation to the first token, and keeps connections from timing out in silence.
+The stream is server-sent events, which the client must rebuild with a buffer because network pieces end anywhere.
+Errors before the stream use HTTP statuses; errors after it has started can only travel as `error` events, and any
+close without `done` is a failure. Keeping the user's question on the page makes every failure one click to retry.
+
+In short:
 
 - The browser calls your endpoint; your endpoint validates, holds the key, calls the model and logs.
 - Total time is time to first token plus tokens divided by speed. Streaming shows text after the first part only.
