@@ -107,6 +107,63 @@ export const questions: QuizQuestion[] = [
       { text: 'A ValueError', correct: false, explain: 'Only with errors="raise", the default.' },
     ],
   },
+  {
+    id: 'coerce-diff',
+    type: 'numeric',
+    prompt:
+      'Before cleaning, `df["price"].isna().sum()` is 4. After `pd.to_numeric(df["price"], errors="coerce")` it is 11. How many prices were present but could not be parsed?',
+    answer: 7,
+    tolerance: 0,
+    hint: 'coerce keeps existing NaN and adds one NaN per unreadable value.',
+    explain: '11 − 4 = 7 values were turned into NaN by the conversion. Look at them before deciding they are junk.',
+  },
+  {
+    id: 'keep-last-order',
+    type: 'choice',
+    prompt:
+      'An export lists user 7 twice: a row updated 1 May, then a row updated 3 March (file order). What does `drop_duplicates(subset="user_id", keep="last")` keep without sorting first?',
+    options: [
+      {
+        text: 'The 3 March row, because it is last in the file, even though it is older',
+        correct: true,
+        explain: 'keep="last" refers to row order. Sort by updated first so the last row is the newest.',
+      },
+      {
+        text: 'The 1 May row, because keep="last" means most recent',
+        correct: false,
+        explain: 'pandas does not know which column holds the date. "last" is purely positional.',
+      },
+      {
+        text: 'Both rows, because they differ in the updated column',
+        correct: false,
+        explain: 'subset="user_id" compares only that column, so the two rows count as duplicates.',
+      },
+    ],
+  },
+  {
+    id: 'median-vs-zero',
+    type: 'choice',
+    prompt:
+      'Known incomes: 48k, 52k, 55k, 61k, 1,200k, plus 2 missing. Which fill changes the median of all 7 rows the least compared with the median of the 5 known values?',
+    options: [
+      {
+        text: 'Filling with the median (55k): the median stays 55k',
+        correct: true,
+        explain:
+          'Adding two values equal to the middle value keeps the middle there. Filling with 0 drags the median down to 52k; the mean fill (283.2k) pushes it up to 61k.',
+      },
+      {
+        text: 'Filling with 0, because 0 adds nothing',
+        correct: false,
+        explain: 'Zeros sort to the bottom and shift the middle position: the median becomes 52k.',
+      },
+      {
+        text: 'Filling with the mean, because the mean uses all values',
+        correct: false,
+        explain: 'Two copies of 283.2k sit above 61k, so the 4th of 7 sorted values becomes 61k.',
+      },
+    ],
+  },
 ];
 
 export const cleanExercise: Exercise = {

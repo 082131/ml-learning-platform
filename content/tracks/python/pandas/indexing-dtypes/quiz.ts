@@ -128,6 +128,77 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'sort-loc-iloc',
+    type: 'choice',
+    prompt:
+      'A DataFrame has index labels 10, 20, 30, 40. After `df = df.sort_index(ascending=False)`, what does `df.iloc[0]` return?',
+    options: [
+      {
+        text: 'The row labelled 40',
+        correct: true,
+        explain: 'iloc counts positions in the current order. After a descending sort, position 0 holds label 40.',
+      },
+      {
+        text: 'The row labelled 10',
+        correct: false,
+        explain: 'That is what df.loc[10] would return. Labels travel with rows; positions do not.',
+      },
+      {
+        text: 'KeyError: 0',
+        correct: false,
+        explain: 'KeyError comes from label lookups. iloc uses positions, and position 0 exists.',
+      },
+    ],
+  },
+  {
+    id: 'align-after-filter',
+    type: 'choice',
+    prompt:
+      '`a = pd.Series([1, 2, 3], index=["x", "y", "z"])` and `b = a[a > 1]`. What is `(a - b).tolist()`?',
+    options: [
+      {
+        text: '[nan, 0.0, 0.0]',
+        correct: true,
+        explain:
+          'b keeps labels y and z. Alignment matches x, y, z; x has no partner in b, so it becomes NaN, and the others cancel.',
+      },
+      {
+        text: '[-1, -1, 3]',
+        correct: false,
+        explain: 'That would subtract by position (1-2, 2-3, 3-nothing). pandas matches by label.',
+      },
+      {
+        text: '[0, 0]',
+        correct: false,
+        explain: 'Alignment keeps the union of labels, so x stays in the result as NaN.',
+      },
+    ],
+  },
+  {
+    id: 'cow-subset',
+    type: 'choice',
+    prompt:
+      'pandas 3: `hot = df[df["temp"] > 30]` then `hot["flag"] = True`. Which statement is right?',
+    options: [
+      {
+        text: 'hot gets a flag column and df does not; no warning, because hot is a separate object you kept',
+        correct: true,
+        explain:
+          'Under copy-on-write a kept subset behaves as its own table. Only chained assignment in one line warns, because there the change is thrown away.',
+      },
+      {
+        text: 'df gets the flag column too, because hot is a view',
+        correct: false,
+        explain: 'Copy-on-write means selections never write back into df.',
+      },
+      {
+        text: 'Nothing changes and pandas warns about chained assignment',
+        correct: false,
+        explain: 'This is two separate statements on a kept variable, so the change to hot sticks.',
+      },
+    ],
+  },
 ];
 
 export const revenueExercise: Exercise = {

@@ -109,6 +109,77 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'strip-before-map',
+    type: 'choice',
+    prompt:
+      'The table is `{"pro": "pro", "free": "free"}`. Values are "Pro", " pro" and "PRO ". What does `s.map(table)` give without normalizing first?',
+    options: [
+      {
+        text: 'NaN for all three, because none matches a key exactly',
+        correct: true,
+        explain:
+          'map compares the whole string. Strip and lowercase first, then all three become "pro" and map correctly.',
+      },
+      {
+        text: '"pro" for all three, because map ignores case',
+        correct: false,
+        explain: 'map does an exact dictionary lookup. Case and spaces count.',
+      },
+      {
+        text: 'The original values, unchanged',
+        correct: false,
+        explain: 'That is what replace would do. map turns unknown values into NaN.',
+      },
+    ],
+  },
+  {
+    id: 'masking-why',
+    type: 'choice',
+    prompt:
+      'Add a third extreme value, 150, to the durations. What happens to the plain z-score of 120, and why?',
+    options: [
+      {
+        text: 'It gets smaller, because the new outlier inflates the standard deviation further',
+        correct: true,
+        explain:
+          'More outliers widen the ruler even more. That is masking: the more outliers, the harder the z-score finds them. The median and IQR barely move.',
+      },
+      {
+        text: 'It gets larger, because 120 is now among more extreme values',
+        correct: false,
+        explain: '150 raises both the mean and the standard deviation, so 120 looks less unusual, not more.',
+      },
+      {
+        text: 'It stays the same, because z-scores only depend on the value itself',
+        correct: false,
+        explain: 'A z-score depends on the mean and standard deviation of the whole column.',
+      },
+    ],
+  },
+  {
+    id: 'flag-then-decide',
+    type: 'choice',
+    prompt:
+      'An IQR rule flags a heart rate of 0 and a heart rate of 185 during exercise. What should cleaning do?',
+    options: [
+      {
+        text: 'Set 0 to missing (impossible for a living patient) and keep 185 (extreme but real)',
+        correct: true,
+        explain: 'The rule found both; only domain knowledge separates the error from the real extreme.',
+      },
+      {
+        text: 'Drop both rows, since the rule flagged them',
+        correct: false,
+        explain: 'Dropping real extremes removes exactly the cases a model may need, and loses the row’s other columns.',
+      },
+      {
+        text: 'Keep both, since outlier rules are only suggestions',
+        correct: false,
+        explain: 'A heart rate of 0 cannot be a real reading here, so leaving it in corrupts every statistic.',
+      },
+    ],
+  },
 ];
 
 export const normalizeExercise: Exercise = {
