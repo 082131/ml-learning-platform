@@ -1,0 +1,203 @@
+import { labels, labelsDemo, trainingSetSql } from './code';
+import { labelsExercise, questions } from './quiz';
+
+<Section kind="intuition" title="Grading an exam before the answers are in">
+
+Imagine a teacher who must grade this week's exams, but the answer key for each question only arrives some days or
+weeks later, at random. If the teacher grades today and marks every question without an answer yet as "wrong", the
+grades are nonsense, and a student studying from them learns the wrong lessons. If the teacher waits until every key
+has arrived, the grades are right but come too late to help anyone.
+
+Training data has the same problem. A model learns from examples paired with labels, the right answers. For some
+products the right answer is known within seconds: the user clicked or did not. For others it takes weeks: a fraud
+victim notices a strange purchase on their statement and disputes it a month later. Until then, a fraudulent purchase
+looks exactly like a genuine one in your data.
+
+And there is a second, sneakier problem. The system's own decisions decide which answers you ever get to see. A
+purchase that was blocked never produces a dispute, and a video that was never shown never gets a click. So the data a
+model learns from is shaped by the model that came before it. This lesson is about both problems: when labels arrive,
+and which labels you never see.
+
+</Section>
+
+<Section kind="technical" title="Where labels come from, when they arrive, and what they hide">
+
+**The big picture.** Pick a label source that matches the metric → measure how long its labels take to arrive →
+choose a maturity window so training examples have complete labels, trading freshness for correctness → then check
+what your own system prevents you from seeing (blocked purchases, unshown items, low positions) → and log enough, plus
+a small amount of exploration, to correct for it.
+
+### Four sources of labels, each with its own bias
+
+1. **Natural outcomes.** The world tells you the answer through normal operations: a delivery arrived late, a loan
+   defaulted, a card purchase was disputed (a <Term id="chargeback">chargeback</Term>). These are the most trustworthy
+   labels, but often slow.
+2. **<Term id="implicit-feedback">Implicit feedback</Term>.** Behaviour you interpret as a label: clicks, watch time,
+   purchases, skips, "bounced back within ten seconds". Plentiful and fast, but it only exists for what the system
+   showed, and it measures attention rather than satisfaction.
+3. **Explicit feedback.** People tell you directly: star ratings, thumbs up, "not interested", survey answers. Closer
+   to what users think, but sparse (a few percent of users bother) and skewed towards strong opinions.
+4. **Human annotation.** Analysts or labelers judge examples: fraud investigators, content moderators, search
+   relevance raters. Accurate when guidelines are good, but expensive, so used for a sample, for evaluation sets, or
+   for the cases the model is unsure about (the DataOps track covers labeling quality).
+
+Real systems combine them. A fraud system uses chargebacks (natural, slow), analyst decisions (annotation, fast but
+limited) and customer reports ("this wasn't me", fast but incomplete).
+
+### Label delay and the maturity window
+
+<Term id="label-delay">Label delay</Term> is the time between the prediction and the moment its true outcome is known.
+For card fraud it is long and spread out. In this lesson's illustrative curve, each day about 5% of the
+still-unreported fraud gets reported, so the share of reports already in for a purchase that is $a$ days old is
+
+$$
+\text{reported}(a) = 1 - e^{-a/20}
+$$
+
+Read it as: the reports trickle in, quickly at first and then more slowly. After 20 days, 63% have arrived; after 60
+days, 95%; card networks stop accepting disputes after about 120 days, so the books close there. Your own curve comes
+from history: for every past fraud, how many days passed between purchase and report?
+
+Now the trap. If you train tonight on the last 30 days of purchases, the newest ones are hours old and almost none of
+their fraud has been reported. Averaged over the 30 days, only **46.9%** of the real fraud carries a fraud label. The
+other 53% is in the training set labeled "genuine", so the model is taught, in effect, that this month's fraud
+patterns are safe.
+
+The fix is a <Term id="label-maturity-window">label maturity window</Term>: skip the newest days and train only on
+purchases old enough for their labels to be nearly complete. Waiting 30 days raises completeness to 88%, waiting 60
+days to 97%. The price is freshness: with a 60-day window, the newest pattern the model can learn from is two months
+old. Teams cover that gap with faster signals, such as analyst decisions and customer reports, and with rules that
+analysts can add the same day an attack appears.
+
+### Feedback loops: the labels you never see
+
+A <Term id="feedback-loop">feedback loop</Term> is when a model's decisions shape the data it will later learn from.
+Three common forms:
+
+- **Blocked actions have no outcome.** A blocked purchase cannot be disputed, so you never learn whether it was
+  really fraud. The next model only learns from what the old one let through, and its mistakes become invisible.
+- **Unshown items have no clicks.** A recommender only gets feedback on items it chose to show, so items it
+  underrates never get the chance to prove otherwise (lesson 11 simulates this).
+- **Position shapes clicks.** Users click the top result far more than the fifth, partly because it is on top. This
+  <Term id="ranking-position-bias">position bias</Term> means clicks mix relevance with placement.
+
+The cures share an idea: spend a little on unbiased data, and log enough to correct the rest.
+
+1. **A small holdout or exploration.** On a small random sample, do something other than the model's choice: send
+   would-be-blocked purchases to step-up verification (a one-time code) instead of a hard block, or show a few
+   random candidates in a feed. That sample gives labels the old model would have hidden.
+2. **Log what was shown, where, and why.** For every impression: the item, its position, the model version and its
+   score. Then training can weight examples by how likely they were to be shown, or include position as a feature
+   during training and fix it to the same value at serving time.
+
+<Callout kind="simplification">
+The exponential curve with a 20-day mean is illustrative. Real chargeback curves have a short lag before the first
+reports, differ by card network, country and fraud type, and also include friendly fraud (genuine purchases disputed
+anyway), which makes chargebacks a noisy label as well as a slow one.
+</Callout>
+
+</Section>
+
+<Section kind="visual" title="Try it: choose a maturity window">
+
+Bars show what share of fraud has been reported for purchases of each age. The highlighted bars are the ages in your
+training set.
+
+<Experiment def={labels} title="Label delay for card fraud">
+  <SdLabelView />
+  <Readout title="This training set" />
+</Experiment>
+
+Things to try:
+
+- **Start at 0 days** (train on the last 30 days). Only 46.9% of the fraud is labeled; 15,929 frauds are in the
+  training set as "genuine".
+- **Wait 14 days.** Completeness rises to 73.6%, but a quarter of the fraud is still mislabeled.
+- **Wait 30, then 60 days.** 88.2%, then 97.4%. Beyond about 60 days you gain little: the curve has flattened.
+- **Set the window to 0 and the span to 90 days.** More data does not fix it: completeness is 77%, because the newest
+  month is still in the set with its missing labels.
+- **Think about the cost**: at 60 days the newest example is two months old. That is the gap faster label sources and
+  rules must cover.
+
+</Section>
+
+<Section kind="code" title="The window in code, and the training-set query">
+
+The completeness calculation for four windows:
+
+<PythonRunner example={labelsDemo} title="labels.py" />
+
+The query that builds the training set puts all of this lesson in a few lines: features as logged at decision time,
+two label sources, a maturity window, and the feedback loop you cannot label:
+
+<Code example={trainingSetSql} title="training_set.sql (illustration; not run here)" />
+
+</Section>
+
+<Section kind="mistakes" title="How label problems sneak in">
+
+<CommonMistake
+  title="Training on the freshest data with slow labels"
+  wrong={"WHERE created_at >= CURRENT_DATE - INTERVAL '30 days'   -- nightly retrain"}
+  error="(no error) recall in production falls a little with every retrain"
+  cause="Most recent fraud has no report yet, so it is trained on as genuine."
+  fix="Measure the label arrival curve and skip the newest days (a maturity window); use faster label sources for recent data."
+/>
+
+<CommonMistake
+  title="Learning only from what the old model allowed"
+  wrong={'train(purchases[purchases.decision != "blocked"])   # nothing else'}
+  error="(no error) the model never questions any of the old system’s blocks"
+  cause="Blocked purchases have no outcome, so the old model’s false positives are invisible."
+  fix="Send a small random sample of would-be blocks to step-up verification, and keep a small exploration share in feeds."
+/>
+
+<CommonMistake
+  title="Clicks without positions"
+  wrong={'log({"item": item_id, "clicked": clicked})'}
+  error="(no error) the new ranker keeps the old order: whatever was on top “gets clicked”"
+  cause="Position bias is baked into the clicks, and nothing records it."
+  fix="Log position, model version and score with every impression, and correct for position in training."
+/>
+
+</Section>
+
+<Section kind="practice" title="Label habits">
+
+- **Name the label source** and its bias for every model in the design.
+- **Measure the arrival curve** (days from event to label) before choosing a training window.
+- **Use a maturity window** for slow labels, plus faster proxies for the recent gap.
+- **Log impressions, positions, scores and model versions**, not just outcomes.
+- **Keep a small, capped exploration or holdout** so the system sees outcomes its model would hide.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={labelsExercise}>
+  Compute label completeness and pick a window from a target.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+Labels come from natural outcomes, implicit feedback, explicit feedback and human annotation, and each brings its own
+speed and bias. When labels arrive slowly, as chargebacks do, recent examples look clean only because their labels
+have not arrived yet, so training on fresh data teaches the model that new fraud is safe. A maturity window, chosen
+from the measured arrival curve, trades that error for data that is a little older, and faster signals cover the gap.
+
+The system's own decisions also hide labels: blocked purchases never get disputed, unshown items never get clicked,
+and top positions get clicked more regardless of quality. Logging what was shown and where, plus a small exploration
+or holdout, gives the data needed to correct for it. With labels sorted out, the next question is the other half of
+every training example: the features, and whether the model sees the same values in training and in production.
+
+Next: [Features, freshness and training-serving skew](#/learn/sysdesign/data/features-freshness).
+
+</Section>

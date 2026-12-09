@@ -1,0 +1,211 @@
+import { featureDefCode, fresh, freshnessDemo } from './code';
+import { freshnessExercise, questions } from './quiz';
+
+<Section kind="intuition" title="Driving with yesterday's traffic report">
+
+Picture a satnav that plans your route using a traffic report from this morning. Most of the time it works: roads
+that are usually quiet are still quiet. But when an accident blocks the motorway at noon, the satnav happily sends you
+into the jam, because its picture of the world is hours old. The routing logic is perfect. Its information is stale.
+
+A model at serving time is in the same position. It makes its decision from **features**, the facts it is given about
+the situation: how many purchases this card made in the last hour, which videos this user just watched, what time it
+is. The model learned what those facts mean from training data. If, in production, it is handed old values of those
+facts, or values computed a little differently, its decisions go wrong even though the model itself is fine.
+
+This lesson is about the facts a model sees at the moment it decides: where each feature comes from, how fresh it has
+to be, and how to guarantee that the values in production mean the same thing as the values in training. The last
+part has a name every ML engineer meets sooner or later: training-serving skew.
+
+</Section>
+
+<Section kind="technical" title="Three places a feature can come from, and how they drift apart">
+
+**The big picture.** List the features the model needs → for each, ask how fast its value changes and how much
+staleness hurts → compute it at request time, in a streaming pipeline or in a batch job accordingly → make training
+use the same definitions, computed as of each example's own time → and serve both from one source of truth (a
+feature store), so that training and serving cannot drift apart.
+
+### Three kinds of features, by where their value comes from
+
+1. **Request-time features** arrive with the request: the purchase amount, the merchant, the device, the time of day,
+   the search query. They are always fresh and free to compute, so use them generously.
+2. **Streaming features** summarize recent activity: purchases on this card in the last hour, videos watched in this
+   session, clicks in the last ten minutes. A <Term id="stream-processing">streaming</Term> job updates them within
+   seconds of each event. They are often the strongest signals and the most expensive to run.
+3. **Batch features** summarize long histories: a user's favourite topics over 90 days, a merchant's fraud rate last
+   month, an item's average rating. A nightly <Term id="batch-processing">batch job</Term> computes them cheaply, and a
+   value up to a day old is almost as good as a fresh one because they change slowly.
+
+The design question for each feature is: **how much does staleness hurt, and is avoiding it worth the cost?**
+<Term id="feature-freshness">Feature freshness</Term> is the age of a feature's value when the model reads it. A batch
+job refreshed every hour serves values up to an hour old; a streaming job serves values seconds old.
+
+### When staleness breaks a correct model
+
+Here is the problem in one concrete case. A fraud model learned from training data that "3 or more purchases on this
+card in the last hour" is a strong fraud signal. That is true: fraudsters who steal card details often run many quick
+purchases before the card is cancelled. In training, the feature was computed exactly as of each purchase.
+
+Now serve the same feature from an **hourly** batch job, and run a six-purchase attack starting at 14:05. Every
+purchase in the attack is judged with the value computed at 14:00, when the card had no recent purchases. The served
+value is 0 for all six, so all six are approved: \$1,205 lost. With **streaming**, the value reaches 3 at the fourth
+purchase (14:18), which is blocked, and only \$455 is lost. Same model, same definition; the only difference is how old
+the value was.
+
+### Training-serving skew: the same feature, different values
+
+<Term id="training-serving-skew">Training-serving skew</Term> is any difference between the feature values a model saw
+in training and the values it gets in production. It has three usual causes:
+
+1. **Different code.** The training pipeline computes "purchases last hour" in SQL; the online service reimplements
+   it in Java, and the two disagree on time zones or missing values.
+2. **Different freshness.** Training used exact, point-in-time values; serving uses a value from the last batch run,
+   as in the example above.
+3. **Leaked future data.** The training feature was computed as of today rather than as of each example, so it
+   includes events after the decision, information the model can never have when serving. Offline results look
+   wonderful and production results do not.
+
+The cure for the third one is <Term id="point-in-time-correctness">point-in-time correctness</Term>: every training
+row is built only from data that existed at that example's own decision time. It is also why the training-set query
+in the last lesson used features as they were logged at decision time.
+
+### The feature store pattern
+
+A <Term id="feature-store">feature store</Term> prevents the first and third causes by design and makes the second
+visible. Each feature is defined once. From that definition:
+
+- the **offline store** keeps the full history, and training sets are built with point-in-time joins (each label
+  joined to feature values as of its own timestamp);
+- the **online store** keeps only the latest value per key (card, user, item) in a fast key-value database, so the
+  serving path reads it in about a millisecond.
+
+Because both halves come from the same definition, the code cannot drift; because the online store records when each
+value was written, you can monitor freshness and alert when a pipeline falls behind. Feast, Tecton, and the feature
+stores inside Uber's Michelangelo and the cloud ML platforms all follow this split.
+
+### Choosing freshness feature by feature
+
+| Feature | Changes | Staleness hurts? | Source |
+| --- | --- | --- | --- |
+| Purchase amount, merchant, device | per request | — | request time |
+| Purchases on the card in the last hour | per minute | badly, during attacks | streaming |
+| Videos watched this session | per minute | yes, it is the best signal of current interest | streaming or request |
+| Favourite topics over 90 days | per week | barely | nightly batch |
+| Merchant's fraud rate last month | per month | barely | nightly batch |
+
+Streaming everything is expensive and complex; batching everything misses the fast signals. Most designs stream a
+handful of short-window counts and batch the rest.
+
+<Callout kind="simplification">
+The lab uses one card and a fixed rule (block at 3 or more purchases in the hour) instead of a model with many
+features. Real streaming pipelines also have delays of a few seconds and must handle late and out-of-order events,
+which the data engineering track's stream-processing lesson covers with event time and watermarks.
+</Callout>
+
+</Section>
+
+<Section kind="visual" title="Try it: the same attack, five pipelines">
+
+One card's day: two normal purchases, then six fraudulent ones between 14:05 and 14:30. The rule blocks a purchase when
+the feature "purchases in the previous hour" reaches the threshold. Compare the true value with the value the model
+was served.
+
+<Experiment def={fresh} title="Feature freshness during an attack">
+  <SdFreshnessView />
+  <Readout title="This pipeline" />
+</Experiment>
+
+Things to try:
+
+- **"Batch job every hour"** (the start). The served value is 0 for every attack purchase, because the 14:00 run saw
+  no recent purchases. All six are approved: \$1,205.
+- **Switch to "Streaming".** The true and served values are equal. The fourth purchase, at 14:18, is blocked: three
+  approved, \$455.
+- **Try "Every 30 minutes".** The 14:00 value is used until 14:30, so only the last purchase is blocked: \$945.
+- **Try "Every 15 minutes".** It blocks at 14:18, like streaming, but only because a refresh happened to land at
+  14:15. An attack starting at 14:16 would get a free run until 14:30. Design for the worst case.
+- **With streaming, lower the threshold to 2.** The third purchase is blocked and only \$215 gets through. A fresh
+  feature lets you act earlier; a stale one makes the threshold irrelevant.
+
+</Section>
+
+<Section kind="code" title="The simulation in code, and one definition for both paths">
+
+The lab's comparison, in a few lines:
+
+<PythonRunner example={freshnessDemo} title="freshness.py" />
+
+The feature-store idea in miniature: one definition, used point-in-time for training and kept fresh by a streaming
+job for serving:
+
+<Code example={featureDefCode} title="features.py (illustration; not run here)" />
+
+</Section>
+
+<Section kind="mistakes" title="How features drift between training and serving">
+
+<CommonMistake
+  title="Computing training features as of today"
+  wrong={'df["purchases_30d"] = df.card_id.map(purchases_by_card_last_30d(today))'}
+  error="(no error) offline AUC 0.97; production AUC 0.81"
+  cause="Each training row counts purchases made after its own decision, which the model will never see when serving."
+  fix="Build training features point-in-time: as of each example’s timestamp, with a point-in-time join."
+/>
+
+<CommonMistake
+  title="Two implementations of one feature"
+  wrong={'# training: SQL with UTC days; serving: Java with local-time days'}
+  error="(no error) the feature is off by one day for users near midnight; scores shift for 8% of requests"
+  cause="Two code paths for the same feature disagree on details."
+  fix="Define each feature once (feature store or shared library) and compare logged serving values with recomputed training values regularly."
+/>
+
+<CommonMistake
+  title="A fast signal on a slow pipeline"
+  wrong={'purchases_last_hour = nightly_job()   # refreshed at 02:00'}
+  error="(no error) every card-testing attack gets through until the next morning"
+  cause="The feature’s value changes by the minute, but it is refreshed once a day."
+  fix="Stream short-window counts; keep batch for slow-changing aggregates; monitor freshness and alert when a pipeline lags."
+/>
+
+</Section>
+
+<Section kind="practice" title="Feature habits for a design">
+
+- **Classify every feature**: request-time, streaming or batch, by how fast it changes and how much staleness hurts.
+- **Stream only what needs it**: short-window counts and session context.
+- **Build training sets point-in-time** and log the feature values actually served.
+- **Define each feature once** and serve training and inference from the same definitions.
+- **Monitor freshness and skew**: alert on pipeline lag, and compare logged serving values with recomputed ones.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={freshnessExercise}>
+  Simulate what the model is served under different refresh intervals.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+A model decides from features, and a correct model makes wrong decisions when it is served old or differently computed
+values. Request-time features are free and fresh; streaming features capture fast-changing activity at a cost; batch
+features cheaply summarize slow-changing history. Choosing between them is a question of how much staleness hurts each
+feature, and the lab shows the answer can be the difference between losing \$455 and \$1,205 to the same attack.
+
+Training-serving skew comes from different code, different freshness and leaked future data. Point-in-time training
+sets, one definition per feature, and a feature store with an offline half for history and an online half for fast
+lookups keep the two paths consistent. With labels and features in place, the next chapter decides how predictions
+reach users: computed ahead of time, or on request.
+
+Next: [Batch, online or both: choosing how predictions are served](#/learn/sysdesign/serving/batch-vs-online).
+
+</Section>

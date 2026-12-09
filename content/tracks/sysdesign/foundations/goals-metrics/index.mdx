@@ -1,0 +1,204 @@
+import { feedDemo, metricsTreeCode, proxy } from './code';
+import { metricsExercise, questions } from './quiz';
+
+<Section kind="intuition" title="The call centre that answered every call in 30 seconds">
+
+A call centre once rewarded its staff for short calls, because short calls seemed to mean efficient help. Within a
+month the average call fell to 30 seconds, and customer complaints doubled. Staff had learned to end calls quickly,
+whether or not the problem was solved. The number went the right way; the thing it was supposed to stand for went the
+wrong way.
+
+ML systems fall into exactly this trap, only faster, because a model optimizes whatever number you give it with no
+common sense at all. Train a news feed to maximize clicks and it will discover that shocking headlines get clicked.
+Clicks go up; readers feel tricked and leave. The model did its job perfectly. The job was wrong.
+
+So before any data or model, a design has to answer: what are we actually trying to achieve, which number measures it,
+and which faster numbers can we trust to move with it? This lesson builds that chain of metrics, from the business
+goal down to the number a model is trained on, and shows how to stop the chain from breaking.
+
+</Section>
+
+<Section kind="technical" title="A chain of metrics, from slow and true to fast and convenient">
+
+**The big picture.** A business goal → a north-star metric that measures it, slowly → online metrics you can move in
+an experiment within weeks, with guardrails that must not get worse → an ML objective, the thing each model predicts
+→ offline metrics computed on held-out data within minutes. Each link is faster to measure than the one above it, and
+each must be checked to really move the one above it.
+
+### The north star: the real goal, measured slowly
+
+Start from what the business wants, in words: "people find news worth their time and come back". The
+<Term id="north-star-metric">north-star metric</Term> puts a number on it, such as weekly active readers or 90-day
+retention. It is the truest number you have, but it moves over months and depends on everything the product does,
+so you cannot run a quick experiment on it. That is why the faster metrics below exist.
+
+### Online metrics and guardrails: what an experiment can move
+
+An <Term id="online-metric">online metric</Term> is measured on live traffic, usually in an
+<Term id="ab-test">A/B test</Term> that runs for days or weeks: satisfied sessions per user, conversions per visit,
+fraud dollars lost per day. Choose one primary metric that you believe moves the north star, and check that belief
+from past experiments: did launches that raised it also raise retention later?
+
+Then add <Term id="guardrail-metric">guardrail metrics</Term>: numbers that must not get worse even if the primary
+metric improves. For a feed: hide and report rates, page load time, the diversity of sources. A model that wins on
+the primary metric by doubling reports does not launch. Guardrails turn "do no harm" into something you can check.
+
+### The ML objective: what the model actually predicts
+
+Models predict concrete, labelled outcomes: the probability of a click on this article, the probability that a click
+ends satisfied (read to the end, not bounced back within ten seconds), the probability that a transaction is fraud.
+These are the **ML objectives**. When a single outcome is a poor stand-in for the goal, real systems predict several
+and blend them:
+
+$$
+\text{score} = (1 - w)\cdot P(\text{click}) + w \cdot P(\text{click}) \cdot P(\text{satisfied} \mid \text{click})
+$$
+
+Read it from the inside out. $P(\text{click}) \cdot P(\text{satisfied} \mid \text{click})$ is the chance that showing
+the article ends in a click the reader is happy with: a satisfied click. The weight $w$ slides between the fast
+<Term id="proxy-metric">proxy</Term> (clicks, $w = 0$) and the outcome closer to the goal ($w = 1$). Instagram and
+YouTube describe exactly this pattern: several predicted actions combined with weights, and watch time rather than
+clicks as the main target. Choosing $w$ is a product decision that the online metrics settle, not something the model
+can learn on its own.
+
+### Offline metrics: quick checks before anything goes live
+
+An <Term id="offline-metric">offline metric</Term> is computed on held-out historical data, in minutes, so you can
+compare dozens of models before testing one live. It must match the shape of the task:
+
+| The model outputs | Offline metric | What it answers |
+| --- | --- | --- |
+| A probability (click, fraud) | Log loss, AUC | Are the probabilities well calibrated, and do positives score above negatives? |
+| A yes/no decision at a threshold | <Term id="precision-recall">Precision and recall</Term>, or expected cost | Of what we flagged, how much was right? Of what was real, how much did we catch? What does it cost? |
+| An ordered list | NDCG@k, recall@k | Are the best items near the top, where people look? |
+| A number (delivery time) | MAE, percentile error | How far off are we, in the units the business uses? |
+
+Prefer metrics in the business's own units when you can. For fraud, "expected dollars lost at this threshold" beats
+accuracy, because with 1% fraud, approving everything is 99% accurate and useless.
+
+### Why offline gains often vanish online
+
+A model can win offline and change nothing live, and the reasons are design problems worth naming in an interview:
+
+1. **The offline data was chosen by the old model.** Logs only contain outcomes for items that were shown. A new
+   model that would show different items cannot be judged fairly on them (lesson 4 covers this feedback loop).
+2. **The features differ at serving time.** If an offline feature was fresher or computed differently than the live
+   one, the offline score was measured on information the model will not have (lesson 5).
+3. **The offline metric is not the online goal.** Better log loss on clicks may mean better clickbait.
+4. **The gain is too small to matter.** A 0.3-point AUC gain may be real and still move nothing a user notices.
+
+So offline metrics decide which models deserve an online test; the online test decides what launches.
+
+<Callout kind="simplification">
+The lab uses twelve articles with fixed, made-up probabilities and assumes every article in the top five is seen
+equally. Real feeds model position effects, predict many more outcomes (likes, shares, follows, hides) and tune the
+blend weights with online experiments, not by hand.
+</Callout>
+
+</Section>
+
+<Section kind="visual" title="Try it: slide from clicks to satisfaction">
+
+Twelve candidate articles, each with a predicted click probability and a predicted chance that a click ends
+satisfied. The five highest scores make the feed.
+
+<Experiment def={proxy} title="What the feed optimizes">
+  <SdSlateView />
+  <Readout title="This feed" />
+</Experiment>
+
+Things to try:
+
+- **Start at w = 0** (rank by clicks). The feed earns 1.31 expected clicks, the most possible, but four of its five
+  articles are clickbait and only 0.285 clicks end satisfied. Most clicks (1.025) leave the reader disappointed.
+- **Move to w = 0.5.** The cat video and the match highlights climb in; clicks drop to 1.18 and satisfied clicks
+  rise to 0.488.
+- **Go to w = 0.8 or 1.** The feed is now pasta, highlights, cats, Lisbon and GPUs: 0.86 clicks but 0.623
+  satisfied, more than twice as many as at w = 0. The clicks dashboard looks 34% worse; the readers are happier.
+- **Notice what did not change:** the model's predictions. Only the objective moved. That is why the objective is a
+  design decision.
+
+</Section>
+
+<Section kind="code" title="The feed in code, and a metrics plan">
+
+The lab's ranking in plain Python, for three weights:
+
+<PythonRunner example={feedDemo} title="feed.py" />
+
+A metrics plan written before building anything. Each layer is faster than the one above it and is chosen because it
+should move it:
+
+<Code example={metricsTreeCode} title="metrics.yaml" />
+
+</Section>
+
+<Section kind="mistakes" title="How metric choices go wrong">
+
+<CommonMistake
+  title="Optimizing the proxy with no counterweight"
+  wrong={'objective: maximize P(click)   # and nothing else is measured'}
+  error="(no error) clicks +12% in the test; weekly readers −3% a month later"
+  cause="Clicks can be raised by disappointing content; nothing in the objective or the test measured disappointment."
+  fix="Blend in an outcome closer to the goal (satisfied click, watch time) and add guardrails such as hide and bounce rates."
+/>
+
+<CommonMistake
+  title="Accuracy on rare events"
+  wrong={'print(accuracy_score(y_test, model.predict(X_test)))   # 0.991'}
+  error="(no error) the model approves everything; fraud losses are unchanged"
+  cause="With 0.9% fraud, predicting “not fraud” every time is 99.1% accurate."
+  fix="Report precision and recall at the operating threshold, or the expected cost in dollars."
+/>
+
+<CommonMistake
+  title="Launching on an offline win alone"
+  wrong={'if new_auc > old_auc: deploy(new_model)'}
+  error="(no error) conversions flat; latency guardrail broken because the new model is 3× slower"
+  cause="Offline metrics ignore user reactions, feedback loops and serving costs."
+  fix="Use offline metrics to choose candidates, then decide with an online test that checks the primary metric and the guardrails."
+/>
+
+</Section>
+
+<Section kind="practice" title="Habits for choosing metrics">
+
+- **Write the goal in words first**, then the north star that measures it.
+- **Pick one primary online metric** and check from past launches that it moves the north star.
+- **List guardrails** for latency, harm and diversity, and treat a guardrail failure as a failed launch.
+- **Predict concrete outcomes**, and blend several when one is a poor stand-in for the goal.
+- **Match the offline metric to the output**: log loss and AUC, precision and recall or cost, NDCG and recall@k.
+- **Treat offline wins as tickets to an online test**, not as launches.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={metricsExercise}>
+  Rank by a blended objective and report the proxy and the real metric side by side.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+A model optimizes exactly the number it is given, so a design starts by building a chain of metrics that cannot be
+gamed easily. The business goal is measured by a slow north-star metric; an online primary metric that moves it can be
+tested in weeks, and guardrails make sure a win does not hide damage; the ML objectives are the concrete outcomes each
+model predicts, often blended so that a fast proxy like clicks is balanced by an outcome closer to the goal; and offline
+metrics matched to the output type compare models in minutes.
+
+Each link is faster than the one above and must be checked to move it. When an offline win does not show up online,
+look for logged data chosen by the old model, features that differ at serving time, or an objective that rewards the
+proxy. With the goal and its metrics fixed, the next question is scale: how much traffic, how many machines and how
+much data the system must handle.
+
+Next: [Back-of-the-envelope estimates](#/learn/sysdesign/foundations/back-of-envelope).
+
+</Section>

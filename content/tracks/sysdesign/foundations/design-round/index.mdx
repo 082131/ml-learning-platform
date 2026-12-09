@@ -1,0 +1,220 @@
+import { decideDemo, design, designDocCode } from './code';
+import { designExercise, questions } from './quiz';
+
+<Section kind="intuition" title="The model is one brick; the system is the house">
+
+Imagine someone asks you to build a house and you answer by describing, in great detail, the best brick you know.
+The brick may be excellent, but the questions that decide whether anyone can live there are different ones: how many
+people will live in it, how much money there is, what the weather is like, where the water and electricity come from,
+and what happens when a pipe bursts. A great brick in a badly planned house is still a bad house.
+
+Machine learning products work the same way. The model, the part most courses spend their time on, is one brick. Around
+it sit the parts that decide whether the product works: where the training labels come from and when they arrive,
+which facts (features) the model can know at the moment it decides, how fast it must answer, how many items it must
+choose between, how we know it helps, how it is launched without hurting users, and how it is kept healthy as the
+world changes. Designing all of that together is **<Term id="ml-system-design">ML system design</Term>**.
+
+This is also the name of a specific interview round. You get one open problem, such as "design the fraud detection for
+our payments" or "design the home feed", and about 45 minutes. Nobody expects working code. The interviewer watches
+how you turn a vague goal into a concrete plan, whether every decision has a reason, and whether you notice the
+trade-offs. This track teaches that skill in the order you will use it, and the same order works for real design
+documents at work.
+
+</Section>
+
+<Section kind="technical" title="One chain of questions, each answered from the one before">
+
+**The big picture.** Clarify what the product must achieve → write the requirements down as numbers → choose metrics
+that measure the goal → find labels that match the metric → choose features the model can actually have at decision
+time → pick the simplest model that could work → design serving to meet the latency and scale → plan how to evaluate,
+launch and monitor it. Each step uses the answer to the previous one, which is why the order matters.
+
+### Step 1: clarify the goal before anything else
+
+A vague prompt hides several different products. "Recommend videos" could mean maximize watch time, help people
+discover new creators, or keep children away from unsuitable content, and each of those leads to different labels and
+metrics. So the first minutes go to questions: Who are the users? What business outcome should improve? How many
+users and items? Are there constraints such as privacy, regions or fairness? Interviewers expect these questions;
+answering without them is the most common reason candidates fail the round.
+
+### Step 2: turn the answers into requirements with numbers
+
+Requirements come in two kinds. **Functional** ones say what the system does: "score every card purchase as fraud or
+not". **<Term id="non-functional-requirement">Non-functional</Term>** ones say how well: "answer within 100 ms", "2,000
+purchases per second at peak", "available 99.95% of the time", "labels arrive after up to 120 days". In ML designs the
+non-functional ones usually decide the architecture, so write them as numbers. "Fast" cannot rule anything out;
+"100 ms" can.
+
+### Step 3: let the requirements make the big decisions
+
+Here is why numbers matter. Four requirements settle most of the skeleton of a design, before any model is chosen:
+
+1. **How soon the answer is needed.** If a user is waiting (about 100 ms), the model runs inside the request as
+   <Term id="online-inference">online inference</Term>. If minutes are fine, events can be scored from a queue in small
+   batches. If tomorrow is fine, a nightly <Term id="batch-inference">batch job</Term> scores everything and the app
+   only looks the answer up. Batch is cheaper and simpler, so you only pay for online serving when the deadline forces
+   it.
+2. **How many items are chosen between per request.** Fraud scores one purchase. A feed chooses among millions of
+   videos. Scoring a million items at 0.02 ms each takes 20 seconds, far over any budget, so large catalogs force a
+   two-stage design: a cheap retrieval step narrows millions to a few hundred, and the expensive model ranks only
+   those. Lesson 7 is about that funnel.
+3. **How fast the labels arrive.** A click is known within seconds. A fraud report (a chargeback) can take weeks:
+   this is <Term id="label-delay">label delay</Term>. Slow labels change how you build the training set and how often
+   you can retrain, because recent examples look "not fraud" only because their reports have not arrived yet
+   (lesson 4).
+4. **What happens when the model is unavailable.** Every design needs a fallback answer: rules for fraud, a
+   popularity list for a feed, keyword search for search. Answering something sensible beats an error page.
+
+### Step 4: metrics, data, features and model, in that order
+
+With the skeleton settled, you choose how to measure success (lesson 2), where the training examples and labels come
+from (lesson 4), which features can be computed in time (lesson 5) and only then a model. Start the model discussion
+with a simple baseline, such as logistic regression or gradient-boosted trees on a handful of strong features, and
+explain what a more complex model would add and cost. Interviewers reward "here is the simplest thing that works, and
+here is when I would upgrade it" far more than a fashionable architecture with no reasons.
+
+### Step 5: serving, evaluation, launch and monitoring
+
+The last part of the chain checks that the plan survives contact with reality: can it answer in time at peak traffic
+(lesson 3 estimates this), how will you prove it helps before giving it to everyone (lesson 8), and how will you notice
+when it gets worse, and retrain it (lesson 9)? Many candidates run out of time before this part, which is why the
+interview framework below gives it a fixed slot.
+
+### How the round is usually scored, and how to spend the time
+
+| Part | Rough time | What the interviewer looks for |
+| --- | --- | --- |
+| Frame the problem | 5–7 min | Clarifying questions, a business goal, an ML objective that serves it |
+| High-level design | 2–3 min | A simple box diagram: data in, model, serving, feedback |
+| Data and features | 10 min | Where labels come from, leakage, delays, a focused feature set |
+| Modeling | 10 min | A baseline first, then options with trade-offs |
+| Inference and evaluation | 7 min | Latency and scale, offline and online metrics tied to the goal |
+| Deep dives | remaining | Cold start, monitoring, retraining, failure modes; follow the interviewer |
+
+This split comes from the Hello Interview delivery framework, which the site's interview mode also uses. The exact
+minutes matter less than the habit: say where you are in the chain, finish a part, then move on.
+
+### ML system design versus the other kinds of design round
+
+Two neighbouring rounds are easy to confuse with this one. A **general system design** round (design a URL shortener)
+is about storage, APIs and scaling, with no learning involved. An **ML theory** round asks how a method works (why
+does dropout help?). The ML system design round sits between them: it needs enough systems thinking to serve
+predictions at scale, and enough ML to pick labels, features and metrics correctly, and the judgement to connect the
+two.
+
+<Callout kind="simplification">
+The lab below encodes a handful of rules of thumb. Real designs weigh more factors (cost, team skills, existing
+infrastructure, regulation), and the boundaries such as "100 ms" or "a million items" move with hardware and model
+size. What does not change is the habit the lab trains: every decision names the requirement that forced it.
+</Callout>
+
+</Section>
+
+<Section kind="visual" title="Try it: change a requirement, watch the design change">
+
+Pick a product, then change one requirement at a time. Each decision states the requirement behind it.
+
+<Experiment def={design} title="Requirements drive the design">
+  <SdDesignView />
+  <Readout title="The skeleton" />
+</Experiment>
+
+Things to try:
+
+- **Card fraud detection** (the starting point): one purchase to score, online within 100 ms, labels after weeks. The
+  design scores the request directly and needs a label maturity window.
+- **Switch to "Video feed recommendations".** A million items per request: the candidates decision becomes "two
+  stages", and labels become clicks logged with what was shown.
+- **Keep the feed, set "Answer needed" to "By tomorrow".** Now it is a daily email digest: batch predictions,
+  precomputed and looked up, but still two stages, because a million items is a million items in batch too.
+- **Set items to 500.** A small catalog fits the budget, so one model scores everything and the retrieval stage
+  disappears.
+- **Set labels to "Weeks" for the feed.** Retraining slows down to match the labels, which is exactly the trap lesson 4
+  explores.
+
+</Section>
+
+<Section kind="code" title="The same two questions in code, and a design doc skeleton">
+
+The two questions that set the skeleton, applied to four products:
+
+<PythonRunner example={decideDemo} title="decide.py" />
+
+The weekly email shows that "batch" and "retrieve, then rank" are separate decisions: one is about when, the other
+about how many.
+
+A design document (or the notes you write on the interview whiteboard) follows the same chain. Every section cites
+the requirements in section 1:
+
+<Code example={designDocCode} title="design.md" />
+
+</Section>
+
+<Section kind="mistakes" title="How design rounds go wrong">
+
+<CommonMistake
+  title="Starting with the model"
+  wrong={'"I would use a two-tower transformer with cross-attention for this."   # minute two'}
+  error="(no error) the interviewer asks what it predicts, from which labels, and how fast; there is no answer yet"
+  cause="The model was chosen before the goal, the labels and the latency budget were known."
+  fix="Spend the first minutes on goal, scale, latency and labels. Then propose a simple baseline and explain when you would upgrade it."
+/>
+
+<CommonMistake
+  title="Requirements without numbers"
+  wrong={'"It needs to be fast and handle lots of users."'}
+  error="(no error) later decisions cannot be justified or checked"
+  cause="Adjectives cannot rule options out. “Fast” fits both a 10 ms API and a nightly batch job."
+  fix="Ask for, or assume and state, numbers: users, requests per second at peak, latency, label delay. Write them where you can point at them."
+/>
+
+<CommonMistake
+  title="Forgetting that the model will be unavailable sometimes"
+  wrong={'recommendations = model.predict(user)   # no timeout, no fallback'}
+  error="TimeoutError: feature store did not respond within 50 ms   # and the home page shows an error"
+  cause="Feature stores, model servers and networks fail or slow down, and nothing was planned for it."
+  fix="Set timeouts, and define a fallback for every model: rules, a popularity list, keyword search."
+/>
+
+</Section>
+
+<Section kind="practice" title="Habits for any ML design">
+
+- **Ask before you draw.** Goal, users, scale, latency, label source, constraints.
+- **Write requirements as numbers** and keep them visible; cite them in every decision.
+- **Settle the skeleton from requirements**: serving pattern from the deadline, stages from the catalog size,
+  training windows from label speed, a fallback for every model.
+- **Start with a baseline model** and name what would justify something more complex.
+- **Say where you are in the chain** during an interview, and keep time for evaluation and monitoring.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={designExercise}>
+  Encode the two skeleton decisions as functions.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+An ML system is far more than its model: labels, features, serving, evaluation and monitoring decide whether the
+product works. Designing one starts by clarifying the goal and writing requirements as numbers, because a few
+requirements settle the skeleton before any model is chosen: the deadline picks online, streaming or batch serving;
+the number of items per request decides between one stage and retrieval-then-ranking; label speed shapes the training
+window and retraining; and every model needs a fallback.
+
+Only then do metrics, data, features and a baseline model follow, each built on the step before, and the plan is
+checked against reality with estimates, a safe launch and monitoring. The next lessons take these steps one at a
+time, starting with the one that everything else is measured against: turning a business goal into metrics.
+
+Next: [From business goal to ML objective and metrics](#/learn/sysdesign/foundations/goals-metrics).
+
+</Section>
