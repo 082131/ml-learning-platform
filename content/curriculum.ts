@@ -1144,7 +1144,7 @@ export const tracks: Track[] = [
         level: 'advanced',
         lessons: [
           { id: 'forecast/uncertainty/prediction-intervals', status: 'written' },
-          { id: 'forecast/uncertainty/anomaly-detection', status: 'outline' },
+          { id: 'forecast/uncertainty/anomaly-detection', status: 'written' },
         ],
       },
       {
