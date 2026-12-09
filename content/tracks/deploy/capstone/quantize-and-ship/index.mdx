@@ -12,6 +12,18 @@ In this capstone you take a small open model from its Hugging Face files to a qu
 Kubernetes cluster, choose the quantization from your own measurements, and roll out a new version without
 dropping a request.
 
+**Why we need this.** In each lesson one decision was made with everything else held still. In a real deployment the
+decisions push on each other: a bigger quantization raises quality and memory, which lowers how many pods fit, which
+changes how the autoscaler behaves under load, which changes what a rollout needs in spare room. Seeing that chain on
+your own machine, with your own numbers, is what turns the separate lessons into judgement you can use at work.
+
+**The chain of this capstone.** You start from the model's original files, convert them once to a full-precision GGUF
+and quantize every variant from that same source. Measurements of size, perplexity and speed, under identical
+conditions and against a tolerance written down in advance, pick the variant. The chosen file sets the pod's memory
+request and limit, which sets how many replicas fit, and its load time sets the startup probe and how quickly the
+autoscaler can add capacity. The rolling update finally ships a new version, and a load test across it proves no
+request was dropped.
+
 </Section>
 
 <Section kind="technical" title="What you will build">
@@ -49,6 +61,17 @@ your perplexity runs add:
 The two sessions for Q4_K_M differ by more than Q4_K_M and Q4_0 differ from each other: that is why the brief asks
 for three runs and a range.
 
+Read the table through the formula from the first lesson. Q4_K_M at 4.82 bits per weight should be about
+$4.82 / 32 \approx 15\%$ of F32's size: $97.08 \cdot 0.15 \approx 14.6$ MiB, which is what the file measured. The speeds
+move in the same direction as the sizes, as the memory-bound argument predicts, but by less: about 2 times faster for
+a file 6.6 times smaller, because on a toy model fixed per-token costs are a large share. On a real 8B model, where
+reading the weights dominates, the gap between F32 and 4-bit would be much closer to the size ratio.
+
+Why fix the tolerance *before* measuring? Because the variants form a trade-off, and once you see the numbers it is
+tempting to call whatever looks best "acceptable". Written first, "perplexity at most 5% above BF16" makes the choice
+mechanical: discard every variant above the line, then take the smallest of the rest. The exercise below implements
+exactly that rule.
+
 </Section>
 
 <Section kind="code" title="The reference manifests">
@@ -64,6 +87,13 @@ update that never drops below the current replica count, and a CPU autoscaler.
   The API server accepted these manifests, but we could not start the pods in our build container, so the
   resource sizes are starting values to replace with your measurements. MODEL_URL is a placeholder.
 </Callout>
+
+Trace one number through the manifest to see how the lessons connect. The GGUF file's size plus the KV cache for the
+chosen context, plus a margin, becomes the memory request and limit, set equal so the pod is never killed for using
+what it was promised. That request decides how many replicas fit on a node, which bounds how far the autoscaler can
+grow before new nodes are needed. The time to load the file sets the startup probe's patience, and the same load time
+is the cold start every scale-up and every rolling-update step waits for. Change the quantization, and every one of
+those numbers moves.
 
 A report built from the brief would start like this:
 
@@ -123,6 +153,15 @@ Tick each milestone when it is done; your progress is saved in this browser.
 </Section>
 
 <Section kind="summary">
+The chain of this capstone: deployment decisions are linked, so you make them together on one model. Converting once
+to a full-precision GGUF and quantizing every variant from it keeps the comparison fair; measuring size, perplexity
+and speed under the same conditions, against a tolerance fixed in advance, picks the smallest variant that is good
+enough. That file's size sets the pod's memory, which sets how many replicas fit; its load time sets the startup
+probe and the cold start the autoscaler and the rolling update both wait for. A rollout with surge and no
+unavailability, checked by a load test across it, proves the new version shipped without dropping requests.
+
+In short:
+
 
 - Convert once to BF16 GGUF, quantize every variant from it, and measure size, perplexity and speed under the same
   conditions.

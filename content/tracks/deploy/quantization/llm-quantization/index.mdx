@@ -14,6 +14,18 @@ llama.cpp writes into GGUF files (Q8_0, Q4_0, and the K-quants such as Q4_K_M), 
 then quantizes a real file with llama.cpp to see the sizes and speeds. It closes with GPTQ and AWQ, the methods
 behind most 4-bit models you download for GPU servers.
 
+**Why we need this.** The deployment map showed that an 8B model is 16 GB in BF16 and under 5 GB at about 4.85 bits
+per weight, and that the difference decides whether it runs on a laptop at all. That 4.85 is not a free number: it
+comes from a specific format with specific trade-offs, and choosing the wrong one costs either memory you do not have
+or quality you did not mean to give up. Knowing what Q4_K_M or AWQ actually store lets you read a model card, predict
+a file size, and know what to measure.
+
+**The chain of this lesson.** We start from why one scale per row fails for LLM weights: a few large values stretch
+the ruler for all the tiny ones. Cutting rows into blocks of 32 with a scale each confines the damage, and we compute
+Q8_0 and Q4_0 by hand, including what the scales cost in bits per weight. K-quants then shrink the cost of the scales
+themselves and mix in higher precision for sensitive tensors. Finally, GPTQ and AWQ keep the same storage but choose
+the rounding more cleverly with calibration data. A real llama.cpp run checks the sizes and speeds.
+
 </Section>
 
 <Section kind="technical" title="Q8_0, Q4_0 and K-quants">
@@ -36,9 +48,21 @@ Worked example with the block $[0.25, -0.8, 0.0, 0.7]$: $m = -0.8$, so $d = -0.8
 $0.25 / 0.1 + 8.5 = 11$, so $q = 11$ (stands for 3, read back as 0.3); $-0.8 / 0.1 + 8.5 = 0.5$, so $q = 0$
 (−8, read back as −0.8 exactly); $0.0$ gives $q = 8$; $0.7 / 0.1 + 8.5 = 15.5$, so $q = 15$ (7, read back as 0.7).
 
+Why keep the sign of $m$? Four bits give 16 levels, −8 to 7: one more on the negative side. Dividing by −8 makes the
+extreme weight land exactly on −8, whether it is positive or negative (a negative $d$ flips the signs), so the one
+extra level is always spent on the largest value and that value is stored without error. Why the $+ 8.5$ and the
+floor? Adding 8 shifts −8..7 to 0..15, which fits in 4 unsigned bits, and the extra 0.5 followed by a floor is simply
+rounding to the nearest level.
+
 **<Term id="bits-per-weight">Bits per weight</Term>** include the scales. Q4_0 stores 32 × 4 bits of data plus
 16 bits of scale per block: $(128 + 16) / 32 = 4.5$. Q8_0 is $(256 + 16) / 32 = 8.5$. A file's size is about
 $\text{parameters} \times \text{BPW} / 8$ bytes. For Llama 3.1 8B (8,030,261,248 parameters):
+
+Why do blocks help so much against outliers? Take weights of typical size 0.02 and one outlier of 0.31 in the same
+row. With a single scale for the row, the 4-bit step becomes $0.31 / 8 \approx 0.039$, and any weight smaller than half
+a step, about 0.019, rounds to zero: most of the row is erased. With blocks of 32, only the outlier's own block gets
+the coarse step; every other block keeps a scale set by its own small weights. The cost is one 16-bit scale per 32
+weights, the extra 0.5 bits in 4.5 BPW.
 
 | Type | BPW | Size of the weights |
 | ---- | --- | ------------------- |
@@ -67,6 +91,17 @@ attention value and FFN down projections) as Q6_K, which is why it lands a littl
 Both produce weight-only 4-bit models, usually with one scale per group of 128 weights, that GPU servers such
 as vLLM load directly. llama.cpp gets a similar benefit from an *importance matrix* (`llama-imatrix`), computed
 from calibration text and passed to the quantizer.
+
+Keep *what is stored* and *how it was rounded* apart. Q4_0, Q4_K, GPTQ and AWQ 4-bit all store roughly 4 bits per weight
+plus scales; you cannot tell from the file size which rounding produced it. Round-to-nearest treats every weight on its
+own. GPTQ lets later weights compensate for earlier rounding errors, and AWQ gives the weights that matter most finer
+steps. Same bits, less damage to the model's outputs, which is why calibrated 4-bit usually beats plain 4-bit at equal
+size.
+
+Keep *GPTQ* and *AWQ* apart as well. GPTQ corrects errors after they happen: it rounds one column, measures the effect
+on the layer's outputs, and adjusts the columns still to come. AWQ prevents errors where they would hurt most: before
+rounding, it rescales the weights attached to large activations so they get finer steps. Both need calibration data;
+they differ in whether they fix rounding afterwards or protect important weights beforehand.
 
 <Callout kind="simplification">
   Real GGUF files pack two 4-bit values into each byte and store the K-quant scales in a packed 6-bit layout.
@@ -118,6 +153,13 @@ Three things to read from it:
   rises as the file shrinks: about 1.5 to 1.9 times faster for Q8_0 than F32, and around 2 times for 4-bit.
   The two sessions differ by up to 20%, so treat single runs with suspicion. The text this model generates is
   meaningless: its weights are random, and only the timing and sizes carry over to real models.
+
+Why does speed follow size? Generating one token at batch 1 multiplies the input by every weight matrix once, and
+each weight is used for only a couple of arithmetic operations. The CPU spends its time waiting for weights to arrive
+from memory, so the time per token is roughly the bytes read divided by memory bandwidth, the memory-bound case of the
+[CPU vs GPU lesson](#/learn/inference/hardware/cpu-vs-gpu). Reading 25.81 MiB instead of 97.08 MiB per token should
+then be up to about 3.8 times faster; the measured 1.5 to 1.9 times is less, because on a model this small fixed costs
+per token also matter, but the direction is the same.
 
 </Section>
 
@@ -189,6 +231,16 @@ target hardware, as the capstone does.
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: LLM weights are mostly tiny with a few large outliers, so one scale per row wastes most of
+its levels and erases small weights. Block quantization gives every 32 weights their own float16 scale, so an outlier
+spoils only its block, at a cost of 0.5 extra bits per weight; Q8_0 and Q4_0 follow from that, with Q4_0 keeping the
+extreme weight's sign to use all 16 levels. K-quants shrink the scales' cost with super-blocks, and mixes like Q4_K_M
+keep the most sensitive tensors at 6 bits. GPTQ and AWQ store the same bits but round with calibration data, fixing
+errors afterwards or protecting important weights beforehand. Because generating tokens is memory-bound, fewer bytes
+per weight also means faster tokens, so the choice is a measured trade between quality, size and speed.
+
+In short:
+
 
 - GGUF formats quantize blocks of 32 weights with one float16 scale each: Q8_0 at 8.5 bits per weight,
   Q4_0 at 4.5. An outlier spoils only its own block.

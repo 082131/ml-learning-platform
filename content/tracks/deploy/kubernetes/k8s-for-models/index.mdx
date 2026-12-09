@@ -17,6 +17,18 @@ the cluster until it matches.
 This is the system you used at work for model pipelines and serving. This lesson builds its core vocabulary
 around one question that matters most for models: **will my pods fit, and where?**
 
+**Why we need this.** Model servers are unusually demanding tenants. They need a lot of memory, often a GPU, take
+minutes to load and are expensive to run idle. A cluster that places them badly either leaves them Pending while
+machines sit half empty, or packs them so tightly that one gets killed for using too much memory. Reading why a pod
+landed where it did, or why it did not land at all, is the everyday skill of running models on Kubernetes.
+
+**The chain of this lesson.** We start with the four objects you write: nodes are the machines, pods are running
+copies, a Deployment keeps the right number of pods alive and a Service gives them one address. When a Deployment asks
+for a pod, the scheduler must pick a node: first it filters out every node where the pod's requests do not fit or a
+taint forbids it, then it scores the rest. Requests are what the filter adds up, limits are what the running
+container is held to, and GPUs are counted the same way but in whole units. The chain ends with reading a Pending pod's
+event to see which resource ran out.
+
 </Section>
 
 <Section kind="technical" title="Pods, nodes, Deployments and Services">
@@ -48,6 +60,11 @@ $\lfloor 2500 \cdot 100 / 4000 \rfloor = 62$ and $\lfloor 14 \cdot 100 / 16 \rfl
 $\lfloor (62 + 87) / 2 \rfloor = 74$. After one such pod, the same node scores
 $\lfloor (25 + 75) / 2 \rfloor = 50$ for the next, so the next pod goes to an emptier node.
 
+What does the score mean? Each fraction is "the percentage of this node's CPU (or memory) still free after placing the
+pod". The score averages the two, so 100 means an empty node that the pod barely touches and 0 means the pod would
+fill it. Preferring high scores spreads pods across nodes, which keeps room on every node for the next pod and means
+one node failing takes down fewer replicas.
+
 If no node passes the filter, the pod stays **Pending** and the scheduler records a `FailedScheduling` event
 that counts the reasons over all nodes.
 
@@ -55,9 +72,24 @@ that counts the reasons over all nodes.
 idles at 300m still blocks 1500m. **Limits** cap what a running container may use: above its memory limit it
 is killed (`OOMKilled`), above a CPU limit it is slowed down.
 
+Work an example. A model server requests 1500m CPU but uses about 300m when idle. On a 4-CPU node, two such pods
+reserve 3000m, so a third (another 1500m) does not fit, though the node's actual usage is only about 600m. The
+scheduler is not being wasteful by mistake: it is protecting the promise that each pod can use its 1500m when traffic
+arrives. Requests are a booking, and an over-booked node would fail all its pods at the same busy moment.
+
+Why does exceeding a limit kill for memory but only slow down for CPU? CPU is shared in time: the kernel can simply
+give a container fewer time slices, and it runs more slowly. Memory cannot be taken back that way: once a process
+holds a page, the only way to reclaim it is to stop the process. So a CPU limit throttles and a memory limit kills,
+which is why the memory request and limit for a model server should both sit above its measured peak.
+
 **GPUs** are an <Term id="extended-resource">extended resource</Term>. NVIDIA's device plugin advertises
 `nvidia.com/gpu: 1` (or 8) on each GPU node, and pods request whole GPUs. GPU nodes are usually *tainted*
 (`nvidia.com/gpu=present:NoSchedule`) so that only pods with a matching *toleration* land there.
+
+Keep the *GPU request* and the *toleration* apart: they answer different questions. The toleration says "this pod is
+allowed on a GPU node"; it does not reserve a GPU. The request `nvidia.com/gpu: 1` says "this pod needs a GPU"; without
+a toleration it still cannot land on the tainted node. A GPU pod needs both. A CPU pod with a toleration can land on a
+GPU node and take its CPU and memory, which is exactly what the taint exists to prevent.
 
 <Callout kind="simplification">
   The real kube-scheduler runs more scoring plugins than LeastAllocated, such as balanced allocation and
@@ -130,6 +162,11 @@ Use the controls in the visual section and predict the result before you look.
 
 These are the messages a real cluster printed for the same situations:
 
+Read the first message as a count over the three nodes. "1 node(s) had untolerated taint" is the GPU node, filtered
+out because the pod has no toleration. "2 Insufficient cpu" are the two CPU nodes, each with 3000m of its 4000m already
+reserved, so only 1000m free for a 1500m request. Every node is accounted for, and each reason points at a different
+fix: a toleration, smaller requests, or another node.
+
 <Code example={gpuEvents} title="FailedScheduling events, recorded on K3s v1.33.5" />
 
 </Section>
@@ -193,6 +230,16 @@ These are the messages a real cluster printed for the same situations:
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: running a model server reliably for many users needs something that starts copies, places
+them, restarts them and routes traffic to the healthy ones, and Kubernetes does that from a written description. A
+Deployment asks for pods, and the scheduler places each one by filtering out nodes where its requests do not fit or a
+taint forbids it, then preferring the node with the most room left. Requests are bookings, so a node can be full while
+mostly idle; limits are enforced at run time, throttling CPU but killing on memory. GPUs are booked in whole units,
+and GPU nodes are tainted so only pods that both request and tolerate a GPU use them. When a pod stays Pending, its
+event counts the reason on every node, which tells you what to change.
+
+In short:
+
 
 - A Deployment keeps N pods running; a Service gives them one stable address and sends traffic only to ready pods.
 - The scheduler filters nodes by **requests** (not usage) and taints, then scores the rest; LeastAllocated

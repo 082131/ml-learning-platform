@@ -81,6 +81,63 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'paged-capacity',
+    type: 'numeric',
+    prompt:
+      'A KV pool holds 131,072 tokens in blocks of 16. Every request uses exactly 1,000 tokens. How many requests fit with paging? (whole number)',
+    answer: 130,
+    tolerance: 0,
+    hint: 'Each request holds ceil(1000 / 16) blocks. The pool has 131,072 / 16 blocks.',
+    explain:
+      'ceil(1000 / 16) = 63 blocks per request; 8,192 / 63 = 130.03, so 130 fit. With 8,192-token contiguous reservations only 16 would.',
+  },
+  {
+    id: 'paging-vs-continuous',
+    type: 'choice',
+    prompt:
+      'Which statement correctly separates PagedAttention from continuous batching?',
+    options: [
+      {
+        text: 'Paging decides how many sequences can be held, by not reserving unused KV memory; continuous batching keeps the GPU busy by admitting new sequences after every step instead of after a whole batch.',
+        correct: true,
+        explain: 'One solves memory, the other scheduling over time. Together they multiply concurrency.',
+      },
+      {
+        text: 'Both are names for splitting the KV cache into blocks.',
+        correct: false,
+        explain: 'Only paging splits the cache into blocks; continuous batching is about when sequences enter and leave a batch.',
+      },
+      {
+        text: 'Continuous batching shrinks each sequence’s KV cache.',
+        correct: false,
+        explain: 'It does not change memory per sequence; it changes how quickly freed slots are reused.',
+      },
+    ],
+  },
+  {
+    id: 'quantize-more-users',
+    type: 'choice',
+    prompt:
+      'Llama 3.1 8B already fits comfortably on an 80 GiB GPU in BF16 under vLLM. Why might you still serve it with 4-bit AWQ weights?',
+    options: [
+      {
+        text: 'vLLM turns all memory left after the weights into KV blocks, so freeing about 11 GiB of weights adds that many GiB of KV cache and more concurrent conversations.',
+        correct: true,
+        explain: 'Once a model fits, smaller weights buy concurrency (and faster memory-bound decoding), at a quality cost you should measure.',
+      },
+      {
+        text: 'vLLM can only serve quantized models.',
+        correct: false,
+        explain: 'vLLM serves BF16 safetensors as its main format; quantized formats are optional.',
+      },
+      {
+        text: 'Quantization makes the KV cache 4-bit too.',
+        correct: false,
+        explain: 'Weight quantization does not change the KV cache type; it frees memory that becomes more KV blocks.',
+      },
+    ],
+  },
 ];
 
 export const pagedExercise: Exercise = {

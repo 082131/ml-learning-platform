@@ -14,6 +14,19 @@ dictionary for reading the input into one sealed box, ready for one particular m
 At work you met ONNX and llama.cpp side by side. This lesson explains what each file actually holds, opens a
 GGUF file byte by byte, and shows the commands that turn a Hugging Face model into a quantized GGUF.
 
+**Why we need this.** The format is stage 2 of the deployment map, and it quietly decides stage 3: the runtime you can
+use. A model shipped as safetensors cannot be loaded by llama.cpp; a GGUF file cannot be loaded by ONNX Runtime; an
+ONNX export of a brand-new LLM architecture may run but slowly. When a conversion fails or a runtime refuses a file,
+knowing what each format stores, and what it leaves out, tells you whether the problem is the file, the converter or
+the runtime.
+
+**The chain of this lesson.** We compare the formats by one question: does the file carry the computation, or only
+the numbers? safetensors carries only named tensors, ONNX carries the full graph of operators, and GGUF carries
+settings, tokenizer and tensors but relies on llama.cpp to know the graph. Then we open a GGUF file and walk its
+layout: header, metadata, tensor descriptions, padding and aligned data. Alignment is what lets llama.cpp map the file
+straight into memory, which connects the layout to fast loading. The chain ends with the commands that convert and
+quantize a real model.
+
 </Section>
 
 <Section kind="technical" title="What each format stores">
@@ -32,6 +45,12 @@ Python. It suits vision, tabular and encoder models best; the
 Generating text with a large decoder model through ONNX is possible but needs extra machinery for the KV cache,
 which is why LLM serving mostly uses dedicated engines.
 
+Keep a *stored graph* and an *implemented graph* apart, because they decide what happens with a new architecture. ONNX
+stores the graph: any runtime that knows the operators can run any model built from them, including one released
+yesterday. GGUF relies on an implemented graph: llama.cpp must contain C++ code for that architecture, so a new
+architecture runs only once someone adds it to llama.cpp, but then it runs with kernels written specifically for it.
+Portability on one side, specialization on the other.
+
 **GGUF** works the other way round: it does *not* store the graph. llama.cpp has its own C++ implementation of
 each supported architecture (llama, qwen2, gemma, phi3, …) and reads only the settings and tensors. A GGUF file
 is laid out as:
@@ -45,6 +64,18 @@ is laid out as:
 
 All numbers are little-endian. Because the data is aligned and stored as the runtime uses it, llama.cpp can
 memory-map the file and start without copying the weights.
+
+Why does alignment make memory mapping possible? Memory mapping hands the file's bytes to the program as if they were
+already in RAM; the operating system loads pages only when they are touched. For that to work without copying, every
+tensor must start at an address the CPU and its vector instructions can read efficiently, which means a multiple of
+the alignment. That is why the file pads the header out to a 32-byte boundary and pads between tensors too: a few
+wasted bytes buy a load that reads the weights directly from disk, as the [loading lesson](#/learn/inference/runtime/loading-serialization)
+showed for safetensors.
+
+Why does GGUF carry the tokenizer and the chat template inside the file? Because a model is only correct with exactly
+the tokenizer it was trained with, and a chat model only behaves well with its own template. Keeping them in separate
+files invites a mismatch that produces fluent nonsense without any error. One self-contained file removes that whole
+class of mistakes, which is the "boxed kit" of the intuition.
 
 <Callout kind="simplification">
   The reader below handles the value types the demo file uses (strings, uint32 and uint64) and two tensor types.
@@ -107,6 +138,12 @@ cannot download models or the llama.cpp repository, so treat them as a recipe to
 - Select **data proj.weight**: 34 bytes at 288. The first two (`29 15`) are the float16 scale, 0.0012598; the
   next 32 are the signed 8-bit integers, starting with `81` (−127).
 
+Connect the bytes to the quantization lesson. One Q8_0 block is 2 bytes of scale plus 32 bytes of integers, 34 bytes
+for 32 weights: $34 \cdot 8 / 32 = 8.5$ bits per weight, exactly the figure the table there used. And `81` is −127
+because a signed byte above hex `7F` wraps around: hex `81` is 129, and $129 - 256 = -127$. Multiplying by the scale,
+the first weight reads back as $-127 \cdot 0.0012598 \approx -0.16$, the largest magnitude in the block, as Q8_0's
+$d = \max|x| / 127$ promises.
+
 </Section>
 
 <Section kind="mistakes" title="Format mistakes">
@@ -164,6 +201,16 @@ cannot download models or the llama.cpp repository, so treat them as a recipe to
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: the file format decides which runtimes can load a model, and the key difference is whether
+the file carries the computation. safetensors carries only named tensors, so the model's code must come along; ONNX
+carries the whole operator graph, so any ONNX runtime can run it; GGUF carries settings, tokenizer, chat template and
+often quantized tensors, and relies on llama.cpp's own implementation of each architecture. A GGUF file is a header,
+typed metadata, tensor descriptions, then aligned data, all little-endian; the alignment lets llama.cpp memory-map
+the weights instead of copying them, and bundling the tokenizer prevents silent mismatches. Converting a Hugging Face
+model means writing it to GGUF at full precision, then quantizing it.
+
+In short:
+
 
 - safetensors stores tensors; ONNX stores the graph and the tensors; GGUF stores settings, tokenizer and
   (quantized) tensors for llama.cpp, which implements the graph itself.

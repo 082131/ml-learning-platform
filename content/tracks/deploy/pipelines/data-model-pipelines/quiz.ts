@@ -125,6 +125,75 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'key-without-inputs',
+    type: 'choice',
+    prompt:
+      'A team computes each step’s cache key from its code and parameters only, not its inputs’ keys. They switch to data v2 and rerun. What goes wrong?',
+    options: [
+      {
+        text: 'Steps whose own code and parameters did not change (features, train, evaluate) match the cache and reuse outputs built from v1, so the "new" model is the old one.',
+        correct: true,
+        explain: 'Chaining input keys is what makes an upstream change invalidate everything downstream.',
+      },
+      {
+        text: 'Every step re-runs, wasting compute.',
+        correct: false,
+        explain: 'The opposite: without input keys, too much is reused, not too little.',
+      },
+      {
+        text: 'Nothing; the ingest step changes, which is enough.',
+        correct: false,
+        explain: 'Ingest runs, but nothing downstream knows its output changed unless their keys include it.',
+      },
+    ],
+  },
+  {
+    id: 'two-checks',
+    type: 'choice',
+    prompt:
+      'Production scores 0.97. A candidate scores 0.96, above the 0.95 floor. A gate with only the floor would promote it. Which second check prevents that, and what does it compare?',
+    options: [
+      {
+        text: 'A comparison with production on the same test set: 0.96 is worse than the 0.97 already serving, so the candidate is blocked.',
+        correct: true,
+        explain: 'The floor says "good enough"; the comparison says "better than what we have". A gate needs both.',
+      },
+      {
+        text: 'A higher floor of 0.99.',
+        correct: false,
+        explain: 'That would also block every model that is better than production but below 0.99; the issue is comparing with production.',
+      },
+      {
+        text: 'A latency check.',
+        correct: false,
+        explain: 'Latency is a useful extra check, but it says nothing about whether the candidate is less accurate than production.',
+      },
+    ],
+  },
+  {
+    id: 'cache-vs-lineage',
+    type: 'choice',
+    prompt:
+      'An auditor asks which data version produced the model served last March. Which pipeline feature answers that, and how is it different from caching?',
+    options: [
+      {
+        text: 'Lineage: it records what fed each artifact, looking back. Caching uses similar records looking forward, to skip work whose output already exists.',
+        correct: true,
+        explain: 'Both rely on tracking inputs, but they answer different questions: "what made this?" versus "have I made this already?".',
+      },
+      {
+        text: 'The step cache, because it stores old outputs.',
+        correct: false,
+        explain: 'A cache may be cleared at any time; lineage is the durable record of what produced what.',
+      },
+      {
+        text: 'The registry alias, because it points at production.',
+        correct: false,
+        explain: 'The alias points at today’s production model; the link from a version to its run and data is the lineage.',
+      },
+    ],
+  },
 ];
 
 export const rerunExercise: Exercise = {

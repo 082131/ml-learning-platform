@@ -94,6 +94,63 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'rounds-to-catch-up',
+    type: 'numeric',
+    prompt:
+      'Starting from 2 saturated pods with a 70% target, the HPA sees 100% after every round and needs 12 replicas. How many scaling rounds (each waiting a cold start) does it take to reach 12?',
+    answer: 4,
+    tolerance: 0,
+    hint: 'Apply ceil(current × 100 / 70) repeatedly: 2 → ? → ? → ...',
+    explain:
+      '2 → 3 → 5 → 8 → 12: four rounds. With a 120 s cold start that is about 8 minutes, which is why the cold start is the main lever.',
+  },
+  {
+    id: 'formula-meaning',
+    type: 'choice',
+    prompt:
+      'Six pods run at 35% CPU with a 70% target. The HPA asks for 3 replicas (after the stabilization window). What is the formula actually computing?',
+    options: [
+      {
+        text: 'The current work is 6 × 35% = 2.1 pods’ worth of CPU requests; at 70% per pod that needs 2.1 / 0.7 = 3 pods.',
+        correct: true,
+        explain: 'current × metric is the total load in pods’ worth; dividing by the target gives the pods needed to carry it at that utilization.',
+      },
+      {
+        text: 'It halves the replicas whenever utilization is below half of 100%.',
+        correct: false,
+        explain: 'There is no halving rule; the ratio 35 / 70 happens to be 0.5 here.',
+      },
+      {
+        text: 'It removes pods until each runs at 100%.',
+        correct: false,
+        explain: 'It aims for the target, 70%, not 100%; the headroom absorbs traffic while new pods load.',
+      },
+    ],
+  },
+  {
+    id: 'surge-full-cluster',
+    type: 'choice',
+    prompt:
+      'A GPU model Deployment uses maxSurge: 1, maxUnavailable: 0, and every GPU in the cluster is in use. You push a new image. What happens?',
+    options: [
+      {
+        text: 'The surge pod stays Pending because no GPU is free, and since no old pod may be removed first, the rollout waits until a GPU becomes available.',
+        correct: true,
+        explain: 'maxSurge spends spare room. Without room, you need maxUnavailable: 1 (accepting less capacity) or another GPU node.',
+      },
+      {
+        text: 'Kubernetes removes an old pod first to make room.',
+        correct: false,
+        explain: 'maxUnavailable: 0 forbids exactly that.',
+      },
+      {
+        text: 'The new pod shares a GPU with an old pod.',
+        correct: false,
+        explain: 'nvidia.com/gpu is booked in whole units; a pod cannot use a GPU another pod has requested.',
+      },
+    ],
+  },
 ];
 
 export const hpaExercise: Exercise = {

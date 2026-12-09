@@ -14,6 +14,17 @@ seconds for the digits model and minutes for an LLM. The
 This lesson shows its exact rule, why it lags behind traffic, and how to ship a new model version without
 closing any lanes at all.
 
+**Why we need this.** The previous lesson fixed the number of replicas by hand. Real traffic moves: a launch, a
+morning peak, a viral post. A fixed count is either too small for the peak or wastes money the rest of the day. And
+the moment you most often change pods on purpose, shipping a new model version, is also the moment you are most
+likely to drop requests. Both problems have the same root: model pods take a long time to become useful.
+
+**The chain of this lesson.** We start with the HPA's rule: compare the measured load with a target and scale the
+replica count in proportion. Then the three refinements that keep it stable: a tolerance band, a limit on how fast it
+grows, and a window before it shrinks. Because a busy pod cannot report more than 100%, the rule can only grow the
+fleet by a fixed factor per round, and each round waits a cold start, which is why autoscaling lags behind a sudden
+spike. Finally, rolling updates use the same readiness signal to replace pods one at a time without losing capacity.
+
 </Section>
 
 <Section kind="technical" title="The HPA rule, and rolling updates">
@@ -26,6 +37,11 @@ $$
 $$
 
 Worked example: 5 pods at 100% with a 70% target give $\lceil 5 \times 100 / 70 \rceil = \lceil 7.14 \rceil = 8$.
+
+What does the formula calculate? $\text{current replicas} \times \text{current metric}$ is the total load, measured in
+"pods' worth of CPU requests": 5 pods at 100% is 5 pods' worth of work. Dividing by the target says how many pods it
+would take to carry that same work with each one at the target, here 70%. So the HPA is not reacting to "busy" or "idle";
+it is recomputing how many pods the current work needs at the utilization you chose, and rounding up.
 Three rules shape the result:
 
 1. **Tolerance.** If $|\text{metric} / \text{target} - 1| \le 0.1$, nothing changes. At 75% against 70%,
@@ -41,6 +57,12 @@ handle, the HPA sees "100%" whether demand is 1.5 or 10 times capacity, so it gr
 $100/\text{target}$ per decision and then waits for the new pods to become ready before it can measure again.
 Each round costs one cold start.
 
+Work the default spike through. Traffic heads for 400 requests per second, and each pod handles 50 at 100% CPU, so 8
+pods are the bare minimum and about 12 are needed at a 70% target. Starting from 2 saturated pods, the HPA asks for
+$\lceil 2 \times 100 / 70 \rceil = 3$, waits for the new pod, sees 100% again and asks for 5, then 8, then 12. That
+is four rounds, and with a 120-second cold start each, about 8 minutes of waiting, while the ramp itself takes 5.
+While the fleet is still catching up, demand is above capacity, which is where the experiment's 8.4% comes from.
+
 **Rolling updates.** Changing the pod template (a new image, say `digits-api:2`) makes the Deployment replace
 pods gradually. Two numbers control a <Term id="rolling-update">rolling update</Term>:
 
@@ -52,6 +74,17 @@ for its <Term id="readiness-probe">readiness probe</Term> to pass, deletes one o
 times. Capacity never drops below 3, at the cost of room for one extra pod. A
 <Term id="canary-release">canary release</Term> goes further: a small share of traffic goes to the new version
 first, and you compare its metrics before continuing.
+
+Keep `maxSurge` and `maxUnavailable` apart: they spend different things. `maxSurge` spends extra room: it lets the
+rollout create new pods before removing old ones, which needs spare CPU, memory or GPUs in the cluster.
+`maxUnavailable` spends capacity: it lets the rollout remove old pods before new ones are ready, which needs no extra
+room but serves traffic with fewer pods for a while. For model servers with long cold starts, losing capacity for
+minutes is usually worse than briefly needing one extra pod's worth of room, hence `maxSurge: 1, maxUnavailable: 0`.
+For GPU pods on a full cluster, though, there may be no spare GPU to surge into, and the rollout simply waits.
+
+Keep *autoscaling* and *rollouts* apart too, though both create pods. The HPA changes *how many* pods run, in response
+to load. A rolling update changes *which version* the pods run, in response to a new manifest. They meet at the
+readiness probe: neither counts a pod as capacity until its model is loaded.
 
 <Callout kind="simplification">
   The model below treats pods that are still starting as absent, which is close to what the real HPA does
@@ -170,6 +203,16 @@ cold start for the first request.
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: traffic changes and model pods are slow to start, so the replica count must follow load
+automatically and changes must never drop capacity. The HPA recomputes how many pods the current work needs at your
+target utilization, with a tolerance band against flapping, a limit on growth, and a window before shrinking. Since a
+saturated pod reports at most 100%, each round grows the fleet by at most 100/target and then waits a cold start, so
+a sharp spike takes several rounds to catch: shorter loading, more headroom and higher minimums reduce the gap, and
+the last two cost money every hour. Rolling updates replace pods one at a time, and with surge instead of
+unavailability, capacity never drops while a new model version goes out.
+
+In short:
+
 
 - The HPA asks for $\lceil \text{current} \times \text{metric} / \text{target} \rceil$ replicas every 15 s,
   ignores changes within 10%, and scales down only to the highest recommendation of the last 300 s.
