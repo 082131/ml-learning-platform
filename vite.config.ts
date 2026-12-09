@@ -6,6 +6,7 @@ import rehypeKatex from 'rehype-katex';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import { defineConfig } from 'vite';
+import { glossaryUsagePlugin } from './scripts/glossary-usage.ts';
 
 export default defineConfig({
   // Relative base so the built dist/ works from any static host or sub-path.
@@ -13,6 +14,7 @@ export default defineConfig({
   plugins: [
     { enforce: 'pre', ...mdx({ remarkPlugins: [remarkGfm, remarkMath], rehypePlugins: [rehypeKatex] }) },
     react({ include: /\.(mdx|tsx|ts)$/ }),
+    glossaryUsagePlugin(fileURLToPath(new URL('./content/tracks', import.meta.url))),
   ],
   // The Pyodide worker imports the runtime from a URL at run time, which needs an ES module worker.
   worker: { format: 'es' },

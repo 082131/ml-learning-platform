@@ -44,6 +44,5 @@ export default [
       'The probability of seeing a difference at least this large if there were really no difference (the null hypothesis).',
     long: 'A small p-value (often below 0.05) is evidence of some difference, not of an important one. With large samples, tiny differences give tiny p-values, so drift alerts usually combine a test with an effect-size threshold.',
     introducedIn: 'dataops/validation/baselines-drift',
-    aliases: ['statistical significance', 'significance level'],
   },
 ] satisfies GlossaryTerm[];
