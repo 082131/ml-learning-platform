@@ -1,0 +1,181 @@
+import meta from './meta';
+import { flowEdges, flowNodes, repoFiles, schemaYml, setupCode, stagingSql } from './code';
+import { idempotentExercise, questions } from './quiz';
+
+<Section kind="intuition" title="Why this project gets read">
+
+Every month, New York's Taxi and Limousine Commission publishes a file with every yellow taxi trip: when it started
+and ended, which zones it connected, the fare, the tip and every surcharge. The files are free, large (a few million
+trips per month) and slightly messy, and their columns change over the years. In other words, they look exactly like
+the data a data or analytics engineer gets at work.
+
+A data engineer's job is not to run one query. It is to build the **system that makes queries trustworthy**: raw files
+loaded so that a retried job never counts a month twice, tables whose meaning is written down, tests that fail before
+a wrong number reaches a dashboard, and a refresh that keeps everything current without anyone remembering to run it.
+That system is invisible when it works, so a portfolio needs to make it visible.
+
+This project does that, and then uses the warehouse to answer a question people actually argued about. On 5 January
+2025, New York began charging a congestion fee for vehicles entering Manhattan's Congestion Relief Zone, and taxi trips
+in the zone started carrying a per-trip charge (the files even gained a new column for it, `cbd_congestion_fee`). What
+happened to taxi trips that start in the zone? Answering that carefully shows a reviewer two things at once: that your
+tables are right, and that you know the difference between a number and a conclusion.
+
+</Section>
+
+<Section kind="technical" title="The system, one decision at a time">
+
+The big picture: **monthly files → raw layer you can reload safely → staging (clean, typed, audited) → a dimensional
+model with a stated grain → a scheduled refresh with tests → an analysis that respects what the data can show**.
+
+**1. Idempotent loading, because jobs fail and get retried.** A job is <Term id="idempotent">idempotent</Term> when
+running it twice has the same effect as running it once. Downloads time out and schedulers retry; if your loader
+*appends* a month, a retry silently doubles that month's trips and revenue. So the loader *replaces* a whole month:
+delete what was there, write the new file, update its row in a manifest with the size, row count and hash. Rerunning
+January is then harmless, and a corrected file from TLC simply replaces the old one. You write this logic in the
+exercise below.
+
+**2. Staging, because raw files disagree with each other.** Staging is a thin layer that gives every later model the
+same clean starting point: consistent column names and types, and one decision per kind of bad row. The files change
+schema over time (2025 files have `cbd_congestion_fee`, 2024 files do not), so you read them by column name rather than
+position. Some rows are impossible: trips that end before they start, negative fares, a few trips dated outside the
+file's month. You remove them, but you also count each rule's removals per month in an audit model, because a rule
+that suddenly removes 30% of a month is a signal, not a cleanup.
+
+**3. A dimensional model with a stated grain, because most wrong numbers are double counts.** The **grain** of a
+table is what one row represents. `fct_trips` has one row per trip; `mart_daily_zone` has one row per day per pickup
+zone; `dim_zones` has one row per zone. A fact table holds events and measures (trips, fares); dimension tables hold
+the descriptions you group by (zone names, boroughs, dates). The model is simple, but its value comes from the rule
+that every table states its grain and tests it. If a dimension accidentally gets two rows for one zone, every join to
+it fans out and doubles that zone's trips. A uniqueness test on the dimension key catches it before any total is
+wrong. You build these models with **dbt**, a tool that turns SQL `select` statements into tables and views in
+dependency order, runs tests on them, and generates a documentation site with lineage.
+
+**4. A scheduled refresh, because a warehouse is only useful while it is fresh.** Once a month a scheduler runs
+ingest, then `dbt build` (models and tests together). A freshness check fails if the newest month is too old, and a
+failure stops the run before anything is published, so readers never see half-updated tables.
+
+**5. An honest analysis, because a before-and-after comparison is not an experiment.** The question is what changed
+for trips starting in the zone after 5 January 2025. The naive comparison (trips in December against February) mixes
+the fee with the seasons. Two adjustments make the comparison fairer:
+
+- **Year over year:** compare each week of 2025 with the same week of 2024, so the seasonal pattern cancels out.
+- **A comparison group:** trips that start outside the zone experienced the same weather, economy and holidays, but
+  not the fee. Their year-over-year change estimates what would have happened in the zone without the fee.
+
+Combining the two gives the **difference in differences**:
+
+$$
+\widehat{\text{effect}} = \underbrace{(\text{zone}_{2025} - \text{zone}_{2024})}_{\text{change inside the zone}} \;-\; \underbrace{(\text{outside}_{2025} - \text{outside}_{2024})}_{\text{change everyone saw}}
+$$
+
+Read it as "the change in the zone, minus the change everyone saw anyway". You can compute it on percentage changes or
+on counts, as long as you say which. It rests on one assumption you must state: without the fee, trips inside and
+outside the zone would have moved in parallel. You cannot prove that assumption, but you can check it: plot both groups
+for 2024 and see whether they moved together before the fee existed. You also look for other events that hit only the
+zone (for example, a subway change), and you report the estimate with an interval computed from the week-to-week
+variation. The conclusion you write is "taxi trips starting in the zone changed by about X relative to trips outside
+it", not "the fee caused X".
+
+<Callout kind="simplification">
+  The zone is defined by a list of taxi zones that the MTA publishes, and taxi zones do not follow the fee boundary
+  exactly. Say so in ANALYSIS.md, and check your list against the trips that actually carried a fee in 2025.
+</Callout>
+
+</Section>
+
+<Section kind="visual" title="The whole system on one page">
+
+<FlowDiagram title="NYC taxi analytics warehouse" nodes={flowNodes} edges={flowEdges} caption="Monthly TLC files are loaded idempotently with a manifest; staging cleans and audits them; the trip fact and the zone and date dimensions feed a day-by-zone mart; the analysis reads the mart; a monthly schedule refreshes everything and runs the tests." />
+
+The same picture appears in dbt's docs site as the lineage graph, generated from your SQL. Link that site from the
+README: it shows a reviewer the model without asking them to read the code.
+
+</Section>
+
+<Section kind="code" title="Starter structure and code">
+
+Choose a file to see why it exists. Every model file states its grain, and every grain has a test.
+
+<RepoTree files={repoFiles} title="taxi-analytics-warehouse/" />
+
+Set up with pinned versions (the latest on PyPI on 9 December 2026, checked to install together):
+
+<Code example={setupCode} title="terminal" />
+
+The staging model. This SQL was run with DuckDB 2.0.1 on two small synthetic files, one shaped like 2024 and one like
+2025, to check that the schema change is handled; the real files are millions of rows per month:
+
+<Code example={stagingSql} title="warehouse/models/staging/stg_yellow_trips.sql" />
+
+And the tests that protect the grain:
+
+<Code example={schemaYml} title="warehouse/models/schema.yml" />
+
+</Section>
+
+<Section kind="practice" title="Milestones">
+
+Your ticks are saved with the rest of your progress. Open a milestone for its goal, steps, done check and the lessons
+to revisit.
+
+<Milestones plan={meta.milestones} />
+
+</Section>
+
+<Section kind="mistakes" title="Where this project usually goes wrong">
+
+<CommonMistake
+  title="Appending on every run"
+  wrong={'con.execute("insert into raw_trips select * from read_parquet(?)", [path])   # retried job = double month'}
+  error="No error. January revenue doubles after one retry."
+  cause="Appending is not idempotent: each run adds the same rows again."
+  fix={'con.execute("delete from raw_trips where pickup_month = ?", [month])\ncon.execute("insert into raw_trips select * from read_parquet(?)", [path])   # in one transaction'}
+/>
+
+<CommonMistake
+  title="Summing a measure at the wrong grain"
+  wrong={'select sum(t.fare_amount)\nfrom fct_trips t join zone_names z on t.pickup_zone_id = z.zone_id   -- zone_names has 2 rows for some zones'}
+  error="No error. Revenue is inflated for the duplicated zones."
+  cause="The join multiplied trips because the zone table was not one row per zone."
+  fix={'-- test dim_zones.zone_id unique, and compare row counts before and after the join\nselect count(*) from fct_trips;  -- must equal the joined count'}
+/>
+
+<CommonMistake
+  title="Calling a before-and-after change an effect"
+  wrong={'"Taxi trips into Manhattan fell 15% because of congestion pricing."'}
+  error="No error, but the claim is not supported: seasons, the economy and other policies changed too."
+  cause="A raw before-and-after comparison has no way to separate the fee from everything else that changed."
+  fix={'"Relative to trips outside the zone, trips starting in the zone changed by X points year over year\n(95% interval [a, b]). This assumes both groups would otherwise have moved together; see Limitations."'}
+/>
+
+</Section>
+
+<Section kind="check" title="Knowledge check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise" title="Load a month idempotently">
+
+<MiniExercise exercise={idempotentExercise}>
+  Write the replace-by-month load in plain Python. In the project the same idea runs in DuckDB: delete the month,
+  insert the new file, in one transaction.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The project starts from messy monthly files and builds, link by link, a warehouse whose numbers you can defend.
+Because jobs get retried, the loader replaces a month instead of appending, so reruns are harmless. Because files
+change over time and contain impossible rows, staging reads columns by name, applies one rule per problem, and counts
+what each rule removes. Because most wrong numbers are double counts, every model states its grain and tests it. Because
+a warehouse is only useful while fresh, a schedule refreshes and tests it monthly. Finally, because a before-and-after
+change is not an effect, the congestion fee analysis compares year over year against trips outside the zone, states
+its assumption, and reports an interval.
+
+The README headline follows that chain: what the warehouse holds and how fresh it is, the analysis finding with its
+interval, and a link to the dbt docs site that shows the model.
+
+</Section>
