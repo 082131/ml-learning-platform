@@ -3,6 +3,7 @@ import { useProgress, useProgressStore } from '@/app/progress';
 import { useSyncStatus } from '@/app/sync';
 import { appExamStore } from '@/components/exam/useExamStore';
 import { appInterviewStore } from '@/components/interview/useInterviewStore';
+import { appReviewStore } from '@/components/review/useReviewStore';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui';
 import { resetProgress, setTheme } from '@/lib/progress/actions';
@@ -59,14 +60,15 @@ export default function SettingsPage() {
     if (!file) return;
     const result = importBackup(await file.text());
     if (result.ok) {
-      const { progress: next, exams, interview } = result.backup;
+      const { progress: next, exams, interview, review } = result.backup;
       store.update(() => next);
       if (exams) appExamStore.update(() => exams);
       if (interview) appInterviewStore.update(() => interview);
-      const extras = [exams && 'exam results', interview && 'interview practice'].filter(Boolean);
+      if (review) appReviewStore.update(() => review);
+      const extras = [exams && 'exam results', interview && 'interview practice', review && 'review cards'].filter(Boolean);
       setMessage(
         `Imported progress: ${Object.keys(next.completed).length} completed lessons` +
-          (extras.length ? `, plus ${extras.join(' and ')}.` : '.'),
+          (extras.length ? `, plus ${extras.join(', ')}.` : '.'),
       );
     } else {
       setMessage(`Import failed. ${result.error}`);
@@ -103,7 +105,7 @@ export default function SettingsPage() {
           {synced ? (
             <>
               <p>
-                Lesson progress, quiz results, bookmarks, exam results, interview practice and your theme are saved in this
+                Lesson progress, quiz results, bookmarks, exam results, interview practice, review cards and your theme are saved in this
                 browser and synced to your Claude account. Open this page on another device where you are
                 signed in to Claude and the same progress appears. Only you can read it.
               </p>
@@ -114,7 +116,7 @@ export default function SettingsPage() {
           ) : (
             <>
               <p>
-                Lesson progress, quiz results, bookmarks, exam results, interview practice and your theme are
+                Lesson progress, quiz results, bookmarks, exam results, interview practice, review cards and your theme are
                 saved in this browser only. {SYNC_OFF[sync.phase] ?? ''}
               </p>
               <ul>
@@ -135,6 +137,7 @@ export default function SettingsPage() {
                     progress,
                     exams: appExamStore.getState(),
                     interview: appInterviewStore.getState(),
+                    review: appReviewStore.getState(),
                   }),
                 )
               }>

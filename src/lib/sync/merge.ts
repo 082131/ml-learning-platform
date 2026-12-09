@@ -9,6 +9,8 @@ import {
   type ScreenSitting,
 } from '@/lib/interview/storage';
 import { migrate } from '@/lib/progress/migrate';
+import { emptyReviewState, parseReviewState, type ReviewState } from '@/lib/review/storage';
+import type { CardState } from '@/lib/review/schedule';
 import { emptyState, type ProgressState } from '@/lib/progress/schema';
 
 // Three-way merge of saved state, so two devices that both changed something keep both changes.
@@ -177,4 +179,33 @@ export function mergeInterview(
   remote: InterviewState,
 ): InterviewState {
   return parseInterviewState(canonical(merge3(base ?? EMPTY_INTERVIEW, local, remote, interviewRules)));
+}
+
+const reviewRules: Rules = {
+  atomic: (path) => (path.length === 2 && path[0] === 'cards') || (path.length === 1 && path[0] === 'daily'),
+  resolve(path, local, remote) {
+    switch (path[0]) {
+      case 'cards': {
+        // A card's schedule is one decision: keep the side answered most recently.
+        const a = local as CardState;
+        const b = remote as CardState;
+        if (a.last !== b.last) return a.last > b.last ? a : b;
+        return a.reps >= b.reps ? a : b;
+      }
+      case 'daily': {
+        // Same day: the larger count, so two devices cannot each start a full day of new cards.
+        const a = local as ReviewState['daily'];
+        const b = remote as ReviewState['daily'];
+        if (a.day !== b.day) return a.day > b.day ? a : b;
+        return a.newSeen >= b.newSeen ? a : b;
+      }
+      default:
+        // newPerDay: this device's choice.
+        return local;
+    }
+  },
+};
+
+export function mergeReview(base: ReviewState | null, local: ReviewState, remote: ReviewState): ReviewState {
+  return parseReviewState(canonical(merge3(base ?? emptyReviewState(), local, remote, reviewRules)));
 }

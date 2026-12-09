@@ -1,10 +1,11 @@
 import { parseExamState, type ExamState } from '@/lib/exam/storage';
 import { parseInterviewState, type InterviewState } from '@/lib/interview/storage';
+import { parseReviewState, type ReviewState } from '@/lib/review/storage';
 import { migrate } from './migrate';
 import type { ProgressState } from './schema';
 
 // A backup file holds everything this site saves in the browser: lesson progress (with quiz
-// results, bookmarks and theme), certification exam results and interview practice. It is the way
+// results, bookmarks and theme), certification exam results, interview practice and spaced review. It is the way
 // to carry progress between devices when the site is not opened inside Claude.
 
 export const BACKUP_KIND = 'ml-learning-platform-backup';
@@ -14,6 +15,7 @@ export interface Backup {
   progress: ProgressState;
   exams?: ExamState;
   interview?: InterviewState;
+  review?: ReviewState;
 }
 
 export function exportBackup(b: Backup, now = new Date()): string {
@@ -25,6 +27,7 @@ export function exportBackup(b: Backup, now = new Date()): string {
       progress: b.progress,
       exams: b.exams,
       interview: b.interview,
+      review: b.review,
     },
     null,
     2,
@@ -43,7 +46,7 @@ const isObject = (v: unknown): v is Record<string, unknown> =>
 
 /**
  * Reads a backup file. Accepts the full backup format and the older progress-only export.
- * Exam and interview data are only returned when the file has them, so an old file never wipes them.
+ * Exam, interview and review data are only returned when the file has them, so an old file never wipes them.
  */
 export function importBackup(text: string): ImportResult {
   let raw: unknown;
@@ -62,6 +65,7 @@ export function importBackup(text: string): ImportResult {
     const backup: Backup = { progress };
     if (isObject(raw.exams)) backup.exams = parseExamState(JSON.stringify(raw.exams));
     if (isObject(raw.interview)) backup.interview = parseInterviewState(JSON.stringify(raw.interview));
+    if (isObject(raw.review)) backup.review = parseReviewState(JSON.stringify(raw.review));
     return { ok: true, backup };
   }
   const progress = migrate(raw);

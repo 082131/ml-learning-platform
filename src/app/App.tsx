@@ -13,6 +13,7 @@ const SettingsPage = lazy(() => import('@/pages/SettingsPage'));
 const ExamPage = lazy(() => import('@/pages/ExamPage'));
 const InterviewPage = lazy(() => import('@/pages/InterviewPage'));
 const ScreenPage = lazy(() => import('@/pages/ScreenPage'));
+const ReviewPage = lazy(() => import('@/pages/ReviewPage'));
 const NotFound = lazy(() => import('@/pages/NotFound'));
 
 // Developer pages: in dev builds, and in the e2e build (VITE_DEV_PAGES=true). Removed from production builds.
@@ -30,6 +31,7 @@ export function AppRoutes() {
         <Route path="exam/:track" element={<ExamPage />} />
         <Route path="interview" element={<InterviewPage />} />
         <Route path="interview/screen/:id" element={<ScreenPage />} />
+        <Route path="review" element={<ReviewPage />} />
         <Route path="glossary" element={<GlossaryPage />} />
         <Route path="bookmarks" element={<BookmarksPage />} />
         <Route path="settings" element={<SettingsPage />} />

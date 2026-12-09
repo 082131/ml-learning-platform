@@ -7,6 +7,7 @@ import { LessonCard } from '@/components/learning/LessonCard';
 import grid from '@/components/learning/LessonGrid.module.css';
 import { Card, SectionLabel } from '@/components/ui';
 import { recommendForTrack, trackStats } from '@/lib/progress/recommend';
+import { ReviewNudge } from '@/components/review/ReviewNudge';
 import { LessonLinkList } from './LessonLinkList';
 import s from './Dashboard.module.css';
 
@@ -42,6 +43,7 @@ export default function Dashboard() {
           this browser (<Link to="/settings">details</Link>). Getting ready to apply? Try{' '}
           <Link to="/interview">interview prep</Link>: questions with model answers and timed coding screens.
         </p>
+        <ReviewNudge />
       </PageHeader>
       <PixelProgressGrid
         label="All lessons map"

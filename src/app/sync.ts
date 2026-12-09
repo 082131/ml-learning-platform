@@ -1,11 +1,13 @@
 import { useSyncExternalStore } from 'react';
 import { appExamStore } from '@/components/exam/useExamStore';
 import { appInterviewStore } from '@/components/interview/useInterviewStore';
+import { appReviewStore } from '@/components/review/useReviewStore';
 import { parseExamState } from '@/lib/exam/storage';
 import { parseInterviewState } from '@/lib/interview/storage';
+import { parseReviewState } from '@/lib/review/storage';
 import { migrate } from '@/lib/progress/migrate';
 import { createSync, type BaseStorage, type RemoteDoc, type Sync, type SyncStatus } from '@/lib/sync/engine';
-import { mergeExams, mergeInterview, mergeProgress } from '@/lib/sync/merge';
+import { mergeExams, mergeInterview, mergeProgress, mergeReview } from '@/lib/sync/merge';
 import { appProgressStore } from './progress';
 
 // Cross-device sync. When the site is opened as a Claude artifact, the viewer gets a private
@@ -83,6 +85,13 @@ export async function startSync(): Promise<Sync | null> {
           doc: db.doc(`${mine}/interview`),
           parse: (json) => parseInterviewState(json),
           merge: mergeInterview,
+        },
+        {
+          name: 'review',
+          store: appReviewStore,
+          doc: db.doc(`${mine}/review`),
+          parse: (json) => parseReviewState(json),
+          merge: mergeReview,
         },
       ],
       { bases: browserBases(uid) },
