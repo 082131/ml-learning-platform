@@ -18,6 +18,18 @@ model leaving the line carries a receipt saying which data, code and settings ma
 At work you met these as Kubeflow, Argo and MLflow. This lesson builds the idea from scratch, then runs the same
 pipeline in Kubeflow Pipelines and registers its models in MLflow.
 
+**Why we need this.** The first lesson's map started with stage 1, the pipeline, because every later stage depends on
+knowing exactly which model you are shipping. A notebook run answers that with someone's memory. When a model in
+production misbehaves, the team needs to know which data, code and settings made it, rebuild it, compare it with the
+previous one and roll back in minutes. A pipeline makes those answers automatic, and its cache keeps weekly retraining
+from redoing work that did not change.
+
+**The chain of this lesson.** We break training into steps, each reading and writing artifacts. Because every artifact
+is stored with what fed it, the orchestrator can compute a cache key for each step from its code, parameters and
+inputs, and skip any step whose key it has seen before. A chain of keys means a change re-runs exactly the steps
+below it. At the end, a gate decides whether the new model may replace production, and the registry keeps every
+version so serving can follow an alias. We then run the same design in Kubeflow and MLflow.
+
 </Section>
 
 <Section kind="technical" title="Steps, artifacts, cache keys and gates">
@@ -45,9 +57,25 @@ change the step’s output. That means the step’s code or image, its parameter
 same key, the step is skipped and that output reused. Because each key includes its inputs’ keys, a change
 re-runs that step and everything downstream, and nothing upstream.
 
+Why must a key include the input keys, not just the step's own code and parameters? Picture the train step with the
+same code and C = 1 in two runs, but fed different feature tables. If its key ignored its inputs, the second run would
+find a match and reuse the old model, trained on the old data, with no warning. Including the input keys means any
+change upstream changes every key below it, like a chain of receipts where each one quotes the previous. That is also
+why the experiment shows all five steps running when only the data version changes.
+
+Keep the *cache key* and the *lineage* apart, even though both come from the same records. The cache key looks
+forward: "have I already produced this exact output?", and saves compute. Lineage looks back: "what produced this
+output?", and answers questions about a model months later. A pipeline with lineage but no caching is slow but
+auditable; one with caching but no lineage is fast but cannot explain its models.
+
 **The gate.** The last step decides whether the new model may replace the one in production. A
 <Term id="release-gate">release gate</Term> agreed in advance is usually two checks: an absolute floor (accuracy
 at least 0.95, latency under a budget) and a comparison with the current production model on the same test set.
+
+Why two checks rather than one? Each catches what the other misses. The floor alone would promote a model that passes
+0.95 but is worse than the 0.97 model already in production. The comparison alone would promote a model that beats a
+weak production model but is still below what the product needs. Together they say "good enough, and better than
+what we have".
 
 **The registry** keeps every registered version with a link to the run that made it: parameters, data version,
 metrics, code commit. Serving loads a name such as `models:/digits@production`, so promoting or rolling back is
@@ -125,6 +153,11 @@ threshold and beats the current `production` alias:
 - Try v1 with f2. The row and column sums add nothing here: accuracy is 0.9639, the same as without them, so the
   gate blocks it. Extra features are not free improvements.
 
+Follow the C = 10 change through the chain of keys. ingest's key depends on the data version (unchanged), validate's on
+ingest's key (unchanged), features' on validate's key and the feature code (unchanged): all three match the cache.
+train's key includes C, which changed, so it runs; evaluate's key includes train's key, which changed, so it runs too.
+Then the gate compares 0.9611 with production's 0.9639 and blocks. Two steps of compute, and no bad model shipped.
+
 </Section>
 
 <Section kind="mistakes" title="Pipeline mistakes">
@@ -176,6 +209,15 @@ threshold and beats the current `production` alias:
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: shipping a model safely means knowing exactly what made it, so training becomes a pipeline
+of steps that pass stored artifacts. Each step gets a cache key from its code, parameters and its inputs' keys, so the
+keys form a chain: a change re-runs that step and everything below it, and the cache skips everything above. The same
+records give lineage, the receipt for every model. A gate with a floor and a comparison against production decides
+whether a new model is promoted, and the registry keeps every version so serving follows an alias, and rolling back
+is moving that alias.
+
+In short:
+
 
 - A pipeline is steps in containers passing versioned artifacts; the orchestrator runs the graph and records
   lineage.
