@@ -11,6 +11,19 @@ This lesson covers the three skills around that: reading a <Term id="traceback">
 what you expect, and the plumbing every project needs: files, paths and an environment that installs the same
 library versions on every machine.
 
+**Why we need this.** The worst data bug is not a crash; it is a wrong number nobody notices. A crash at least
+tells you something broke and where. Code that hides errors (catching everything, or skipping bad rows without
+counting them) turns a loud, fixable problem into a quiet, wrong result. In the same way, an environment with
+different library versions can make the same script give different answers on two machines. Both skills are about
+the same goal: when something is wrong, you find out, and when nothing is wrong, the result can be repeated.
+
+**The chain of this lesson.** We start by reading the report Python gives when something fails (the traceback),
+because you cannot handle a problem you cannot locate. Then we decide which failures to *handle* with
+`try`/`except` and which to let crash, which depends on whether we expected them. Files come next, since they are
+where most expected failures come from (missing paths, strings where numbers should be), and `with` makes sure
+they are closed even when an error happens. Environments close the chain: they make sure the code that worked
+yesterday runs the same way on another machine.
+
 </Section>
 
 <Section kind="technical" title="Exceptions, files and environments">
@@ -24,10 +37,27 @@ A real one, from a script whose second row has a `cost` column instead of `price
 (Shortened: Python 3.13 also lists the `total_price` frame between those two.) The last line says what (a
 missing key, `'price'`), the line above says where, and the carets point at the exact expression.
 
+Why bottom up? The traceback is printed in the order the calls happened: your script called `load`, which called
+`total_price`, which failed. The bottom is where it actually broke, so it answers "what went wrong?" first. The
+lines above answer "how did we get there?", which you only need when the failing line itself looks fine (for
+example, when the bad value came from a caller).
+
 **Catching.** `try:` runs a block; `except SomeError as e:` runs if that type (or a subclass) was raised;
 `else:` runs only if nothing was raised; `finally:` always runs. Catch the most specific type you expect, around
 the smallest block that can raise it. `raise ValueError("message")` signals a problem yourself, and
 `raise NewError(...) from e` keeps the original error attached as `e.__cause__`.
+
+Why catch narrowly? An `except` is a promise: "I know what this failure means and how to handle it". For
+`ValueError` around `float(text)`, the meaning is clear: this text is not a number, so return `None` and count
+it. An `except Exception` around 50 lines makes that promise for every possible failure, including a typo in a
+variable name, which you certainly did not mean to handle. Keep *expected failures* (bad input, a missing optional
+file) apart from *bugs* (a wrong name, a wrong type from your own earlier step): handle the first, let the second
+crash so you can fix it.
+
+Keep `else` and `finally` apart too. `else` is "the success path": it runs only when the `try` block raised
+nothing, so code there is not protected by the `except`. `finally` is "clean up no matter what": it runs after
+success, after a handled error and even when the error keeps going up, which is why closing files and releasing
+locks goes there (or into a `with` block, which does the same for you).
 
 **Common built-in exceptions.** `ValueError` (right type, bad value: `int("x")`), `TypeError` (wrong type:
 `"a" + 1`), `KeyError` (missing dict key), `IndexError`, `AttributeError` (no such attribute: `None.replace`),
@@ -38,11 +68,21 @@ and `.exists()`, `.suffix`, `.stem`, `.read_text()`, `.iterdir()` do what they s
 a <Term id="context-manager">context manager</Term> that closes the file even when an error happens. The `csv`
 module reads every value as a string; `json.loads` and `json.dumps` convert between JSON text and dicts and lists.
 
+Why does `with` matter if Python closes files eventually anyway? "Eventually" is the problem. An open file holds
+an operating-system handle and, when writing, unwritten data in a buffer. If an error jumps out of your code
+before `f.close()`, the last rows may never reach the disk, and on some systems the file stays locked. `with`
+turns "remember to close" into "it is closed when the block ends, by any route".
+
 **Environments.** A <Term id="virtual-environment">virtual environment</Term> is a folder with its own Python
 and packages. Create one per project, install into it, and record exact versions (`numpy==2.4.6`) in
 `requirements.txt` so anyone can rebuild the same environment. Always install with `python -m pip`, which
 guarantees you install into the Python you are running. Tools such as conda and uv manage environments too; the
 idea is the same.
+
+Why pin exact versions? Libraries change behaviour between versions: defaults move, functions are renamed,
+results shift in the last decimal. A `requirements.txt` that says `pandas` gets whatever is newest on the day you
+install; one that says `pandas==3.0.2` gets the exact library your results were produced with. Pinning is what
+turns "it worked on my laptop" into "it works on any machine that installs these lines".
 
 </Section>
 
@@ -150,6 +190,15 @@ Setting up an environment for a project (run in a terminal, not here):
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: when something fails, the traceback tells us what broke (bottom line) and how we got
+there (the lines above). With that, we decide which failures we *expected*, such as text that is not a number or
+a missing file, and catch only those, around the smallest block; everything else is a bug and should crash
+loudly. Files are where many expected failures start, so we build paths with `pathlib`, read them inside `with`
+so they always close, and remember that `csv` hands back strings. Finally, a pinned virtual environment makes
+sure the same code runs with the same libraries everywhere, so a result can be repeated.
+
+In short:
 
 - Read tracebacks from the bottom: error type, message, then the failing line.
 - Catch specific exceptions around small blocks; raise your own with clear messages, and chain with `from`.

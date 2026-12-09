@@ -127,6 +127,77 @@ export const questions: QuizQuestion[] = [
     hint: 'astype to an integer type truncates toward zero; it does not round or floor.',
     explain: 'Truncating −2.7 toward zero gives −2. np.floor would give −3 and np.round −3.',
   },
+  {
+    id: 'refuse-vs-wrap',
+    type: 'choice',
+    prompt:
+      'With NumPy 2, `x = np.array([120], dtype=np.int8)`. Why does `x + 10` give -126 while `x + 300` raises OverflowError?',
+    options: [
+      {
+        text: '300 cannot be stored as int8 at all, so the input is refused; 10 fits, and only the result 130 overflows, which wraps without a check',
+        correct: true,
+        explain: 'NumPy checks the Python number against the dtype once, but does not check every result of the math.',
+      },
+      {
+        text: 'Results above 255 raise, results between 128 and 255 wrap',
+        correct: false,
+        explain: 'The difference is the input, not the size of the result. 120 + 10 overflows int8 just as surely.',
+      },
+      {
+        text: '300 is promoted to float64, and floats cannot be added to int8',
+        correct: false,
+        explain: 'Both are ints, so no float is involved; and int8 + float does work (it promotes).',
+      },
+    ],
+  },
+  {
+    id: 'nan-vs-isclose',
+    type: 'choice',
+    prompt:
+      '`a = np.array([0.1 + 0.2, np.nan])` and `b = np.array([0.3, np.nan])`. What does `(a == b).tolist()` give?',
+    options: [
+      {
+        text: '[False, False]',
+        correct: true,
+        explain:
+          '0.1 + 0.2 is stored as 0.30000000000000004, not equal to 0.3, and NaN is never equal to anything, itself included.',
+      },
+      {
+        text: '[True, True]',
+        correct: false,
+        explain: 'Neither comparison holds: one is a rounding gap, the other is NaN.',
+      },
+      {
+        text: '[False, True]',
+        correct: false,
+        explain: 'nan == nan is False. Use np.isnan to find NaN.',
+      },
+    ],
+  },
+  {
+    id: 'global-seed-shift',
+    type: 'choice',
+    prompt:
+      'You call `np.random.seed(0)`, then a plotting helper that draws one random jitter value, then `np.random.permutation(10)`. You remove the plotting call. What happens to the permutation?',
+    options: [
+      {
+        text: 'It changes, because the helper had used one value from the same shared stream',
+        correct: true,
+        explain:
+          'The global generator is one sequence for all code. Taking out a draw shifts every later number. A default_rng you own would not be affected.',
+      },
+      {
+        text: 'It stays the same, because the seed is still 0',
+        correct: false,
+        explain: 'The seed fixes where the sequence starts, not which numbers your code receives after others have drawn.',
+      },
+      {
+        text: 'It raises an error, because the seed was consumed',
+        correct: false,
+        explain: 'Seeds are not consumed. The generator just moves forward through its sequence.',
+      },
+    ],
+  },
 ];
 
 export const splitExercise: Exercise = {

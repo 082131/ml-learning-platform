@@ -11,18 +11,45 @@ lands in which parameter.
 This lesson is about that binding, and about the two places where functions most often surprise people: default
 values that are created only once, and names that mean different things inside and outside a function.
 
+**Why we need this.** When a call goes wrong, Python rarely tells you "you mixed up two parameters". It quietly
+puts a value in the wrong slot, or uses a default you forgot about, and the bug shows up three steps later as a
+strange number. Think of a function as a form with labelled boxes. The call fills the boxes, first by position
+(box 1, box 2, ...), then by label (`fill=3` goes in the box called `fill`), and any box left empty gets its
+printed default. Once you can fill that form in your head, you can read any library call and predict what it will do.
+
+**The chain of this lesson.** We start with how a call fills the parameter boxes (binding). That tells us where
+defaults come from, which leads to the surprise that a default is made once and then reused. Then we look at
+the names *inside* the function body: which names it can see, and why assigning to a name changes where Python
+looks for it. Binding decides what values arrive; scope decides what names mean once they are there.
+
 </Section>
 
 <Section kind="technical" title="Parameters, arguments and scope">
+
+**The big picture.** A call goes through two stages. First Python *binds*: it matches every argument in the
+call to a parameter in the `def`, and raises `TypeError` if anything is left over or missing. Only then does the
+body run, and inside the body Python *looks up* names using the scope rules. Keep the two stages apart: a binding
+error happens before a single line of your function runs, while a scope error happens in the middle of it.
 
 **Parameters and arguments.** In `def describe(values, fill=0)`, `values` and `fill` are *parameters*. In
 `describe([1, 2], 3)`, the values passed are *arguments*. A positional argument binds by position; a
 <Term id="keyword-argument">keyword argument</Term> such as `fill=3` binds by name. Positional arguments must
 come before keyword ones in a call.
 
+Why two ways to pass the same value? Positions are short, which is fine for the one or two arguments every
+reader expects (the data, the column). Names are self-explaining, which matters once there are many options:
+`np.mean(a, 0)` makes the reader guess what `0` is, while `np.mean(a, axis=0)` says it. Keep the words apart:
+the *parameter* is the labelled box in the definition, the *argument* is the value you put into it in one call.
+
 **Defaults.** `fill=0` makes the parameter optional. The default is evaluated **once**, when `def` runs, and
 stored on the function (`describe.__defaults__`). That is harmless for `0` or `None`, but a default list or dict
 is one shared object that every call mutates. Use `None` and create the list inside the body.
+
+Why does Python evaluate the default only once? Because `def` is itself a statement that runs one time: it builds
+the function object and stores the defaults on it, like printing a value on a form template. Every call then
+copies from that one template. For `0` it does not matter, since nobody can change the number `0`. For `[]`
+it matters a lot: call 1 appends to the stored list, so call 2 starts from `[1]` instead of `[]`. Using `None`
+moves the creation of the list into the body, and the body runs once *per call*, so each call gets a fresh list.
 
 **The special markers.** In a parameter list:
 
@@ -34,15 +61,35 @@ is one shared object that every call mutates. Use `None` and create the list ins
 In a call, `*seq` spreads a sequence into positional arguments and `**mapping` spreads a dict into keyword
 arguments.
 
+Keep the two meanings of the star apart, because they are mirror images. In a **definition**, `*args` and
+`**kwargs` *gather*: they catch whatever the call sent that no named parameter took. In a **call**, `*seq` and
+`**mapping` *spread*: they unpack a container into separate arguments before binding starts. So
+`describe(*[[1, 2], 3])` is exactly `describe([1, 2], 3)`, and `describe(**{"values": [1, 2], "fill": 3})` is
+exactly `describe(values=[1, 2], fill=3)`. Why does the bare `*` exist? It forces callers to write the name,
+so a later reader of `describe(xs, scale=2.0)` never has to count positions to know what `2.0` means.
+
 **Scope.** A name is looked up in the local function, then any enclosing function, then the module (global),
 then Python’s built-ins: the LEGB rule of <Term id="variable-scope">scope</Term>. One rule decides whether a name
 is local: if the function **assigns** to it anywhere in its body, it is local for the whole body. Reading a
 global is fine; changing one needs `global name` (or `nonlocal name` for an enclosing function), and code that
 does so is usually clearer if it returns the new value instead.
 
+Why does one assignment make the name local for the *whole* body, even the lines before it? Python decides
+which names are local when it compiles the `def`, before any line runs. It scans the body, sees `total += x`
+(which assigns `total`), and marks `total` as local everywhere in that function. So when the `+=` tries to read
+`total` first, it reads the empty local slot, not the global, and raises `UnboundLocalError`. That is why the
+error names a *local* variable even though you clearly created `total = 0` outside. A worked trace with the
+step-through example below (`threshold = 10` at module level, `def count_high(values): count = 0; ...`): inside
+the call, `count` is found in the local layer (L); `threshold` is never assigned in the body, so it is not local
+and Python finds it in the module layer (G); a built-in such as `len` or `print` would be found last, in B.
+
 **Hints and docstrings.** `def mean(xs: list[float]) -> float:` adds <Term id="type-hint">type hints</Term>.
 Python ignores them when running; editors and checkers such as mypy use them to catch mistakes. A docstring, the
 string on the first line of the body, is what `help(mean)` shows.
+
+Keep hints and defaults apart: `fill: float = 0` has a hint (`float`, a note for tools) and a default (`0`, a
+real value used when the call leaves `fill` out). Python checks neither against the other, which is why passing
+`10` where the hint says `float` never raises anything at runtime.
 
 </Section>
 
@@ -152,6 +199,15 @@ Run this to see the shared default list for yourself, then the fix:
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: a call first fills the function's parameter boxes, by position, then by name, then
+from the defaults, and refuses to run the body if anything does not fit. Because those defaults are stored once
+when `def` runs, a mutable default is shared by every call, so we use `None` and build the list inside the body.
+Once the values are bound, the body looks names up layer by layer (local, enclosing, global, built-in), and
+any assignment makes a name local for the whole body, which is where `UnboundLocalError` comes from. Returning
+new values instead of changing globals keeps both stages easy to follow.
+
+In short:
 
 - Positional arguments bind left to right, keywords bind by name, defaults fill the rest; anything that does not
   fit raises `TypeError` before the body runs.

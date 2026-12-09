@@ -130,6 +130,78 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'int-vs-list-alias',
+    type: 'choice',
+    prompt:
+      'Program A: `x = 5; y = x; y += 1`. Program B: `a = [5]; b = a; b += [1]`. Afterwards, which is true?',
+    options: [
+      {
+        text: 'x is still 5, but a is [5, 1]',
+        correct: true,
+        explain:
+          'An int cannot change, so += builds a new int and moves y. A list can change, so += extends the one list both names share.',
+      },
+      {
+        text: 'x is 6 and a is [5, 1]',
+        correct: false,
+        explain: 'Ints are immutable: y += 1 rebinds y to 6 and leaves x on 5.',
+      },
+      {
+        text: 'x is still 5 and a is still [5]',
+        correct: false,
+        explain: 'On a list, += mutates in place. a and b are one object, so a sees the extension.',
+      },
+    ],
+  },
+  {
+    id: 'equal-not-same',
+    type: 'choice',
+    prompt:
+      '`a = [[1], [2]]; b = a.copy()`. Which pair of results do `a == b` and `a[0] is b[0]` give?',
+    options: [
+      {
+        text: 'True and True',
+        correct: true,
+        explain:
+          'The values are equal, and a shallow copy fills its new outer list with the same inner objects, so a[0] and b[0] are one list.',
+      },
+      {
+        text: 'True and False',
+        correct: false,
+        explain: 'That would be a deep copy. A shallow copy shares the inner lists.',
+      },
+      {
+        text: 'False and True',
+        correct: false,
+        explain: '== compares values, and the copy has the same values, so it is True even though a is b is False.',
+      },
+    ],
+  },
+  {
+    id: 'function-alias',
+    type: 'choice',
+    prompt:
+      '`def clean(xs): xs = [v for v in xs if v is not None]; return xs`. After `data = [1, None]; clean(data)` (result not stored), what is data?',
+    options: [
+      {
+        text: '[1, None]: the comprehension built a new list and only rebound the local name',
+        correct: true,
+        explain: 'Rebinding the parameter never touches the caller. Only mutating the shared object would.',
+      },
+      {
+        text: '[1]: parameters are aliases, so the caller sees the change',
+        correct: false,
+        explain:
+          'The parameter is an alias at first, but xs = ... moves the local label to a new list. Nothing was mutated.',
+      },
+      {
+        text: '[1]: list comprehensions change lists in place',
+        correct: false,
+        explain: 'A comprehension always builds a new list.',
+      },
+    ],
+  },
 ];
 
 export const scaleExercise: Exercise = {

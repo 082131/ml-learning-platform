@@ -150,6 +150,75 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'else-vs-finally',
+    type: 'choice',
+    prompt:
+      'In `try: x = float(s)` / `except ValueError: x = None` / `else: count += 1` / `finally: seen += 1`, what happens when s is "abc"?',
+    options: [
+      {
+        text: 'x becomes None, count stays the same, seen goes up by 1',
+        correct: true,
+        explain: 'else runs only when the try raised nothing; finally runs on every route out of the try.',
+      },
+      {
+        text: 'x becomes None, count and seen both go up by 1',
+        correct: false,
+        explain: 'else is the success path. A handled error still means the try did not succeed.',
+      },
+      {
+        text: 'The ValueError crashes the program before finally runs',
+        correct: false,
+        explain: 'except ValueError handles it. And even an unhandled error would run finally first.',
+      },
+    ],
+  },
+  {
+    id: 'catch-what-you-expect',
+    type: 'choice',
+    prompt:
+      'A cleaning function wraps `float(row["price"])` in `except (ValueError, KeyError): return None`. Last month the column was renamed to "cost". What does the report show?',
+    options: [
+      {
+        text: 'Every row is quietly treated as unparseable, so the bug looks like bad data',
+        correct: true,
+        explain:
+          'A KeyError here means the schema changed, which is a bug to fix, not a bad value to skip. Catching it hid the real problem.',
+      },
+      {
+        text: 'A KeyError traceback pointing at row["price"]',
+        correct: false,
+        explain: 'That is what you would see if KeyError were not caught, which is why it should not be.',
+      },
+      {
+        text: 'Only the rows with a missing price are skipped',
+        correct: false,
+        explain: 'No row has a price key any more, so every row raises KeyError and every row is skipped.',
+      },
+    ],
+  },
+  {
+    id: 'csv-then-compare',
+    type: 'choice',
+    prompt: 'A CSV row read with `csv.DictReader` has `row["score"]` equal to `"10"`. What does `row["score"] > "9"` give?',
+    options: [
+      {
+        text: 'False, because strings compare character by character and "1" < "9"',
+        correct: true,
+        explain: 'csv returns strings. Convert with float() or int() before comparing numbers.',
+      },
+      {
+        text: 'True, because 10 > 9',
+        correct: false,
+        explain: 'Both sides are strings, so Python compares text, not numbers.',
+      },
+      {
+        text: 'TypeError: cannot compare str and int',
+        correct: false,
+        explain: 'Both sides are str here, so the comparison runs (and gives a surprising answer).',
+      },
+    ],
+  },
 ];
 
 export const loadExercise: Exercise = {

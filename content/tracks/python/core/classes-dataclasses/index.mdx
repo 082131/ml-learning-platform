@@ -12,6 +12,18 @@ one step further: if your class defines a few specially named methods, the built
 `len(ds)`, `ds[3]` and `for x in ds` call your code. That is exactly how PyTorch’s `Dataset` works, so this
 lesson ends there.
 
+**Why we need this.** Without classes, a dataset is a loose bundle: a list of rows here, a count there, a
+function `get_row(rows, i)` somewhere else, and nothing stops someone from passing the wrong list to the wrong
+function. A class keeps the data and the code that understands it in one place. The data model adds the second
+benefit: other people's code (a DataLoader, `len`, a `for` loop) can use your object without knowing anything
+about it, because it speaks the same small "language" of special methods.
+
+**The chain of this lesson.** First we see how a class is a recipe and an instance is one thing made from it,
+with `self` as the link between a method and the object it works on. Then we connect our objects to Python's
+own syntax through dunder methods, which is what lets `len(ds)` and `ds[3]` work. Dataclasses then write the
+boring parts of that for us when a class is mostly fields. Inheritance closes the loop: PyTorch's `Dataset` and
+`nn.Module` are classes we extend, so everything before it is what we need to read and write PyTorch code.
+
 </Section>
 
 <Section kind="technical" title="Classes, instances and the data model">
@@ -21,9 +33,20 @@ creates an *instance* and runs `__init__(self, name, values)` on it, where `self
 `self.name = name` creates an *instance attribute*: each object has its own. Names assigned directly in the class
 body are *class attributes*, shared by all instances.
 
+Keep *class* and *instance* apart with a cookie-cutter picture: the class is the cutter, each instance is one
+cookie. `Readings("kitchen", [21.5, 22.0])` and `Readings("garage", [9.0])` are two cookies from one cutter,
+and each has its own `name` and `values`. A class attribute is painted on the cutter itself, so every cookie
+reads the same value. Why does this matter? A mutable class attribute such as `cache = []` is shared by every
+instance, which is the same shared-object trap as a mutable default argument two lessons back.
+
 **Methods.** A function defined in the class body is a method. `kitchen.mean()` is shorthand for
 `Readings.mean(kitchen)`: Python passes the instance as the first argument, which is why every method starts with
 `self`.
+
+Why is `self` needed at all? One `mean` function is shared by every instance, so when it runs it has to be told
+*which* object's values to average. The dot does that telling: in `kitchen.mean()`, the object before the dot
+becomes `self`. With `kitchen.values = [21.5, 22.0]`, `self.values` inside `mean` is that list, and the result
+is $(21.5 + 22.0) / 2 = 21.75$; the same method called as `garage.mean()` sees `[9.0]` and returns `9.0`.
 
 **<Term id="dunder-method">Dunder methods</Term>.** Python translates syntax into calls of double-underscore
 methods:
@@ -37,15 +60,32 @@ methods:
 | `x == y` | `x.__eq__(y)` |
 | `for v in x` | `x.__iter__()`, or `__getitem__(0)`, `(1)`, … until `IndexError` |
 
+Why does Python use these special names instead of ordinary methods? So that syntax can be shared. `len` does
+not know about lists, strings, DataFrames or your class; it only knows to call `__len__`. By writing
+`__len__` you are not adding a new feature, you are *plugging into* one that already exists, and every tool that
+calls `len` now works with your object. That is the whole trick behind PyTorch's DataLoader: it calls `len(ds)`
+and `ds[i]`, and never needs to know what your rows look like.
+
 **<Term id="dataclass">Dataclasses</Term>.** For classes that are mostly fields, `@dataclass` writes
 `__init__`, `__repr__` and `__eq__` from annotated class attributes. Fields with defaults must come after fields
 without. A mutable default needs `field(default_factory=list)`, so each instance gets its own list.
 `__post_init__` runs after the generated `__init__`, which is the place for validation. `frozen=True` makes
 instances read-only, and `dataclasses.asdict` turns one into a dict, handy for logging a run’s configuration.
 
+Keep a dataclass and a plain class apart by what you would otherwise write by hand. For
+`@dataclass class TrainConfig: lr: float = 0.01; epochs: int = 10`, the decorator generates an `__init__`
+that sets both fields, a `__repr__` that prints `TrainConfig(lr=0.01, epochs=10)` instead of
+`<TrainConfig object at 0x7f...>`, and an `__eq__` that says two configs are equal when every field is equal.
+A dataclass is still an ordinary class: you can add methods and dunder methods to it. It just saves the
+boilerplate for the "holds fields" part.
+
 **Inheritance, briefly.** `class PairsDataset(Dataset):` inherits from `Dataset`. Your class gets the parent’s
 methods and overrides the ones it defines. `super().__init__()` runs the parent’s `__init__`; PyTorch modules
 need that call, as you will see in the PyTorch chapter.
+
+Why call the parent's `__init__`? Your class *is* also a `Dataset` or `nn.Module`, and the parent needs a chance
+to set up its own attributes on `self`. If your `__init__` replaces the parent's without calling it, those
+attributes never exist, which is the `AttributeError` in the mistakes section below.
 
 </Section>
 
@@ -139,6 +179,15 @@ recorded one.
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: a class is a recipe that bundles data with the functions that use it, and each
+instance is one object made from it, with `self` telling a shared method which object to work on. Dunder methods
+plug our objects into Python's existing syntax, so `len`, `[]`, `in` and `for` work on them, and any tool that
+uses that syntax works too. Dataclasses generate the `__init__`, `__repr__` and `__eq__` that field-holding
+classes need, with `default_factory` avoiding the shared-default trap. Inheritance lets us extend library
+classes, and that is exactly what a PyTorch `Dataset` is: a subclass with `__len__` and `__getitem__`.
+
+In short:
 
 - A class bundles attributes and methods; calling it runs `__init__` with `self` as the new instance.
 - Dunder methods connect your class to Python syntax: `__len__`, `__getitem__`, `__contains__`, `__repr__`,
