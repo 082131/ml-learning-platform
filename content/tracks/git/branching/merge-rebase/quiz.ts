@@ -47,6 +47,75 @@ export const questions: QuizQuestion[] = [
     items: ['git switch feature', 'git rebase main', 'Fix any conflicts and git rebase --continue', 'git switch main', 'git merge --ff-only feature'],
     explain: 'Rebase moves the branch you are on; --ff-only on main guarantees no merge commit sneaks in.',
   },
+  {
+    id: 'base-decides',
+    type: 'choice',
+    prompt:
+      'The merge base has lr: 0.01. main still has lr: 0.01; feature changed it to lr: 0.001. What does a three-way merge do with that line?',
+    options: [
+      {
+        text: 'Takes lr: 0.001 automatically: only feature changed the line relative to the base, so there is nothing to decide.',
+        correct: true,
+        explain: 'The base tells Git who changed what. A conflict needs both sides to change the same region differently.',
+      },
+      {
+        text: 'Reports a conflict, because the two branches differ.',
+        correct: false,
+        explain: 'A difference between the tips is not a conflict when only one side changed from the base.',
+      },
+      {
+        text: 'Keeps lr: 0.01, because main is the branch being merged into.',
+        correct: false,
+        explain: 'Neither side wins by default; the side that changed the line relative to the base wins.',
+      },
+    ],
+  },
+  {
+    id: 'rebase-new-ids',
+    type: 'choice',
+    prompt:
+      'After git rebase main, your three feature commits have the same messages and changes but new ids. Why?',
+    options: [
+      {
+        text: 'Each replayed commit has a new parent and a new committer date, and a commit’s id covers both, so they are new objects.',
+        correct: true,
+        explain: 'This is why rebasing commits others already have causes trouble: the commits they built on are no longer on the branch.',
+      },
+      {
+        text: 'Rebase deliberately randomizes ids to avoid collisions.',
+        correct: false,
+        explain: 'Ids are hashes of content; nothing is random. The content changed.',
+      },
+      {
+        text: 'The ids are the same; git log just shortens them differently.',
+        correct: false,
+        explain: 'The full ids are different, because the commit objects differ.',
+      },
+    ],
+  },
+  {
+    id: 'squash-vs-merge-history',
+    type: 'choice',
+    prompt:
+      'A pull request with 7 commits is merged with "Squash and merge". What does main’s history contain afterwards?',
+    options: [
+      {
+        text: 'One new ordinary commit with the combined change and one parent; the 7 original commits are not part of main’s history.',
+        correct: true,
+        explain: 'Squash copies the changes, not the commits. A merge commit would instead keep all 7 and add one with two parents.',
+      },
+      {
+        text: 'All 7 commits, replayed on top of main.',
+        correct: false,
+        explain: 'That is "Rebase and merge".',
+      },
+      {
+        text: 'A merge commit whose second parent is the branch tip.',
+        correct: false,
+        explain: 'That is "Create a merge commit". A squash commit has a single parent.',
+      },
+    ],
+  },
 ];
 
 export const mergeBaseExercise: Exercise = {
