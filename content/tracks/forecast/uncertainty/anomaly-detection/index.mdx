@@ -1,0 +1,215 @@
+import { anomalyDef, anomalyPy, stlCode, yourAnomaly } from './code';
+import { anomalyExercise, questions } from './quiz';
+
+<Section kind="intuition" title="Unusual for a Saturday">
+
+The bakery had four bad or strange days in its history: a big catering order on a Saturday (+30 loaves), a street
+festival on a Monday (+28), a power cut on a Wednesday (−35) and an oven breakdown on a Saturday (−30). The owner wants
+a system that spots days like these automatically: to check the till when sales look wrong, to call the repair service
+sooner, and to keep one-off days from confusing next month's forecast.
+
+The first idea most people have is "flag any day far from the average". It fails in a telling way. The oven-breakdown
+Saturday sold 136 loaves, which is almost exactly the average day over the whole history (137.5). By that test it was
+perfectly normal. Meanwhile ordinary Saturdays late in the history, when the shop is busier, look extreme.
+
+The problem is the comparison. 136 is not unusual for a **day**; it is unusual for a **Saturday at that point in the
+shop's growth**, when Saturdays sold about 165. An anomaly is a value far from what we expected **for that moment**.
+And "what we expected for that moment" is exactly what this whole track has been building: a forecast. Anomaly
+detection is forecasting turned around: forecast each day, then ask which actuals landed far outside their expected
+range.
+
+</Section>
+
+<Section kind="technical" title="Expected value, yardstick, threshold">
+
+### The big picture
+
+For each day, compute the **expected value** from the series' own pattern (same weekday recently) → measure the
+**gap** between the actual and the expected value → divide by a **yardstick** of normal gap size that the anomalies
+themselves cannot inflate → flag days whose score exceeds a **threshold** chosen by weighing missed incidents against
+false alarms → decide what each flag means: a one-day anomaly to clean, or a lasting **changepoint** to adapt to.
+
+### Step 1: the expected value for that day
+
+A <Term id="time-series-anomaly">time-series anomaly</Term> is judged against the expected value for its moment. The
+simplest good expected value for the bakery is the **median of the same weekday over the previous four weeks**:
+
+- **Same weekday** handles the weekly pattern: a Saturday is compared with Saturdays.
+- **Previous four weeks** handles growth: the reference moves with the shop's level.
+- **Median** rather than mean: if one of those four Saturdays was itself an incident (the catering order), the median
+  of four ignores it, while a mean would be pulled up by 30 ÷ 4 = 7.5 loaves for the next four weeks.
+
+For the oven Saturday (day 117) the expected value is 165; the actual 136 is 29 below. For the power-cut Wednesday
+(day 86), expected 129.5, actual 95: 34.5 below.
+
+Any forecast can play this role: a seasonal naive forecast, Holt–Winters, or the remainder of a decomposition (STL,
+in the code section, is a common choice). The better the expected value, the smaller the normal gaps, and the easier
+real anomalies stand out.
+
+### Step 2: a yardstick the anomalies cannot stretch
+
+A gap of 29 loaves: is that a lot? It depends on how big gaps normally are. So we divide each gap by a typical gap size,
+turning it into a score like a <Term id="z-score">z-score</Term>: "how many typical gaps away is this day?".
+
+The natural yardstick is a standard deviation (here, the root mean square of all gaps: 9.99 loaves). But there is a trap.
+The data contains the incidents we are looking for, and squaring gives their huge gaps a big say. The four incidents
+stretch the yardstick, and a stretched yardstick makes the smallest incident look ordinary: the oven day scores
+29 ÷ 9.99 = 2.9, below a threshold of 3. This is called **masking**: anomalies hiding each other by inflating the
+spread.
+
+The fix is a spread measure based on the median. The <Term id="median-absolute-deviation">median absolute
+deviation</Term> takes the median of the distances, so it does not care how large the largest distances are; four
+incidents among 112 days barely move it. Multiplied by 1.4826 it equals the standard deviation when the noise is
+normal, so the scores stay on the familiar scale. Here: 1.4826 × 5.75 = 8.52 loaves. With it the oven day scores
+29 ÷ 8.52 = 3.4, above 3. The result is a <Term id="robust-z-score">robust z-score</Term>:
+
+**score = |actual − expected| ÷ (1.4826 × median gap)**
+
+- **|actual − expected|** is how far off the day is, in loaves.
+- **1.4826 × median gap** is how far off a normal day is, in loaves, measured so that outliers cannot inflate it.
+- The ratio says how many normal gaps this day is away. Around 1 is ordinary; 3 or more is rare for normal noise.
+
+### Step 3: a threshold is a trade-off
+
+Every threshold trades missed incidents against false alarms. With the robust seasonal detector on the bakery:
+
+| Threshold | Flagged days | Incidents found | False alarms |
+| --- | --- | --- | --- |
+| 1.5 | 11 | 4 of 4 | 7 |
+| 2 | 7 | 4 of 4 | 3 |
+| 2.5 or 3 | 4 | 4 of 4 | 0 |
+| 3.5 | 3 | 3 of 4 | 0 |
+| 4 | 2 | 2 of 4 | 0 |
+
+These are the precision and recall of the ML track: **precision** is the share of flags that are real (4 of 7 at
+threshold 2), **recall** the share of real incidents found. A low threshold buys recall with false alarms; a high one
+buys precision with misses.
+
+Which matters more is a business question. A dashboard highlight that someone glances at weekly can afford false
+alarms. An alert that wakes someone at 3 a.m. cannot: after a few false alarms, people stop reacting to alerts at all
+(**alert fatigue**), and then even the real ones are missed. Choose the threshold on a labelled history, as here, and
+recheck it when the data changes.
+
+For comparison, the global z-score at threshold 2 flags 7 days with only 2 real incidents among them, and at 2.5 finds
+just the 2 largest. The festival Monday (score 1.36) and oven Saturday (0.09) are invisible to it at any threshold that
+is not also flagging dozens of ordinary days.
+
+### One-day anomalies and changepoints
+
+Not every flag is a one-day event. If a competitor opens next door and sales drop 20% for good, the detector flags
+day after day, until its four-week reference has caught up with the new level. That is a
+<Term id="changepoint">changepoint</Term>: a lasting change in level, trend or pattern. The two need opposite
+treatment:
+
+- A **one-day anomaly** (catering, oven) is noise for forecasting. For training a model, replace it with its expected
+  value or mark it with a flag column, so that it does not distort the weekly pattern; seasonal naive would otherwise
+  copy the catering Saturday straight into next week's forecast. Keep the raw data for the record.
+- A **changepoint** is the new normal. The forecasting model must adapt: refit, weight recent data more, or add a level
+  shift. Cleaning it away would keep forecasts 20% too high.
+- A **recurring known event** (a festival every June, a holiday) is neither: it is predictable, so it belongs in the
+  model as a calendar feature, known in advance.
+
+Telling them apart takes a little patience: one flag is an anomaly; a run of flags in the same direction is evidence of
+a change. Dedicated changepoint methods exist (for example the ruptures library in Python), but the practical rule is
+to look at runs and to ask someone who knows the business what happened.
+
+</Section>
+
+<Section kind="visual" title="Try it: find the four incidents">
+
+The chart shows the bakery series with its four incidents, the expected value the detector compares against, and the
+days it flags. Switch detector and threshold, and watch the found incidents and false alarms.
+
+<Experiment def={anomalyDef} title="Anomaly explorer">
+  <FcAnomaly />
+  <Readout title="Detector" />
+</Experiment>
+
+Things to try:
+
+- **Global, threshold 2:** 7 flags, only the catering Saturday (40) and power-cut Wednesday (86) are real; the others
+  are ordinary busy weekends late in the history (124, 131, 132) and quiet early days (0, 8).
+- **Global, threshold 2.5:** 40 and 86 only. Raise further: nothing at all.
+- **Seasonal robust, threshold 3:** exactly 40, 63, 86, 117. No false alarms.
+- **Seasonal robust, threshold 2:** all four plus three ordinary days (48, 93, 132). Then try 4: only 63 and 86.
+
+</Section>
+
+<Section kind="code" title="Three detectors from scratch, and STL">
+
+Global z-score, the seasonal detector with a plain yardstick, and the seasonal detector with a robust yardstick:
+
+<PythonRunner example={anomalyPy} title="anomalies.py" />
+
+STL decomposition, the common production choice: detect on the remainder after removing trend and weekly pattern
+(recorded output, statsmodels 0.15.0). With `robust=True` the four incidents are the top four scores with a clear gap
+(9.3 to the next, 6.1); without it, part of each incident is absorbed into the trend and season, and a normal day (93)
+outranks the catering Saturday (40).
+
+<Code example={stlCode} title="stl_anomalies.py" />
+
+The explorer's settings:
+
+<Experiment def={anomalyDef} title="your settings as code" controls={false}>
+  <Code example={yourAnomaly} title="settings.py" />
+</Experiment>
+
+</Section>
+
+<Section kind="mistakes" title="Anomaly detection mistakes">
+
+<CommonMistake
+  title="Comparing with the overall average"
+  wrong="score = abs(y - y.mean()) / y.std()"
+  error="(no error) the oven-breakdown Saturday scores 0.09; ordinary busy days are flagged"
+  cause="The expected value ignores the weekly pattern and the trend."
+  fix="Compare with an expected value for that moment: same weekday recently, a forecast, or a decomposition's trend + season."
+/>
+
+<CommonMistake
+  title="A yardstick the outliers inflate"
+  wrong="sd = gaps.std()   # incidents included"
+  error="(no error) the smallest incident is masked: 2.9 instead of 3.4"
+  cause="Squared distances give the anomalies themselves a big say in the spread."
+  fix="Use 1.4826 × the median absolute deviation (or fit with robust methods, such as STL(robust=True))."
+/>
+
+<CommonMistake
+  title="Cleaning away a changepoint"
+  wrong="Replace every flagged day with its expected value before retraining."
+  error="(no error) after a lasting drop, the model keeps forecasting the old level"
+  cause="A run of flags in one direction is a new normal, not noise."
+  fix="Treat isolated flags as anomalies, runs as possible changepoints; confirm with the business and let the model adapt."
+/>
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={anomalyExercise}>
+  Score each day against the median of the same position in earlier periods, with a robust yardstick.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain of this lesson: a time-series anomaly is a value far from what was **expected for that moment**, so detection
+starts with a forecast-like expected value (the same weekday's recent median), not the overall average, which hid a
+ruined Saturday behind the average day. The **gap** from that expected value is divided by a **yardstick** of normal gap
+size, and the yardstick must be **robust** (1.4826 × median gap), because the anomalies we are hunting would otherwise
+inflate it and mask each other. The **threshold** then trades missed incidents against false alarms, and the right
+balance depends on what each mistake costs. Finally, a flag needs a reading: a one-off is cleaned from training data, a
+**changepoint** is adapted to, a recurring event becomes a feature.
+
+The last step of the track goes back to the baker's real question: not "what will sell?" but "how many should I bake?"
+
+Next: [From forecast to decision](#/learn/forecast/production/forecast-to-decision).
+
+</Section>

@@ -15,6 +15,7 @@ import { pythonQuestions } from './questions/python';
 import { sqlQuestions } from './questions/sql';
 import { statsQuestions } from './questions/stats';
 import { rlQuestions } from './questions/rl';
+import { forecastQuestions } from './questions/forecast';
 
 export { getScreen, screens } from './screens';
 
@@ -111,6 +112,12 @@ export const roles: RoleInfo[] = [
     loop: 'Asked in RL research engineer, recommender and LLM post-training loops: RL fundamentals, implementing an algorithm from scratch (DQN, PPO, GAE), off-policy evaluation, RLHF and DPO, and an applied design round.',
   },
   {
+    id: 'forecast',
+    chip: 'Forecasting',
+    title: 'Time series and forecasting',
+    loop: 'Asked in data scientist, ML engineer and applied-scientist loops at retailers, marketplaces, energy and logistics companies: baselines and metrics, time-series validation and leakage, classical and global models, prediction intervals, and a demand-forecasting design round.',
+  },
+  {
     id: 'behavioral',
     chip: 'Behavioral',
     title: 'Behavioral round',
@@ -134,6 +141,7 @@ export const questions: InterviewQuestion[] = [
   ...nlpQuestions,
   ...cloudQuestions,
   ...rlQuestions,
+  ...forecastQuestions,
   ...behavioralQuestions,
 ];
 

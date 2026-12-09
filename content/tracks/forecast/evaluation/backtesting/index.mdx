@@ -1,0 +1,209 @@
+import { backtestDef, backtestPy, sklearnCode, yourBacktest } from './code';
+import { backtestExercise, questions } from './quiz';
+
+<Section kind="intuition" title="Rehearse the forecast, many times, with the future covered">
+
+How would you test a weather forecaster fairly? You would not show them tomorrow's weather and ask them to "predict"
+it. You would sit them down on some past date, give them only the data up to that date, take their forecast, then
+compare it with what actually happened. And you would do that on many past dates, not just one, because anyone can be
+lucky (or unlucky) once.
+
+That is a **backtest**: a rehearsal of the forecast at many points in the past, each time covering up everything after
+that point. It is the time series version of cross-validation, and it exists because the usual version, shuffling the
+rows into folds, quietly breaks the one rule of forecasting: no peeking at the future.
+
+This lesson shows exactly how shuffling cheats (with a number you can check), how to build rolling-origin backtests
+instead, and why a single test period can give you the wrong answer about which model is better.
+
+</Section>
+
+<Section kind="technical" title="From one holdout to rolling origins">
+
+### The big picture
+
+Pick a forecast **origin** in the past → give the model only the days before it → forecast the next h days → score them
+→ move the origin forward and repeat → average the scores, look at their spread, and compare with the benchmarks →
+choose a method → check it once on the final, untouched period.
+
+### Why shuffled k-fold flatters time series models
+
+In ordinary <Term id="cross-validation">cross-validation</Term> you shuffle the rows, split them into k folds, and test
+on each fold after training on the rest (see [Splits and leakage](#/learn/ml/classical/splits-leakage)). For a time
+series that means a test day usually has training days **right after it**. A model can then use the future, directly or
+indirectly.
+
+Here is a concrete case. Take a reasonable-sounding model: "predict a day as the average of the 4 nearest days with the
+same weekday in the training data". In a forecast, the nearest same weekdays are the last four weeks, all in the past.
+With shuffled folds, the nearest same weekdays are on **both sides** of the test day: a week before and a week after.
+Averaging a week before and a week after cancels the growth trend and the test becomes interpolation, which is much
+easier than forecasting.
+
+On the bakery's 126 history days:
+
+| How it is tested | MAE |
+| --- | --- |
+| Random 5-fold cross-validation | 5.02 |
+| Rolling origin, 5 folds of 14 days, time order | 6.26 |
+
+Same model, same data. The shuffled score is about 20% too optimistic, simply because the folds let it see the days
+after each test day. (A nuance worth knowing: Bergmeir, Hyndman and Koo showed in 2018 that shuffled cross-validation
+can be acceptable for purely autoregressive models whose features are only past lags and whose errors are uncorrelated.
+As soon as a feature, a trend, or a smoothing step can see past the test day, it is not. Time-ordered folds are always
+safe, so they are the default.)
+
+### The single holdout, and why it is not enough
+
+The simplest fair test is a <Term id="temporal-split">temporal split</Term>: train on everything before a date, test on
+the period after it. Lesson 1 did this with the last 14 days. It is honest, but it is **one sample**, and a two-week
+window of noisy sales is a small sample.
+
+Here is what that costs. Compare seasonal naive with a "weekday mean" (the average of the last four same weekdays) on
+the last 14 days of the history (days 112–125):
+
+| Method | One holdout (days 112–125) |
+| --- | --- |
+| Seasonal naive | **6.43** |
+| Weekday mean | 7.14 |
+
+The holdout says seasonal naive is better. Keep that in mind.
+
+### Rolling origin: many holdouts in a row
+
+A <Term id="backtesting">backtest</Term> with a <Term id="rolling-origin">rolling origin</Term> repeats the holdout at
+several origins. With 5 folds of 14 days on the 126 history days, the test windows are days 56–69, 70–83, 84–97,
+98–111 and 112–125, and each fold trains only on the days before its window:
+
+| Method | Fold 1 | Fold 2 | Fold 3 | Fold 4 | Fold 5 | Mean |
+| --- | --- | --- | --- | --- | --- | --- |
+| Seasonal naive | 5.64 | 6.79 | 7.71 | 8.50 | 6.43 | 7.01 |
+| Weekday mean | 4.75 | 7.14 | 7.75 | 4.54 | 7.14 | **6.26** |
+
+Now the weekday mean wins: in three of the five folds and on average. The single holdout was fold 5, the one window
+where seasonal naive happened to do better. And the real future agrees with the backtest: on the untouched days
+126–139, the weekday mean scores 5.50 and seasonal naive 7.00.
+
+Look at the spread too. The same method scores between 4.54 and 7.75 depending on the window. That spread is the noise
+in any single score, and it is why one holdout could not be trusted.
+
+### Choices inside a backtest
+
+- **Test window (horizon).** Match the decision. A 14-day flour order needs 14-day windows. Testing one day ahead
+  would score forecasts that are never used, and they are easier.
+- **Number of folds.** More folds give a more stable average, but each fold needs enough history before it, and early
+  folds forecast from less data. Five to ten folds is common.
+- **Expanding or sliding window.** An **expanding** window trains on everything before the origin; a **sliding**
+  window keeps only a fixed recent stretch (say 8 weeks). Sliding windows suit series whose behaviour drifts, where old
+  data misleads. For our two methods it makes no difference, because they only look at the last one to four weeks
+  anyway; it matters for models that fit parameters on the whole history.
+- **Gap.** If data arrives late (sales are known two days after the fact), leave a gap between training and testing
+  so the backtest uses only what you will really have.
+- **A final untouched period.** Choosing a method by backtest is itself a kind of fitting. Keep the last stretch (here
+  days 126–139) aside, score the chosen method there once, and report it.
+
+### Reporting a backtest
+
+Report each fold's score, the mean and the spread, the benchmark scored on the same folds, and the final untouched
+score. "Weekday mean 6.26 (fold range 4.54 to 7.75) against seasonal naive 7.01 on the same five folds; 5.50 on the
+final two weeks" lets a reader judge both the improvement and how much to trust it.
+
+</Section>
+
+<Section kind="visual" title="Try it: build backtests and watch the score move">
+
+Each row is a fold: light cells are training days, dark cells are test days, blank cells are unused. The number at the
+end of each row is that fold's MAE.
+
+<Experiment def={backtestDef} title="Backtest explorer">
+  <FcBacktest />
+  <Readout title="Backtest" />
+</Experiment>
+
+Things to try:
+
+- **Default (rolling origin, 5 folds, weekday mean).** Mean 6.26, folds from 4.54 to 7.75. Switch the model to
+  seasonal naive: 7.01.
+- **One holdout.** Seasonal naive 6.43, weekday mean 7.14: the opposite ranking from five folds.
+- **Random k-fold.** The test cells scatter across the whole history and the score drops to 5.02. The readout shows
+  the same model in time order: 6.26.
+- **8 folds, 7-day windows.** More, shorter windows: weekday mean 6.23, seasonal naive 6.73. The ranking holds.
+- **Sliding window.** The training blocks become fixed 8-week stretches; the scores do not change, because both
+  methods only use the last few weeks.
+
+</Section>
+
+<Section kind="code" title="A rolling-origin backtest in Python">
+
+The whole loop in plain Python, with the holdout, five folds and the real future for both methods:
+
+<PythonRunner example={backtestPy} title="backtest.py" />
+
+scikit-learn's `TimeSeriesSplit` produces the same folds (recorded output, scikit-learn 1.9.1):
+
+<Code example={sklearnCode} title="splits.py" />
+
+The explorer's scheme as a splitter:
+
+<Experiment def={backtestDef} title="your settings as code" controls={false}>
+  <Code example={yourBacktest} title="settings.py" />
+</Experiment>
+
+</Section>
+
+<Section kind="mistakes" title="Backtesting mistakes">
+
+<CommonMistake
+  title="Shuffled k-fold on time series"
+  wrong={'cross_val_score(model, X, y, cv=KFold(5, shuffle=True))'}
+  error="(no error) the score is optimistic: 5.02 instead of 6.26 for the nearest-weekdays model"
+  cause="Test days have training days after them, so the model interpolates instead of forecasting."
+  fix="cv=TimeSeriesSplit(n_splits=5, test_size=14)."
+/>
+
+<CommonMistake
+  title="Choosing a model on one holdout window"
+  wrong="Seasonal naive won on the last two weeks, so we use it."
+  error="(misconception) one 14-day window is a noisy sample; four of five folds and the real future say otherwise"
+  cause="Fold scores for the same method range from 4.54 to 7.75 here."
+  fix="Average over several origins and report the spread."
+/>
+
+<CommonMistake
+  title="Tuning on the final test period"
+  wrong="Try 30 settings, keep the one with the best score on days 126–139, and report that score."
+  error="(no error) the reported score is optimistic, because the test period chose the setting"
+  cause="Selecting by a score turns that score into a training signal."
+  fix="Select with the backtest folds; score the final period once, after the choice is made."
+/>
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={backtestExercise}>
+  Generate rolling-origin folds with an optional gap and sliding window.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain of this lesson: forecasting means using only the past, so testing must too. **Shuffled k-fold** breaks that
+rule: test days get training days after them, and a model that can interpolate looks better than it will ever be
+(5.02 instead of 6.26 here). A **single holdout** is honest but noisy: on the bakery it picked the wrong method. A
+**rolling-origin backtest** repeats the holdout at several origins, each fold training only on earlier days, with test
+windows that match the **decision's horizon**, an optional **gap** for data delays, and an expanding or sliding window.
+Average the folds, show the spread, compare with the benchmarks, and keep a final period untouched to confirm the
+choice. Here the backtest chose the weekday mean (6.26 against 7.01), and the real future agreed (5.50 against 7.00).
+
+With honest testing in place, we can build real models. The next chapter starts with the most widely used classical
+family: exponential smoothing.
+
+Next: [Exponential smoothing](#/learn/forecast/classical/exponential-smoothing).
+
+</Section>

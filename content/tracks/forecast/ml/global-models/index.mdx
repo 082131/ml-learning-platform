@@ -1,0 +1,294 @@
+import { coldDef, coldPy, lightgbmCode, yourCold } from './code';
+import { globalExercise, questions } from './quiz';
+
+<Section kind="intuition" title="A new shop on its first Monday">
+
+Imagine the bakery is part of a chain of 300 shops, and a new one opens. After one week its manager asks: how many
+loaves should we bake next Saturday? The new shop's own history is seven days long. Its one Saturday might have been a
+quiet day or a lucky one; there is no way to tell from a single value.
+
+Every lesson so far would give a weak answer, because every method so far was **local**: it learned from one series
+only. Seasonal naive copies last Saturday, the weekday mean averages a single Saturday, Holt–Winters would need at
+least two full weeks just to start.
+
+But the chain knows a lot about Saturdays. Across 300 older shops, Saturday sells about 14% more than an average day.
+That fact is almost certainly true for the new shop too. What the other shops cannot tell you is **how big** the new
+shop is. So split the question in two: take the size from the new shop's own week (its average day is something it can
+measure well, even from seven days), and take the weekly pattern from everybody else.
+
+That is the idea of a **global model**: one model learned from many related series, so that each series borrows
+strength from the others. It is how most large forecasting systems work today (retail, energy, cloud capacity), and it
+is the step that makes deep learning and "foundation models" possible at all. This lesson builds it from the small
+version above up to those large models.
+
+</Section>
+
+<Section kind="technical" title="From one model per series to one model for all of them">
+
+### The big picture
+
+Many related series → divide each one by its own **scale** (its typical size) so that they become comparable → learn
+the **shared pattern** from all of them at once (one model) → to forecast one series, apply the shared pattern and
+multiply back by that series' own scale → a new series needs only enough history to estimate its scale → bigger
+versions of the same idea: gradient-boosted trees on lag features, deep networks, and pretrained foundation models.
+
+### Local and global
+
+A <Term id="global-model">global model</Term> is one set of parameters fitted to many series together. A **local**
+model is a separate fit per series: 300 shops, 300 Holt–Winters models, each knowing only its own past.
+
+Why would one model for everything ever be better than a model tailored to each series? Because tailoring has a cost
+that is easy to forget: each tailored model has to estimate all of its parameters from one short, noisy series. A
+weekday-mean model for one shop estimates 7 numbers. With one week of history, each number is a single day, so every
+estimate carries the full noise of one day. A global model estimates the same 7 numbers from 300 shops' worth of
+days, so they are very precise. The price is that they describe the **typical** shop, which is slightly wrong for any
+particular one.
+
+This is the same bias–variance trade-off as in the ML track, seen from a new angle:
+
+- **Local:** no bias (fitted to this shop only), high variance (few data points per parameter).
+- **Global:** a little bias (a shared pattern that is not exactly this shop's), low variance (many data points per
+  parameter).
+
+Which side wins depends on how much history each series has and how similar the series really are. Short histories
+and similar series favour global; long histories and very different series favour local.
+
+### Scaling: separate the size from the shape
+
+Pooling only works if the series are comparable. Shops differ hugely in size: in the simulation below they sell
+anywhere from 40 to 400 loaves a day. If you average raw Saturday sales across shops you get "about 250", the
+Saturday of an imaginary average shop, which is wrong for nearly every real one. In the explorer this
+"global, unscaled" approach is off by about **55%** of a shop's sales: worse than doing anything local.
+
+The fix is to divide each series by its own scale before pooling. For each old shop compute its weekday means divided
+by its overall mean: a shop selling 60 a day might have Saturday 68 → 1.13; a shop selling 350 might have Saturday
+402 → 1.15. Now the numbers are about the **shape** of a week, not the size of a shop, and averaging them is
+meaningful. The learned shape for the simulated chain is 0.90, 0.92, 0.95, 0.97, 1.06, 1.14, 1.06 (Monday to Sunday).
+
+The forecast for a new shop is then:
+
+**forecast for day d = (the new shop's average day) × (shared shape for d's weekday)**
+
+- The first factor answers "how big is this shop?" and comes from its own history. One number estimated from 7 days
+  is reasonably precise.
+- The second factor answers "how does a week go?" and comes from the pool.
+
+With one week of history this **global, scaled** approach is off by 5.6% of average sales against 6.8% for the shop's
+own weekday means: a sixth less error with no extra data from the new shop at all.
+
+### The cold-start curve: when local catches up
+
+The situation of a new series with little or no history is called <Term id="cold-start">cold start</Term> (the same
+word as in recommender systems: a new user, a new item). The explorer below shows error against weeks of history:
+
+| Weeks of history | 1 | 2 | 4 | 8 |
+| --- | --- | --- | --- | --- |
+| local: seasonal naive | 6.8% | 6.7% | 6.6% | 7.0% |
+| local: own weekday mean | 6.8% | 5.8% | 5.3% | 5.1% |
+| global, scaled | 5.6% | 5.4% | 5.3% | 5.4% |
+
+Read the table as a story. Seasonal naive never improves: it only ever uses one week, however much history exists. The
+local weekday mean starts as bad as seasonal naive (with one week it **is** seasonal naive) and improves every week,
+because each weekday mean is averaged over more days. The global model starts well and stays flat: its shape was
+already precise, and its scale is precise after a week or two.
+
+Around four weeks the lines cross, and at eight weeks the local mean is slightly ahead. Why? Each simulated shop has
+its own small twist on the weekly pattern (about 3% per weekday). The shared shape ignores that twist, a small bias
+that never goes away. The local means start with large variance, but variance shrinks with data; bias does not. Once
+the local noise is smaller than the global bias, local wins.
+
+The practical lesson is not "global beats local" but: **a pooled pattern is the right start for short series, and a
+good global model should also be allowed to learn each series' own deviations** when it has the data for them. Real
+global models do that by adding series-level features (store size, region, format) or a store identifier, so that the
+model can learn both the shared pattern and how a shop of a given kind departs from it.
+
+### Global models with gradient boosting
+
+The simple global model has one shared table of 7 numbers. The version used in practice is lesson 8's feature table,
+stacked for every series: each row is (one shop, one day), with lag features, rolling means, calendar columns, prices,
+promotions and shop attributes, and one gradient-boosted tree model (LightGBM, XGBoost) is trained on all rows.
+
+This is not a niche trick. In the **M5 competition** (2020; forecasting daily sales of about 30,000 Walmart products),
+gradient-boosted trees trained globally across many series, mostly LightGBM, dominated the top of the accuracy
+leaderboard, and the organisers' conclusions pointed to cross-learning from many series as a main reason. Earlier, the
+**M4 competition** (2018; 100,000 mixed series) was won by a hybrid of exponential smoothing and a recurrent neural
+network trained across series, by Slawek Smyl: a global model with a classical method built in.
+
+Scaling matters even more for trees than for the simple version, because of how trees predict. A regression tree sends a
+row to a leaf and predicts the average training target in that leaf. So a tree **can never predict a value larger than
+the largest target it has seen**. The recorded LightGBM example below trains on 100 shops selling 40 to 400 a day and
+then forecasts 20 bigger shops selling 600 to 1000:
+
+| Error, % of a shop's average | Shops seen in training | Bigger new shops |
+| --- | --- | --- |
+| seasonal naive (same weekday 2 weeks earlier) | 7.1% | 7.1% |
+| global LightGBM, raw sales | 5.3% | **47.2%** |
+| global LightGBM, scaled per shop | 5.9% | 6.0% |
+
+On the shops it knows, the raw model is actually the best (with raw lag features, it can work out a shop's size from
+its own lags). On the bigger shops it collapses: its forecasts are capped near the largest values it saw. Scaled, every
+shop looks like "about 1", so the big shops are inside the range the trees learned and the model barely notices they
+are big. The small price on the seen shops (5.9% against 5.3%) buys robustness to whatever comes next: new large
+stores, growth, inflation. Linear models extrapolate, so they suffer less from this; but they cannot learn the
+interactions that make trees strong.
+
+### Deep learning for forecasting
+
+Neural forecasting models are almost always global: a network has far too many parameters to learn from one short
+series, but it can learn from thousands. A few landmark designs, and the problem each one targets:
+
+- **DeepAR** (Amazon, 2017): a recurrent network trained across many series that outputs a probability distribution
+  for the next value rather than a single number, and forecasts several steps by sampling. It made probabilistic
+  global forecasting practical for retail demand.
+- **N-BEATS** (2019): a deep stack of fully connected blocks that look at a window of past values and output the whole
+  forecast at once (the direct strategy). It showed that a pure neural model, with no classical parts, could beat the
+  M4 winner on M4 data.
+- **Temporal Fusion Transformer** (2019): built for many inputs of different kinds, past-only values, known future
+  values (holidays, planned prices) and fixed attributes (store region), with attention that shows which inputs
+  mattered.
+- **PatchTST** (2023): a Transformer that splits a series into short patches (like words in a sentence) and treats
+  each series independently with shared weights, a design that made Transformers competitive on long-horizon
+  benchmarks.
+
+A useful caution came in between: in 2023, Zeng and colleagues showed that a one-layer linear model on the past window
+beat several published forecasting Transformers on their own long-horizon benchmarks. More complex is not
+automatically better, and every deep model should be compared with simple baselines on the same backtest.
+
+### Foundation models: pretrained forecasters
+
+A <Term id="time-series-foundation-model">time-series foundation model</Term> pushes globality to the limit: one large
+model pretrained on a huge, varied collection of series (energy, traffic, sales, weather, sometimes synthetic data),
+used on series it has never seen, often with **no training on your data at all** (zero-shot). Examples are Amazon's
+Chronos family (Chronos-2, 2025, also takes covariates and several related series), Google's TimesFM and
+Salesforce's Moirai. You give it the recent history; it returns a forecast, usually as quantiles.
+
+It is the cold-start idea from the start of the lesson, at a much larger scale: the model brings the "how series
+usually behave" part from pretraining, and your history supplies the specifics. It is worth trying, especially when
+you have many short series and little time to build features. But the evaluation rules of lesson 5 do not change:
+backtest it on **your** data, at **your** horizon, against seasonal naive and a tuned simple model, with the same folds.
+Benchmarks change month to month; check a current public leaderboard such as GIFT-Eval before trusting any ranking,
+including the one implied here.
+
+### How to choose
+
+| Situation | Reasonable start |
+| --- | --- |
+| A few long series, strong stable seasonality | local classical models (ETS, SARIMA), as in lessons 6 and 7 |
+| Many related series, some short or new | a global model on scaled series: LightGBM on lag + calendar features |
+| Many inputs (prices, promotions, events) and lots of data | global gradient boosting, or a deep model such as TFT |
+| Little time, many short series, need a fast first answer | a foundation model zero-shot, then backtest |
+| Any of the above | seasonal naive as the baseline it must beat |
+
+</Section>
+
+<Section kind="visual" title="Try it: forecast a new shop">
+
+Choose how many weeks of history a new shop has, and an approach. The top chart shows error against weeks of history
+for all approaches (averaged over 200 simulated new shops, using a shape learned from 30 older shops); the bottom chart
+shows one new shop's history and its next two weeks.
+
+<Experiment def={coldDef} title="Cold-start explorer">
+  <FcColdStart />
+  <Readout title="New shop forecast" />
+</Experiment>
+
+Things to try:
+
+- **1 week, local weekday mean:** 6.8%. Switch to **global, scaled**: 5.6%. Same week of data, better forecast.
+- **Global, unscaled:** about 55%. Look at the bottom chart: the forecast is the size of a typical shop, not this one.
+- **Slide to 4 weeks, then 8:** watch the local weekday mean overtake the global shape, as its noise falls below the
+  global shape's small bias.
+- **Seasonal naive at every length:** flat near 6.8%. More history does not help a method that ignores it.
+
+</Section>
+
+<Section kind="code" title="Cold start from scratch, and a global LightGBM model">
+
+The explorer's comparison in plain Python: learn a weekly shape from 30 old shops, then forecast 200 new ones with one
+and four weeks of history.
+
+<PythonRunner example={coldPy} title="cold_start.py" />
+
+A global LightGBM model on lag features, trained on 100 shops and tested on the same shops and on 20 bigger ones
+(recorded output, lightgbm 4.7.0). All features are at least 14 days old, so every one of the 14 test days is forecast
+directly with real inputs.
+
+<Code example={lightgbmCode} title="global_lightgbm.py" />
+
+The explorer's settings:
+
+<Experiment def={coldDef} title="your settings as code" controls={false}>
+  <Code example={yourCold} title="settings.py" />
+</Experiment>
+
+</Section>
+
+<Section kind="mistakes" title="Global model mistakes">
+
+<CommonMistake
+  title="Pooling series of different sizes without scaling"
+  wrong="shape = mean of raw Saturday sales across all shops"
+  error="(no error) forecasts the size of a typical shop: about 55% off for a new one"
+  cause="Size and shape are mixed together; the pool can only supply the shape."
+  fix="Divide each series by its own scale (training-period mean) before pooling, multiply back after predicting."
+/>
+
+<CommonMistake
+  title="Trees on raw values when series can grow"
+  wrong="LGBMRegressor().fit(X_raw, y_raw)"
+  error="(no error) 47.2% error on shops bigger than any in training"
+  cause="A tree predicts leaf averages of training targets, so it cannot go above the largest value it has seen."
+  fix="Scale per series (or model a ratio or a difference), so new series fall inside the learned range."
+/>
+
+<CommonMistake
+  title="Computing the scale with test data"
+  wrong={'scale = df.groupby("store")["sales"].mean()   # all rows, including the test weeks'}
+  error="(no error) a slightly optimistic backtest"
+  cause="The scale contains future sales: look-ahead leakage hidden in a normalisation step."
+  fix="Compute the scale from the training period only (in a backtest: from each fold's training window)."
+/>
+
+<CommonMistake
+  title="Trusting a benchmark instead of a backtest"
+  wrong="The foundation model tops the public leaderboard, so we will use it for store orders."
+  error="(misconception) leaderboards average over other people's data and horizons"
+  cause="Accuracy depends on the data and the horizon; a ranking elsewhere does not transfer automatically."
+  fix="Backtest it on your own history, at your horizon, against seasonal naive and a simple tuned model."
+/>
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={globalExercise}>
+  Learn a shared weekly shape from many stores and use it to forecast a new one.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain of this lesson: a local model estimates everything from one short series, so its estimates are noisy; a
+**global model** pools many related series, so its estimates are precise but describe the typical series. Pooling only
+works after **scaling**: dividing each series by its size leaves the shared **shape**, which the pool can supply, while
+the size has to come from the series itself. That is why a new shop with one week of history is forecast better with
+"its own average × the chain's weekly shape" (5.6%) than with its own weekday means (6.8%), and why the local means
+catch up once their noise falls below the global shape's small bias.
+
+The same idea, scaled up, is gradient boosting on stacked lag features (the M5 winners), where scaling also protects
+trees from their inability to predict beyond the values they were trained on (47.2% unscaled on bigger shops, 6.0%
+scaled), and then deep and foundation models that learn from thousands or millions of series. Whatever the model, the
+evaluation question stays the one from lesson 5: does it beat the baselines on your own backtest?
+
+So far every forecast has been a single number. The next chapter asks how sure we are, and what to do with that.
+
+Next: [Prediction intervals and quantile forecasts](#/learn/forecast/uncertainty/prediction-intervals).
+
+</Section>

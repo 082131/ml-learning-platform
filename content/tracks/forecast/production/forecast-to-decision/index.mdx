@@ -1,0 +1,231 @@
+import { newsDef, newsvendorPy, reconcileCode, yourNews } from './code';
+import { newsvendorExercise, questions } from './quiz';
+
+<Section kind="intuition" title="Nobody needs a forecast; they need a decision">
+
+The baker never asked "what will sell tomorrow?" for its own sake. The real question, every evening, is "how many
+loaves do I put in the oven?" A forecast is an input to that decision, and the decision has its own logic.
+
+Suppose the forecast says 150 and the baker trusts it. Should they bake 150? Think about the two ways to be wrong. If
+they bake 150 and 160 customers come, they lose ten sales, \$2.50 of margin each. If they bake 150 and only 140 come,
+ten loaves go in the bin, \$1.50 of baking cost each. Running out costs more than leftovers do, so it makes sense to bake
+a little more than the middle guess. How much more depends on the two prices and on how uncertain the forecast is,
+which is why the previous two lessons were about uncertainty.
+
+This lesson turns forecasts into decisions with one classic formula, and then looks at what it takes to keep a
+forecast useful once real people depend on it every day: forecasts that must add up across shops, monitoring,
+retraining and human overrides.
+
+</Section>
+
+<Section kind="technical" title="The order quantity, and the forecasting system around it">
+
+### The big picture
+
+Forecast with uncertainty (a distribution or quantiles of demand) → price the two mistakes (one unit short, one unit
+over) → the **critical ratio** says which quantile of demand to stock → evaluate the decision in money on a backtest →
+in production: make forecasts at every level **add up**, **monitor** accuracy against a baseline, bias and coverage,
+**retrain** on a schedule or when monitoring says so, and measure whether human **overrides** help.
+
+### The newsvendor problem
+
+Choosing how much to stock for one period of uncertain demand, when leftovers lose money and shortages lose sales, is
+called the <Term id="newsvendor-problem">newsvendor problem</Term> (after a newspaper seller deciding how many papers to
+buy each morning). Fresh bread is the textbook case: today's loaves cannot be sold tomorrow.
+
+Two prices define it:
+
+- **cost of being short** by one loaf, c_u (u for under) = price − cost = \$4.00 − \$1.50 = \$2.50: the margin of a sale
+  we could have made.
+- **cost of being over** by one loaf, c_o = cost − salvage = \$1.50 − \$0 = \$1.50: the baking cost of a loaf nobody
+  buys, minus whatever it can still be sold for.
+
+### Why the answer is a quantile
+
+Picture the baker deciding whether to add **one more loaf** to an order. That loaf only sells if demand exceeds the
+current order. Call the probability of that p.
+
+- With probability p it sells: we gain c_u = \$2.50 (a shortage avoided).
+- With probability 1 − p it is left over: we lose c_o = \$1.50.
+
+The extra loaf is worth baking while p × 2.50 > (1 − p) × 1.50. As the order grows, p falls (exceeding a bigger
+order is less likely), and the last loaf worth baking is where the two sides are equal:
+p = 1.50 / 4.00 = 0.375. "Demand exceeds the order with probability 0.375" means "demand stays below it with probability
+0.625", so the best order is the **0.625 quantile of demand**. That number is the
+<Term id="critical-ratio">critical ratio</Term>:
+
+**critical ratio = c_u / (c_u + c_o)**
+
+- **c_u** on top: the more a shortage costs, the higher the quantile we stock.
+- **c_u + c_o** below: the total at stake when one loaf ends up on the wrong side.
+- The result is a probability: the share of days on which, ideally, we do **not** sell out.
+
+Read it in both directions. A high margin and cheap leftovers (premium loaf at \$6, cost \$1) give 5 / 6 = 0.833: stock
+generously, sell out rarely. A thin margin (cost \$3) gives 1 / 4 = 0.25: stock below the middle, sell out often, and
+that is correct. **The forecast's job is to describe demand; the costs decide which point of it to act on.** This also
+connects back to lesson 10: the order is exactly the q = 0.625 quantile forecast that pinball loss trains, so a model
+trained with pinball loss at the critical ratio outputs order quantities directly.
+
+### The bakery's numbers
+
+We need the 0.625 quantile of tomorrow's demand. Using lesson 10's empirical idea: forecast (the mean of the last four
+same weekdays), plus the 0.625 quantile of that forecast's past errors (days 28 to 83). That quantile is +6.69 loaves.
+On the last 56 days, never used for calibration:
+
+| Rule | Bakes | Profit per day | Leftovers per day | Sold-out days |
+| --- | --- | --- | --- | --- |
+| bake the forecast | forecast | \$354.82 | 1.16 | 36 of 56 |
+| bake the critical quantile | forecast + 6.69 | \$358.71 | 4.29 | 16 of 56 |
+
+Three loaves more in the bin each day, twenty fewer sold-out days, and \$3.89 a day more profit: about \$1,400 a year for
+one shop, from the same forecast. With the premium economics (\$6, \$1) the gain is \$15.45 a day.
+
+Two observations are worth slowing down for:
+
+- **"Bake the forecast" sold out on 36 of 56 days.** That is far more than the half you might expect, because this
+  forecast lags the growing sales: only about one calibration day in five sold less than it. So the forecast was really
+  near the 20th percentile of demand. A biased forecast does not break the method; it shows up in the buffer, which
+  measures the gap between the forecast and the quantile we want.
+- **The profit curve is flat near its peak.** In the explorer, any level from about 0.45 to 0.75 earns within a
+  dollar of the best. Getting the critical ratio roughly right matters; the third decimal does not. With a thin margin
+  (cost \$3), the critical rule (\$138.71) even earned slightly less than baking the forecast (\$139.14), within the noise
+  of 56 days and a quantile estimated from a calmer period: the method is sound, but the gain is small when both
+  mistakes cost nearly the same.
+
+### Forecasts that must add up
+
+A chain does not forecast one series. It forecasts products within shops within regions, and different teams use
+different levels: flour is bought for the whole chain, ovens are staffed per shop. If separate models say shop A 120,
+shop B 80 and chain 210, the plans contradict each other by 10 loaves. Making forecasts agree across levels is
+<Term id="hierarchical-forecasting">hierarchical forecasting</Term>, and adjusting them so they add up is
+<Term id="forecast-reconciliation">forecast reconciliation</Term>:
+
+- **Bottom-up:** forecast the shops, add them up (chain 200). Trusts the detail; the total can be noisy.
+- **Top-down:** forecast the chain, split it by historical shares (A 126, B 84). Trusts the total; misses changes in
+  individual shops.
+- **Optimal reconciliation:** find the set of numbers that adds up and is closest to all the base forecasts, weighting
+  each by how reliable it has been. With equal trust the 10-loaf gap is split evenly (206.7, 123.3, 83.3); weighted
+  by past error variances (the idea behind the MinT method), the least reliable forecasts move most. In published
+  comparisons this often beats both bottom-up and top-down, because it uses the information of every level.
+
+### Forecasting in production
+
+A forecast that is used every day needs the same care as any ML model in production, plus a few time-series habits:
+
+- **Monitor accuracy against a baseline, not alone.** An MAE that jumps from 6 to 9 might mean the model broke, or
+  that a holiday month is harder for everyone. Track the seasonal naive error on the same days, or MASE (lesson 4):
+  if the baseline got worse by the same factor, the period was hard; if only the model did, investigate.
+- **Monitor bias and coverage.** A forecast that is consistently 5% low costs money every day even with a good MAE;
+  intervals that cover 65% instead of 80% make every buffer too small (lesson 10).
+- **Watch the inputs.** Missing days, a price column suddenly full of zeros, a delayed data feed: most production
+  forecast failures are data failures (<Term id="data-drift">data drift</Term> and broken pipelines), and the
+  anomaly detector of lesson 11 works on inputs as well as on sales.
+- **Retrain on a schedule, and on evidence.** Demand patterns change (<Term id="concept-drift">concept drift</Term>):
+  a new competitor, a new product, a pandemic. Retraining weekly or monthly with the same backtest gate (the new model
+  must beat the old one and the baseline) is the usual pattern; a changepoint (lesson 11) is a reason to retrain now.
+- **Measure overrides.** Planners often adjust forecasts by hand. <Term id="forecast-value-added">Forecast value
+  added</Term> compares each step of the process with the step before: naive → model → adjusted. Studies of real
+  supply chains found that large adjustments based on real information (a planned promotion) tend to help, while
+  many small adjustments, especially optimistic upward ones, do not. If the adjusted forecast is worse than the model,
+  that step costs time and accuracy.
+
+</Section>
+
+<Section kind="visual" title="Try it: price the mistakes, pick the quantile">
+
+Set the price, baking cost and leftover value, and the baking rule. The chart shows average daily profit over the last
+56 days for every quantile level from 0.05 to 0.95, with the level your rule uses marked; the caption gives the critical ratio and the best level on the chart.
+
+<Experiment def={newsDef} title="Newsvendor explorer">
+  <FcNewsvendor />
+  <Readout title="Baking plan" />
+</Experiment>
+
+Things to try:
+
+- **Defaults, then the critical-ratio rule:** \$354.82 becomes \$358.71; sold-out days fall from 36 to 16.
+- **Leftover value \$1** (sold to a café at closing): the critical ratio jumps to 0.833 and the rule bakes about 10 extra
+  loaves. Cheap leftovers make generous baking safe.
+- **Price \$6, cost \$1:** the curve rises steeply on the left: under-baking a high-margin product is expensive.
+- **Cost \$3:** critical ratio 0.25, and the curve now falls steeply on the right. Note how flat the top is in every
+  case.
+
+</Section>
+
+<Section kind="code" title="The newsvendor from scratch, and reconciliation">
+
+Critical ratio, buffer from past errors, and the money on the last 56 days:
+
+<PythonRunner example={newsvendorPy} title="newsvendor.py" />
+
+Bottom-up, top-down and least-squares reconciliation of a two-shop chain (recorded output, NumPy 2.5.3). Libraries such
+as Nixtla's hierarchicalforecast implement the full MinT method for large hierarchies.
+
+<Code example={reconcileCode} title="reconcile.py" />
+
+The explorer's settings:
+
+<Experiment def={newsDef} title="your settings as code" controls={false}>
+  <Code example={yourNews} title="settings.py" />
+</Experiment>
+
+</Section>
+
+<Section kind="mistakes" title="Decision and production mistakes">
+
+<CommonMistake
+  title="Ordering the point forecast"
+  wrong="bake = forecast(tomorrow)"
+  error="(no error) sold out on 36 of 56 days; $3.89 a day left on the table"
+  cause="The point forecast ignores both the uncertainty and the different costs of the two mistakes."
+  fix="bake = forecast + quantile(past_errors, c_u / (c_u + c_o)), or train a quantile model at the critical ratio."
+/>
+
+<CommonMistake
+  title="Choosing the model by accuracy alone"
+  wrong="Model A has the lower MAE, so it will make more money."
+  error="(misconception) a slightly less accurate model with honest uncertainty can give better orders"
+  cause="The decision uses a quantile, so the shape and calibration of the error distribution matter, not only its average size."
+  fix="Score candidate models on the decision itself (profit, stock-outs) in the backtest, next to MAE."
+/>
+
+<CommonMistake
+  title="Monitoring MAE without a baseline"
+  wrong="Alert when MAE > 8."
+  error="(no error) alerts every holiday season; silent when the model degrades in a calm month"
+  cause="Raw error depends on how hard the period is."
+  fix="Track the model against seasonal naive on the same days (MASE), plus bias and interval coverage."
+/>
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={newsvendorExercise}>
+  Turn a forecast and its past errors into an order quantity.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain of this lesson: the baker needs a decision, not a forecast, and the decision depends on what each mistake
+costs. Comparing the gain of one more loaf (it sells with probability p, earning c_u) with its loss (left over with
+probability 1 − p, costing c_o) shows that the best order is the **c_u / (c_u + c_o) quantile of demand**: the
+**critical ratio**. Lesson 10's uncertainty supplies that quantile (forecast + a quantile of past errors), and the
+bakery earns more with more leftovers and far fewer sold-out days. Around the decision sits a system: forecasts at
+different levels must be **reconciled** so every team plans from the same numbers, and a production forecast must be
+**monitored** against a baseline, for bias and coverage, with **retraining** gated by the same backtest and
+**overrides** measured by the value they add.
+
+The capstone puts the whole track together on the bakery.
+
+Next: [Capstone: plan the bakery's next two weeks](#/learn/forecast/capstone/bakery-forecast).
+
+</Section>

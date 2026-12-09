@@ -1,0 +1,228 @@
+import { smoothDef, smoothingPy, statsmodelsHw, yourSmooth } from './code';
+import { questions, smoothExercise } from './quiz';
+
+<Section kind="intuition" title="Remember the recent past more than the distant past">
+
+Lesson 1's benchmarks sat at two extremes. The naive forecast trusts only the very last value: one odd day and the
+whole forecast jumps. The mean trusts every past day equally: sales from five months ago count as much as yesterday's,
+so it is slow to notice change. Most sensible people do something in between: "recent days matter most, older days a
+little, very old days hardly at all".
+
+Exponential smoothing is exactly that idea, made precise and cheap to compute. You keep a running estimate of the
+current level of sales, and each new day nudges it part of the way toward the new value. A setting called α decides
+how big the nudge is. Then the same trick is applied twice more: once to keep a running estimate of the **trend**, and
+once to keep a running estimate of **each weekday's pattern**. The result, Holt–Winters, is one of the most widely used
+forecasting methods in business, because it is simple, fast, explainable and often hard to beat.
+
+</Section>
+
+<Section kind="technical" title="From one level to level, trend and season">
+
+### The big picture
+
+Keep an estimate of the **level** and update it with each new value (simple exponential smoothing) → add an estimate of
+the **trend**, updated the same way (Holt) → add one estimate per **position in the season**, updated the same way
+(Holt–Winters) → forecast = level + steps × trend + that day's seasonal value. Each estimate has its own smoothing
+parameter between 0 and 1 that sets how quickly it reacts.
+
+### Simple exponential smoothing: a running level
+
+The <Term id="exponential-smoothing">simple exponential smoothing</Term> (SES) update is one line:
+
+$$
+\ell_t = \alpha\, y_t + (1 - \alpha)\, \ell_{t-1}
+$$
+
+In words: the new level is α of today's value plus (1 − α) of yesterday's level. If α = 0.3 and yesterday's level was
+150, a day selling 160 moves the level to $0.3 \times 160 + 0.7 \times 150 = 153$: 30% of the way toward the new
+value. The forecast for every future day is the latest level.
+
+Why "exponential"? Unroll the update and each past value gets a weight: the latest gets α, the one before $\alpha(1 -
+\alpha)$, then $\alpha(1 - \alpha)^2$, and so on. Each step back multiplies the weight by $(1 - \alpha)$, so the
+weights fade like an exponential curve. With α = 0.3 that is 0.3, 0.21, 0.147, 0.103, … and a value a week back gets
+only $0.3 \times 0.7^7 \approx 0.025$.
+
+The <Term id="smoothing-parameter">smoothing parameter</Term> α is the dial between the two benchmarks: α = 1 is the
+naive forecast (only the last value counts), and α close to 0 behaves like a long average. On the bakery, SES with
+α = 0.3 forecasts 155.6 loaves every day, and scores an MAE of about 15 whatever α you pick, twice seasonal naive's
+7.00. The reason is not α. A single level means a **flat** forecast, and a flat line cannot follow a quiet Monday and a
+busy Saturday.
+
+### Holt: add a trend
+
+Holt's method keeps a second running estimate, the trend $b_t$ (how much the level changes per day), and updates it
+with its own parameter β:
+
+$$
+\ell_t = \alpha\, y_t + (1 - \alpha)(\ell_{t-1} + b_{t-1}), \qquad b_t = \beta(\ell_t - \ell_{t-1}) + (1 - \beta)\, b_{t-1}
+$$
+
+The level update now blends today's value with where the old level **plus one step of trend** said we would be. The
+trend update blends the latest change in level with the old trend. The forecast $h$ days ahead is
+$\ell_t + h\, b_t$: a sloped line. On the bakery it still scores about 15.6: a sloped line is still blind to weekdays.
+
+### Holt–Winters: add the season
+
+The <Term id="holt-winters">Holt–Winters method</Term> keeps a third set of estimates: one seasonal value per weekday,
+$s_t$, updated with parameter γ. With a season of length $m$ (7 here), the additive version is:
+
+$$
+\begin{aligned}
+\ell_t &= \alpha\,(y_t - s_{t-m}) + (1 - \alpha)(\ell_{t-1} + b_{t-1}) \\
+b_t &= \beta\,(\ell_t - \ell_{t-1}) + (1 - \beta)\, b_{t-1} \\
+s_t &= \gamma\,(y_t - \ell_{t-1} - b_{t-1}) + (1 - \gamma)\, s_{t-m}
+\end{aligned}
+$$
+
+Each line is the same "blend new evidence with the old estimate" idea:
+
+- **Level**: today's value with this weekday's usual effect removed ($y_t - s_{t-m}$, "what an average day would have
+  sold"), blended with the predicted level. Removing the season first stops every Saturday from dragging the level up.
+- **Trend**: unchanged from Holt.
+- **Season**: how far today was above the expected level ($y_t - \ell_{t-1} - b_{t-1}$), blended with this weekday's
+  estimate from a week ago.
+
+The forecast $h$ days ahead is level + $h$ × trend + the latest seasonal value for that weekday.
+
+### One step by hand
+
+The method needs starting values. A simple rule: the level starts at the first week's average (123.57), the trend at
+the change between the first two weeks' averages divided by 7 (−0.388, because week 2 happened to be slightly quieter),
+and each weekday's seasonal value at its first-week deviation (Monday: 103 − 123.57 = −20.57).
+
+On day 7, a Monday that sold 106, with α = 0.1, β = 0.01, γ = 0.1:
+
+- The forecast for day 7 was $123.57 - 0.388 - 20.57 = 102.61$.
+- Level: $0.1 \times (106 + 20.57) + 0.9 \times (123.57 - 0.388) = 123.52$.
+- Trend: $0.01 \times (123.52 - 123.57) + 0.99 \times (-0.388) = -0.384$.
+- Monday's season: $0.1 \times (106 - 123.57 + 0.388) + 0.9 \times (-20.57) = -20.23$.
+
+Then day 8 uses these, and so on through day 125. After all 126 days the level is 143.69, the trend +0.018 and
+Monday's seasonal value −8.06. The forecast for Monday, day 126, is $143.69 + 0.018 - 8.06 \approx 135.7$ (actual
+129). Over the 14 test days the MAE is 5.74, better than seasonal naive's 7.00.
+
+### What the three parameters do
+
+Every parameter trades **reacting** against **smoothing**:
+
+- High α: the level jumps with each new value. Good when the level shifts suddenly; noisy otherwise.
+- High β: the trend chases the latest change in level. A bad idea for noisy daily data: one quiet week tilts the
+  forecast down for days.
+- High γ: each weekday's pattern is rebuilt from its last week or two. With γ = 0.9 (α 0.3, β 0.05) the test MAE
+  worsens from 5.71 to 7.92, close to seasonal naive, which is the extreme "pattern = last week" case.
+
+In practice the parameters are chosen by `fit()`, which minimises the squared one-step-ahead errors on the training
+data. For the bakery statsmodels picks α = β = γ = 0: never update anything, keep one straight line and one fixed
+weekly pattern. That is not a failure; the simulated data really is a straight line plus a fixed pattern plus noise,
+so adapting only chases noise. On real data, patterns drift, and the fitted values are usually larger. (The fitted
+model scores 6.39 on the test weeks, a little worse than the hand-set 5.74: with only 14 test days, a difference that
+small is within the noise we saw in lesson 5's fold-to-fold spread.)
+
+### Variants worth knowing
+
+- **Multiplicative season**: the seasonal values are factors (×1.13 for Saturday) instead of amounts, for swings that
+  grow with the level, as in the airline data (lesson 2).
+- **Damped trend**: the trend is multiplied by a factor φ slightly below 1 at each step, so long-range forecasts level
+  off instead of growing forever. Damped trends are a famously robust default for long horizons.
+- **ETS models**: the same methods written as statistical models with an error term (Error, Trend, Season), which lets
+  software choose among them by AIC and produce prediction intervals.
+
+</Section>
+
+<Section kind="visual" title="Try it: tune α, β and γ">
+
+The dark line is the history, the dashed grey line the one-step fitted values (each day's forecast made the day
+before), the dots the real test days, and the blue line the 14-day forecast.
+
+<Experiment def={smoothDef} title="Exponential smoothing explorer">
+  <FcSmoothing />
+  <Readout title="Smoothing" />
+</Experiment>
+
+Things to try:
+
+- **Simple, α from 0.05 to 1.** The forecast is flat every time; only its height changes (147.6 at α = 0.05, 152 at
+  α = 1, the last value). The MAE never gets below 15.
+- **Holt.** The line tilts but stays straight: about 15.6.
+- **Holt–Winters, α 0.3, β 0.05, γ 0.1.** The weekly shape appears and the MAE drops to 5.71.
+- **Holt–Winters, γ 0.9.** The pattern chases the last week: 7.92. **α 1.0**: the level copies each de-seasoned day:
+  8.27.
+
+</Section>
+
+<Section kind="code" title="Holt–Winters by hand, and with statsmodels">
+
+SES and additive Holt–Winters in plain Python, with the same starting rule as above:
+
+<PythonRunner example={smoothingPy} title="smoothing.py" />
+
+With statsmodels, which also chooses the parameters (recorded output, statsmodels 0.15.0):
+
+<Code example={statsmodelsHw} title="holt_winters.py" />
+
+The explorer's settings as a call:
+
+<Experiment def={smoothDef} title="your settings as code" controls={false}>
+  <Code example={yourSmooth} title="settings.py" />
+</Experiment>
+
+</Section>
+
+<Section kind="mistakes" title="Exponential smoothing mistakes">
+
+<CommonMistake
+  title="Using SES or Holt on a seasonal series"
+  wrong={'SimpleExpSmoothing(sales).fit().forecast(14)'}
+  error="(no error) a flat line, about 15 loaves off on average"
+  cause="SES keeps a single level; it has no way to represent weekdays."
+  fix={'ExponentialSmoothing(sales, trend="add", seasonal="add", seasonal_periods=7).'}
+/>
+
+<CommonMistake
+  title="Updating the trend with the new level twice"
+  wrong={'trend = beta * (new_level - level) + (1 - beta) * trend\nlevel = new_level\nseason.append(gamma * (y[t] - level - trend) + (1 - gamma) * s)'}
+  error="(no error) slightly wrong seasonal values that do not match any library"
+  cause="The season update must use the previous level and trend, but here both were already overwritten."
+  fix="Compute all three new values from the old ones, then assign them together."
+/>
+
+<CommonMistake
+  title="A high β on noisy daily data"
+  wrong={'holt_winters(sales, 7, alpha=0.3, beta=0.5, gamma=0.1, h=14)'}
+  error="(no error) one quiet week tilts the two-week forecast sharply down"
+  cause="The trend reacts to day-to-day noise in the level, and the forecast multiplies it by h."
+  fix="Keep β small, let fit() choose it, or use a damped trend."
+/>
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={smoothExercise}>
+  Implement Holt's linear trend method.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain of this lesson: instead of trusting only the last value (naive) or every value equally (mean), **exponential
+smoothing** keeps a running **level** that each new value nudges by a fraction **α**, so past values get weights that fade
+by (1 − α) per step. A single level gives a flat forecast, which cannot follow a weekly pattern. **Holt** adds a
+running **trend** (β); **Holt–Winters** adds a running value for **each weekday** (γ), updating the level from
+de-seasoned values. The forecast is level + h × trend + season, and every piece only looks backward. Each parameter
+trades reacting against smoothing; `fit()` chooses them, and here it chose to adapt nothing because the simulated
+pattern never changes. On the bakery, Holt–Winters (MAE 5.74) beats seasonal naive (7.00).
+
+Exponential smoothing describes the series by its level, trend and season. The other great classical family describes
+it by its correlations: ARIMA, next.
+
+Next: [ARIMA](#/learn/forecast/classical/arima).
+
+</Section>

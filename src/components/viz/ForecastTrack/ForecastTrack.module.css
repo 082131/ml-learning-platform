@@ -1,0 +1,142 @@
+/* Time Series and Forecasting track visualizations. Colors come from tokens; every status also has a text label. */
+.stack {
+  display: grid;
+  gap: var(--s-3);
+  min-width: 0;
+}
+.grid2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--s-3);
+  align-items: start;
+}
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-13);
+  overflow-wrap: anywhere;
+}
+.muted {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-13);
+}
+.list {
+  display: grid;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--s-2);
+  padding: 4px 0;
+  border-bottom: 1px dashed var(--line);
+  font-size: var(--fs-13);
+}
+.row:last-child {
+  border-bottom: 0;
+}
+.tag {
+  padding: 1px 6px;
+  border: 1px solid var(--line-strong);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.tag[data-tone='ok'] {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+.tag[data-tone='err'] {
+  border-color: var(--err);
+  color: var(--err);
+}
+.scroll {
+  max-width: 100%;
+  overflow-x: auto;
+}
+.table {
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.table th,
+.table td {
+  padding: 3px 8px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  white-space: nowrap;
+}
+.table th {
+  color: var(--ink-2);
+  font-weight: 500;
+}
+.table td[data-win='true'] {
+  font-weight: 700;
+  color: var(--ok);
+}
+.table td[data-leak='true'],
+.table th[data-leak='true'] {
+  color: var(--err);
+}
+.cellTrain {
+  fill: var(--accent);
+  opacity: 0.35;
+}
+.cellTest {
+  fill: var(--ink);
+}
+.cellGap {
+  fill: none;
+}
+.svgText {
+  fill: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 11px;
+}
+.band {
+  stroke: var(--ink-2);
+  stroke-width: 1;
+  stroke-dasharray: 4 3;
+}
+.zero {
+  stroke: var(--ink-2);
+  stroke-width: 1;
+}
+.stem {
+  stroke: var(--accent);
+  stroke-width: 3;
+}
+.stem[data-out='true'] {
+  stroke: var(--err);
+}
+.theory {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 1.5;
+}
+.markOk {
+  fill: none;
+  stroke: var(--ok);
+  stroke-width: 2.5;
+}
+.markErr {
+  fill: none;
+  stroke: var(--err);
+  stroke-width: 2.5;
+}
+.markRule {
+  stroke: var(--err);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 3;
+}
+.big {
+  margin: var(--s-1) 0 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-16, 16px);
+  font-weight: 600;
+}

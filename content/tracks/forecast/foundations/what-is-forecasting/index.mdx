@@ -1,0 +1,203 @@
+import { baselines, baselinesPy, yourBaseline } from './code';
+import { baselineExercise, questions } from './quiz';
+
+<Section kind="intuition" title="Tomorrow looks a lot like last week">
+
+Imagine you run a small bakery. Every evening you must decide how much dough to prepare for tomorrow. Bake too little
+and customers leave empty-handed; bake too much and the leftovers go in the bin. You do not need a perfect prediction.
+You need a *good enough guess*, made with the information you have tonight.
+
+What information do you have? Only the past: how many loaves you sold on each day so far. And the past is surprisingly
+useful, because sales are not random from day to day. Saturdays are busy, Mondays are quiet, and the whole business has
+been slowly growing. If you had to guess next Saturday without any model at all, "about what I sold last Saturday"
+would already be a decent answer.
+
+That is the whole idea of forecasting in one sentence: **use the patterns in past values, ordered in time, to make a
+guess about future values, with only what is known at the moment you guess.** This lesson builds that idea up from the
+simplest possible guesses, because those simple guesses turn out to be the bar every clever model has to clear.
+
+</Section>
+
+<Section kind="technical" title="Data in time order, and four honest guesses">
+
+### The big picture
+
+Look at the past values in order → notice what repeats and what drifts → make simple benchmark forecasts that each use
+one of those ideas → measure how far each one misses on days you held back → any real model must beat the best of them.
+
+### What makes a time series special
+
+A <Term id="time-series">time series</Term> is a list of measurements of one thing, taken at regular steps: loaves
+per day, passengers per month, requests per second. You have met them in pandas already
+([Time series with pandas](#/learn/python/pandas/time-series)); this track is about *predicting* them.
+
+The key difference from an ordinary table of examples is that **the order carries information**. In a table of house
+prices, the rows are independent: shuffling them changes nothing. In a time series, each value is related to its
+neighbours. Tuesday's sales tell you something about Wednesday's, and this Saturday's tell you a lot about next
+Saturday's. Two consequences follow, and both come back in every lesson:
+
+1. **The past is the input.** A forecast can only use values that were known at the moment it was made. That sounds
+   obvious, but it is the most common way forecasting projects go wrong (lessons 5 and 8 are about it).
+2. **You cannot shuffle.** To test a forecast fairly, you hold back the *most recent* stretch of data and pretend it
+   is the future. Here that is the last 14 of our 140 days: days 126 to 139.
+
+### Framing the problem before any model
+
+Before choosing a method, a forecaster pins down four things, and the decision drives all of them:
+
+- **What exactly is predicted?** Loaves sold per day (not dough in kilograms, not revenue).
+- **At which granularity?** Daily, because the decision is made daily.
+- **How far ahead?** This is the <Term id="forecast-horizon">forecast horizon</Term>, written $h$. If dough is
+  prepared the evening before, $h = 1$ day. If flour must be ordered two weeks ahead, the forecast that matters is the
+  one made 14 days earlier. The same model can be great at $h = 1$ and poor at $h = 14$, so you always judge it at
+  the horizon the decision needs.
+- **For which decision, with which costs?** A missed sale and a wasted loaf cost different amounts. Lesson 12 turns
+  that into a precise rule for how much to bake.
+
+### The bakery data
+
+Our running example is a bakery's daily loaves over 140 days (20 weeks), starting on a Monday. The data is
+**simulated** (generated with a known recipe, so every number can be checked): a level near 120 that grows by about
+0.25 loaves a day, a weekday effect (Monday about 14 below average, Saturday about 18 above) and random day-to-day
+noise. The first 126 days are the history; the last 14 are the test period.
+
+### Four benchmark forecasts
+
+Each benchmark uses one idea about the past. Here they are with the numbers they produce for the bakery:
+
+| Method | The idea | The rule | First week of its forecast |
+| --- | --- | --- | --- |
+| Mean | "Sales hover around their average" | every future day = average of the history | 136, 136, 136, … |
+| <Term id="naive-forecast">Naive</Term> | "Tomorrow looks like today" | every future day = last value | 152, 152, 152, … |
+| <Term id="seasonal-naive">Seasonal naive</Term> | "Next Monday looks like last Monday" | each day = same weekday in the last week | 131, 140, 148, 143, 164, 171, 152 |
+| Drift | "Keep going in the same direction" | draw a line from the first value to the last and extend it | 152.4, 152.8, 153.2, … |
+
+The drift slope is $(152 - 103) / 125 \approx 0.39$ loaves per day: the change from the first day to the last,
+divided by the number of steps between them.
+
+### How far off is each one?
+
+To compare forecasts we need one number for "how wrong". The simplest is the **mean absolute error (MAE)**: take each
+day's miss, ignore the sign, and average. It is in loaves, so "MAE 7" means "off by about 7 loaves on a typical day".
+(Lesson 4 compares MAE with other error measures and explains when each one misleads.)
+
+Over the 14 test days the actual sales were 129, 132, 140, 152, 163, 177, 171, 137, 132, 139, 142, 160, 170, 168.
+The four benchmarks score:
+
+| Method | MAE over 14 days |
+| --- | --- |
+| Mean | 16.99 |
+| Naive | 15.00 |
+| Drift | 14.75 |
+| Seasonal naive | **7.00** |
+
+Seasonal naive halves the error of the others. Why? Because the weekday pattern is the biggest thing going on in this
+series. A Saturday is about 30 loaves busier than a Monday, and only seasonal naive knows which day is which. The
+mean, the naive and the drift forecasts are flat or nearly flat lines, so they miss every quiet Monday and every busy
+Saturday.
+
+### Why bother with such simple methods?
+
+Because they set the bar. A model that cannot beat "copy last week" is not worth deploying, however sophisticated it
+looks. This is not a theoretical worry: in the large M4 forecasting competition (100,000 series, 2018), many entries,
+including several machine learning methods, failed to beat simple statistical benchmarks. So the first thing a careful
+forecaster computes is always the benchmarks, on the same test period the real model will be judged on.
+
+Your natural next question is: "if the weekday pattern matters so much, can we measure it properly, along with the
+growth?" That is exactly the next lesson.
+
+</Section>
+
+<Section kind="visual" title="Try it: four benchmarks against the real next two weeks">
+
+The solid dark line is the history you know. The dashed grey line with dots is what really happened next. The blue
+line is the forecast. Change the method and the horizon and watch the MAE.
+
+<Experiment def={baselines} title="Benchmark forecasts">
+  <FcBaselines />
+  <Readout title="How far off" />
+</Experiment>
+
+Things to try:
+
+- **Naive, 1 day ahead.** It predicts 152 for a Monday that sold 129: a miss of 23 loaves. Now switch to
+  **seasonal naive**: it predicts 131, a miss of only 2. Even for tomorrow, the weekday matters more than recency.
+- **Seasonal naive, 14 days.** Look at the second week: it repeats the same week again, so it cannot see the slow
+  growth. Its misses in week two are mostly a few loaves too low.
+- **Drift vs naive.** Drift tilts the flat naive line upward by 0.39 a day, which helps a little (14.75 against 15.00),
+  but it is still blind to weekdays.
+- **Mean.** The history's average, 136, is pulled down by the early, smaller weeks, so it is the worst of the four.
+
+</Section>
+
+<Section kind="code" title="The four benchmarks in Python">
+
+Standard library only. `TRAIN` is the 126 known days and `TEST` the 14 held-back days.
+
+<PythonRunner example={baselinesPy} title="baselines.py" />
+
+The chart's settings as a call:
+
+<Experiment def={baselines} title="your settings as code" controls={false}>
+  <Code example={yourBaseline} title="settings.py" />
+</Experiment>
+
+</Section>
+
+<Section kind="mistakes" title="Forecasting framing mistakes">
+
+<CommonMistake
+  title="Testing on a random sample of days"
+  wrong={'test_days = random.sample(range(140), 14)'}
+  error="(no error) the score looks better than the forecast will ever be in real use"
+  cause="Each test day has training days right after it, so the evaluation quietly uses the future."
+  fix="Hold back the most recent stretch: TRAIN = SALES[:126], TEST = SALES[126:]."
+/>
+
+<CommonMistake
+  title="Skipping the benchmarks"
+  wrong="The model's MAE is 7.4 loaves, which sounds small, so we ship it."
+  error="(misconception) seasonal naive gets 7.00 on the same days: the model is worse than copying last week"
+  cause="A raw error number has no reference point for whether a model adds anything."
+  fix="Always report the model next to the mean, naive, seasonal naive and drift scores on the same test period."
+/>
+
+<CommonMistake
+  title="Judging a model at the wrong horizon"
+  wrong="It is great at predicting tomorrow, so it will be great for the two-week flour order."
+  error="(misconception) errors usually grow with the horizon, and some methods degrade much faster than others"
+  cause="The horizon that matters is set by the decision, not by what is convenient to test."
+  fix="Evaluate at the horizon the decision needs (h = 14 for a two-week order)."
+/>
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={baselineExercise}>
+  Write the seasonal naive forecast and the mean absolute error.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain of this lesson: a time series is data where **order carries information**, so a forecast may only use the
+**past**, and a fair test holds back the **most recent** days. Before any model, frame the problem: what is predicted,
+how often, **how far ahead**, and for which decision. Then compute the **benchmarks**: mean, naive, seasonal naive and
+drift, each built on one simple idea about the past. On the bakery, seasonal naive (MAE 7.00) halves the error of the
+others because the **weekday pattern** dominates. That score is the bar: a model that cannot beat it is not worth its
+complexity.
+
+Seasonal naive treats each weekday's pattern as "whatever happened last week", noise included, and ignores the growth.
+The next lesson measures the trend and the weekly pattern separately.
+
+Next: [Trend and seasonality](#/learn/forecast/foundations/trend-seasonality).
+
+</Section>

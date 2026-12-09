@@ -1,0 +1,101 @@
+import type { GlossaryTerm } from '@/lib/types';
+
+// Glossary terms for the forecast/foundations chapter (merged into the glossary by content/index.ts).
+export default [
+  {
+    id: 'time-series',
+    term: 'Time series',
+    short: 'Measurements of one quantity taken in time order at regular steps (loaves sold per day, passengers per month). The order carries information: neighbouring values are related, so the rows cannot be shuffled like independent examples.',
+    introducedIn: 'forecast/foundations/what-is-forecasting',
+    aliases: ['time-series data', 'series'],
+  },
+  {
+    id: 'forecast-horizon',
+    term: 'Forecast horizon',
+    short: 'How far ahead a forecast looks, counted in time steps: "h = 1" is tomorrow for daily data, "h = 14" is two weeks out. Errors usually grow with the horizon, so a model is always judged at the horizon the decision needs.',
+    introducedIn: 'forecast/foundations/what-is-forecasting',
+    aliases: ['horizon', 'lead time', 'h'],
+  },
+  {
+    id: 'naive-forecast',
+    term: 'Naive forecast',
+    short: 'The forecast that every future value equals the last observed value. It is the optimal forecast for a random walk and the simplest benchmark a model must beat.',
+    introducedIn: 'forecast/foundations/what-is-forecasting',
+    aliases: ['persistence forecast', 'last value forecast'],
+  },
+  {
+    id: 'seasonal-naive',
+    term: 'Seasonal naive forecast',
+    short: 'The forecast that each future value equals the value one season earlier: next Monday = last Monday for daily data with a weekly pattern. A strong benchmark for seasonal series, and the scale used by MASE.',
+    introducedIn: 'forecast/foundations/what-is-forecasting',
+    aliases: ['snaive', 'same period last season'],
+  },
+  {
+    id: 'trend',
+    term: 'Trend',
+    short: 'The slow, long-run movement of a series up or down, after the repeating seasonal swings and the day-to-day noise are averaged out.',
+    introducedIn: 'forecast/foundations/trend-seasonality',
+    aliases: ['trend-cycle'],
+  },
+  {
+    id: 'seasonality',
+    term: 'Seasonality',
+    short: 'A pattern that repeats with a fixed, known period: busier Saturdays every week, more travel every July. The period (7 for daily data with a weekly pattern, 12 for monthly data with a yearly one) is written m.',
+    introducedIn: 'forecast/foundations/trend-seasonality',
+    aliases: ['seasonal pattern', 'season length', 'period'],
+  },
+  {
+    id: 'classical-decomposition',
+    term: 'Classical decomposition',
+    short: 'Splitting a series into trend, seasonal and remainder parts: the trend is a centred moving average over one season, the seasonal part is the average deviation from the trend at each position in the season, and the remainder is what is left. Additive (y = T + S + R) or multiplicative (y = T × S × R).',
+    introducedIn: 'forecast/foundations/trend-seasonality',
+    aliases: ['seasonal decomposition', 'seasonal_decompose', 'additive decomposition', 'multiplicative decomposition'],
+  },
+  {
+    id: 'centred-moving-average',
+    term: 'Centred moving average',
+    short: 'The average of a window of values placed around each point (for example 3 before, the point and 3 after). Over exactly one season it cancels the seasonal pattern and leaves the trend. It uses future values, so it describes the past but cannot be used to forecast.',
+    introducedIn: 'forecast/foundations/trend-seasonality',
+    aliases: ['centered moving average', '2×m moving average'],
+  },
+  {
+    id: 'autocorrelation',
+    term: 'Autocorrelation',
+    short: 'The correlation of a series with a shifted copy of itself. The autocorrelation at lag k measures how strongly values k steps apart move together; the ACF plot shows it for many lags.',
+    introducedIn: 'forecast/foundations/autocorrelation-stationarity',
+    aliases: ['ACF', 'serial correlation', 'autocorrelation function'],
+  },
+  {
+    id: 'partial-autocorrelation',
+    term: 'Partial autocorrelation',
+    short: 'The correlation between values k steps apart that remains after the effect of the values in between has been removed. The PACF of an AR(p) process cuts off after lag p.',
+    introducedIn: 'forecast/foundations/autocorrelation-stationarity',
+    aliases: ['PACF'],
+  },
+  {
+    id: 'white-noise',
+    term: 'White noise',
+    short: 'A series of independent random values with constant mean and spread: nothing in the past helps predict the next value. About 95% of its sample autocorrelations fall within ±1.96/√n.',
+    introducedIn: 'forecast/foundations/autocorrelation-stationarity',
+  },
+  {
+    id: 'random-walk',
+    term: 'Random walk',
+    short: 'A series where each value is the previous one plus an independent random step. It has no fixed level to return to, its spread grows with time, and the best forecast is the last value.',
+    introducedIn: 'forecast/foundations/autocorrelation-stationarity',
+  },
+  {
+    id: 'stationarity',
+    term: 'Stationarity',
+    short: 'A series is (weakly) stationary when its mean, its spread and its autocorrelations do not depend on when you look. Trends and seasonality break it; differencing often restores it.',
+    introducedIn: 'forecast/foundations/autocorrelation-stationarity',
+    aliases: ['stationary', 'non-stationary'],
+  },
+  {
+    id: 'differencing',
+    term: 'Differencing',
+    short: 'Replacing a series by its changes: y_t − y_{t−1} (first difference) removes a trend; y_t − y_{t−m} (seasonal difference) removes a stable seasonal pattern.',
+    introducedIn: 'forecast/foundations/autocorrelation-stationarity',
+    aliases: ['first difference', 'seasonal difference'],
+  },
+] satisfies GlossaryTerm[];

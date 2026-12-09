@@ -1,0 +1,214 @@
+import { metricsDef, metricsPy, yourMetrics } from './code';
+import { metricsExercise, questions } from './quiz';
+
+<Section kind="intuition" title="“How wrong” depends on what being wrong costs you">
+
+Two weather forecasters each predict tomorrow's temperature for a month. The first is usually off by about 2 degrees.
+The second is spot on almost every day, but once a month misses by 15 degrees. Which one is better?
+
+There is no single answer, and that is the point of this lesson. If you are choosing a jacket, the first forecaster's
+small daily misses are mildly annoying and the second one's big miss means one cold day: you might prefer the second.
+If you run a power grid and a 15-degree surprise causes a blackout, you would much rather have the first.
+
+An error metric is a way of squeezing a whole set of misses into one number, and every way of squeezing makes a choice
+about which misses matter. So before asking "which forecast is better?", you have to ask "better by which measure,
+and does that measure match what errors cost me?" This lesson gives you the four measures you will meet everywhere,
+shows exactly when they disagree, and shows when one of them stops making sense at all.
+
+</Section>
+
+<Section kind="technical" title="Four ways to score a forecast">
+
+### The big picture
+
+Compute each day's miss, actual − forecast → decide how to combine them: as they are (MAE), squared (RMSE), relative
+to the actual (MAPE), or relative to a benchmark (MASE) → also check the sign (bias) → pick the measure whose idea of
+"bad" matches the decision.
+
+Throughout, $e_t = y_t - \hat y_t$ is the miss on day $t$: actual minus forecast, so a positive miss means the forecast
+was too low.
+
+### MAE: the typical miss
+
+The <Term id="mae">mean absolute error</Term> drops the sign and averages:
+$\text{MAE} = \frac{1}{n}\sum |e_t|$. It answers "by how many loaves am I usually off?" and it is in loaves, so anyone
+can read it. A miss of 20 counts exactly twice as much as a miss of 10. MAE fits decisions where cost grows in
+proportion to the miss: every extra loaf short costs the same lost margin.
+
+### RMSE: big misses count extra
+
+The <Term id="rmse">root mean squared error</Term> squares before averaging and takes the square root afterwards:
+$\text{RMSE} = \sqrt{\frac{1}{n}\sum e_t^2}$. Squaring is what changes the meaning: a miss of 20 contributes 400, a
+miss of 10 only 100, so one big miss can outweigh many small ones. The square root only brings the units back to
+loaves. RMSE fits decisions where large errors are disproportionately painful: an empty shelf on the busiest day, a
+power grid running short. RMSE is always at least as large as MAE, and the gap between them grows when the errors
+include a few large ones.
+
+A deeper difference: if you are uncertain about tomorrow, **the forecast that minimises expected MAE is the median**
+of what might happen, and **the forecast that minimises expected RMSE is the mean**. For skewed demand (most days
+normal, a few huge) those differ, so the metric you optimise quietly decides which one your model aims at.
+
+### MAPE: the percentage everyone asks for
+
+The <Term id="mape">mean absolute percentage error</Term> divides each miss by the actual:
+$\text{MAPE} = \frac{100}{n}\sum |e_t / y_t|$. Managers like it because "4.6% off" needs no units, so you can compare
+bread with croissants. But dividing by the actual causes three problems:
+
+1. **Zero actuals:** a day with 0 sales divides by 0, and MAPE is undefined.
+2. **Small actuals explode:** a day that sold 1 rye loaf, forecast at 3, is a 200% error, while missing 177 by 2 on a
+   Saturday is about 1%.
+3. **Asymmetry:** an over-forecast can be any percentage (forecasting 3 for a day that sold 1 is a 200% error), but
+   an under-forecast can never be worse than 100% (forecasting 0 is exactly 100% off, whatever was sold). So MAPE
+   quietly rewards forecasts that run low.
+
+Variants try to patch this. **WAPE** divides the *total* absolute miss by *total* sales, so single small days cannot
+explode it (for the bread, seasonal naive's WAPE is $7.00 / 150.86 = 4.64\%$, where 150.86 is the average test-day
+sales). **sMAPE** divides by the average of actual and forecast, which has problems of its own.
+
+### MASE: compared with the benchmark
+
+The <Term id="mase">mean absolute scaled error</Term> (Hyndman and Koehler, 2006) divides the forecast's MAE by the
+in-sample MAE of the seasonal naive method on the **training** data:
+
+$$
+\text{MASE} = \frac{\text{MAE of the forecast on the test days}}{\frac{1}{T-m}\sum_{t=m}^{T-1} |y_t - y_{t-m}|}
+$$
+
+The bottom is "how far off copying last week was, on average, during the history": 5.916 loaves for the bakery. So
+MASE reads as "how many times the naive method's typical miss". Below 1 means better than seasonal naive was
+in-sample. It has no units, so it can be averaged across products of very different sizes, and it never divides by a
+single day's actual, so zeros are fine. Seasonal naive itself scores 7.00 / 5.916 = 1.18 on the test days: it did a
+little worse in the test period than during the history, which is normal.
+
+### Bias: which way you miss
+
+None of the above shows the direction of the misses. <Term id="forecast-bias">Bias</Term>, the average of
+forecast − actual, does. Two forecasts with the same MAE can behave very differently in practice if one is always a
+bit low: the bakery would sell out every day. For example, averaging the last four same weekdays gives a lower MAE than
+seasonal naive (5.50 against 7.00) but a bias of −3.32 loaves: in a growing business, a four-week average lags behind.
+
+### The bakery comparison
+
+Forecaster A is seasonal naive; Forecaster B is Holt–Winters (lesson 6). On the 14 test days:
+
+| Metric | A: seasonal naive | B: Holt–Winters | Prefers |
+| --- | --- | --- | --- |
+| MAE | 7.00 | 5.74 | B |
+| RMSE | 8.73 | 6.99 | B |
+| MAPE | 4.61% | 3.75% | B |
+| MASE | 1.18 | 0.97 | B |
+| Bias | −1.00 | −1.23 | A (closer to 0) |
+
+All four accuracy metrics agree here. They stop agreeing when the shape of the errors changes. Suppose B's forecast for
+the first Saturday (actual 177) were 15 loaves lower than it is. Its MAE rises only to 6.82, still better than A's
+7.00, but its RMSE jumps to 9.30, now worse than A's 8.73. One extra miss of 15 adds just over 1 loaf to the average
+absolute miss (15 / 14), but its square dominates the squared errors. Push the miss to 20 and MAE turns to A as well,
+while MAPE still prefers B (4.55% against 4.61%): MAPE divides that Saturday miss by 177, a large number, so a miss on a
+busy day counts less than the same miss on a quiet one.
+
+### Choosing a metric
+
+- Cost proportional to the miss (lost margin per loaf): **MAE**.
+- Big misses much worse than small ones: **RMSE**.
+- Comparing across products of different sizes, or with zeros: **MASE** (or WAPE for a business total).
+- Talking to people who want a percentage, with no small or zero actuals: **MAPE**, with its caveats stated.
+- Always report **bias** alongside, and always the same metric for the model and the benchmarks.
+
+Lesson 10 adds one more family, quantile and interval scores, for forecasts that give a range instead of a single
+number.
+
+</Section>
+
+<Section kind="visual" title="Try it: make the metrics disagree">
+
+Forecaster A is seasonal naive (blue, dashed). Forecaster B is Holt–Winters (red). The slider makes B miss the first
+Saturday by an extra amount; the table shows which forecaster each metric prefers.
+
+<Experiment def={metricsDef} title="Metric explorer">
+  <FcMetrics />
+  <Readout title="Who wins" />
+</Experiment>
+
+Things to try:
+
+- **Miss 0.** Every accuracy metric prefers B.
+- **Miss 15.** MAE still prefers B, RMSE flips to A. One large miss is enough.
+- **Miss 20.** MAE and MASE flip to A too, but MAPE still prefers B: a miss on a big day is a small percentage.
+- **Rye loaf.** A slow seller with a day of 0 sales. MAPE is undefined (∞ for both), while MASE still ranks the weekday
+  pattern (0.61) far ahead of "always 3" (1.57). For the rye history the in-sample naive MAE happens to be exactly 1
+  loaf, so MASE equals MAE here.
+
+</Section>
+
+<Section kind="code" title="Every metric in a few lines">
+
+Seasonal naive against a weekday mean of the last four weeks, scored five ways:
+
+<PythonRunner example={metricsPy} title="metrics.py" />
+
+The explorer's comparison as code:
+
+<Experiment def={metricsDef} title="your settings as code" controls={false}>
+  <Code example={yourMetrics} title="settings.py" />
+</Experiment>
+
+</Section>
+
+<Section kind="mistakes" title="Metric mistakes">
+
+<CommonMistake
+  title="MAPE on series with zeros or tiny values"
+  wrong={'mape(rye_actual, rye_forecast)'}
+  error="ZeroDivisionError: division by zero"
+  cause="MAPE divides each miss by that day's actual, and the rye loaf had a day with 0 sales."
+  fix="Use MASE, or WAPE (total miss over total sales), for intermittent or small series."
+/>
+
+<CommonMistake
+  title="Averaging MAE across products of different sizes"
+  wrong="Mean MAE over all 2,000 products went down, so the new method is better."
+  error="(misconception) the average is dominated by the few products that sell thousands"
+  cause="MAE is in units; a big seller's misses are hundreds of times larger than a slow seller's."
+  fix="Average a scale-free measure such as MASE, or weight deliberately by revenue."
+/>
+
+<CommonMistake
+  title="Training with one loss and judging with another"
+  wrong="Train to minimise squared error, then pick the model by MAE."
+  error="(no error) the model aims at the mean, while the metric rewards the median"
+  cause="Each metric is minimised by a different forecast; for skewed demand they differ."
+  fix="Pick the metric from the decision first, then train and select with that same metric."
+/>
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={metricsExercise}>
+  Write MASE with a seasonal scale, and WAPE.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain of this lesson: an error metric squeezes many misses into one number, and **how** it squeezes decides which
+misses count. **MAE** averages misses as they are (and is minimised by the median); **RMSE** squares them first, so big
+misses dominate (and is minimised by the mean). **MAPE** divides by the actual, which makes it unit-free but undefined at
+zero, explosive near zero and biased toward low forecasts. **MASE** divides by the seasonal naive method's typical miss,
+which makes it unit-free, safe with zeros and directly comparable to the benchmark. **Bias** shows which way you miss.
+When metrics disagree, the shape of the errors is the story: one big miss splits MAE from RMSE. Choose the metric
+from what errors cost in your decision.
+
+A metric is only as honest as the test it is computed on. So far we scored one two-week period. The next lesson asks
+how to test a forecaster on many periods without ever letting it see the future.
+
+Next: [Backtesting](#/learn/forecast/evaluation/backtesting).
+
+</Section>

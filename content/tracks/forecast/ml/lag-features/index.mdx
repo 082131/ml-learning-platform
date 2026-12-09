@@ -1,0 +1,201 @@
+import { lagDef, lagPy, pandasCode, yourLags } from './code';
+import { lagExercise, questions } from './quiz';
+
+<Section kind="intuition" title="Turn the calendar into a spreadsheet">
+
+Everything so far used methods built specially for time series. But you already know a very general tool: supervised
+learning. Give a model a table of inputs and the right answer for each row, and it learns to predict the answer. Can we
+forecast that way?
+
+Yes, once the series is turned into a table. For each day, write down what you knew the evening before (yesterday's
+sales, the sales on the same weekday last week, which weekday it is) and, in the last column, what the day actually
+sold. Now each day is an ordinary row, and any regression model, from linear regression to gradient boosting, can
+learn "given what I knew last night, how much will sell tomorrow?"
+
+That opens a lot of doors: you can add any extra information you have (holidays, weather, promotions) as more columns,
+and use the powerful models from the ML track. It also opens two traps that do not exist with ordinary tables, and
+they are the real subject of this lesson: putting tomorrow's answer into tonight's row by accident, and forecasting
+more than one day ahead when the model expects yesterday's real value.
+
+</Section>
+
+<Section kind="technical" title="From a series to a table, and back to a forecast">
+
+### The big picture
+
+For each day t, build features **only from what is known before t** → train a regression on those rows (target =
+sales on t) → for tomorrow, compute tomorrow's features and predict → for further days, either feed predictions back in
+(**recursive**) or train one model per horizon (**direct**) → evaluate at the horizon you need, in time order.
+
+### Building the table
+
+A <Term id="lag-feature">lag feature</Term> is the target shifted down by k rows: lag 1 holds yesterday's sales, lag 7
+the same weekday last week (in pandas, `shift(k)`, the <Term id="lag-lead">lag</Term> from the Python track). The
+typical columns are:
+
+| Feature | Day t's value | Why it helps |
+| --- | --- | --- |
+| lag 1 | sales on t − 1 | recent level |
+| lag 7 | sales on t − 7 | the weekly pattern (lesson 3: autocorrelation 0.81 at lag 7) |
+| mean of the previous 7 days | average of t − 7 … t − 1 | a smoothed recent level, less noisy than lag 1 |
+| day of week | six 0/1 columns (Monday is the baseline) | the weekly pattern, known for any future date |
+| time index | t | the trend |
+
+Every lag of length k costs k rows: days 0 to 6 have no lag 7, so they cannot be training rows. With lag 1 and lag 7
+the bakery's 126 history days give 119 training rows.
+
+Fitting ordinary least squares (see [Linear regression](#/learn/ml/classical/linear-regression)) on lag 1 and lag 7
+gives
+
+$$
+\widehat{\text{sales}}_t = 9.48 + 0.141 \times \text{lag}_1 + 0.799 \times \text{lag}_7
+$$
+
+The model put most of its weight on last week's same day, as the autocorrelations predicted, and a little on
+yesterday.
+
+### Trap 1: look-ahead leakage
+
+The rule for every column is: **could I compute this value on the evening before day t?** A feature that breaks this
+rule is <Term id="look-ahead-leakage">look-ahead leakage</Term>. The classic example is a rolling mean computed without
+shifting first. In pandas, `df["sales"].rolling(3).mean()` gives each row the average of the 3 days **ending on that
+row**, so day t's feature contains day t's own sales: a third of the answer is in the question. The correct version is
+`df["sales"].shift(1).rolling(3).mean()`, a <Term id="rolling-window">rolling window</Term> that ends the day before.
+
+How much does the leak flatter a model? With the leaky 3-day mean and weekday columns, the one-day-ahead test MAE is
+4.06 loaves, better than every honest model in this track. The fitted coefficient on the leaky mean is about 1.0, so
+the model has learned, in effect, "today ≈ 3 × feature − the other two days": it reads the answer off the feature.
+In production the feature cannot even be computed, because today's sales are not known until tonight.
+
+Other common leaks: a centred moving average (lesson 2), statistics such as a store's mean computed over the whole
+dataset including the test period, and data that is "known" in the dataset but arrives later in reality (corrected
+sales figures, weather actuals instead of weather forecasts).
+
+### Trap 2: forecasting more than one day ahead
+
+A model that uses lag 1 needs yesterday's real sales. Tomorrow that is fine. But for the day after tomorrow, "yesterday"
+is tomorrow, which has not happened yet. Two strategies handle this:
+
+- <Term id="recursive-forecasting">Recursive</Term>: predict tomorrow, write the prediction in as if it were real, use
+  it as lag 1 for the next day, and so on. One model, but every error is fed into the next prediction, so errors
+  compound. After 7 days even lag 7 is a prediction.
+- <Term id="direct-forecasting">Direct</Term>: train a separate model for each horizon h, using only lags of at least h
+  (for 14 days ahead: lag 14 and older, plus calendar features). No feedback, but 14 models to train, and each has
+  less recent information.
+
+On the bakery, the lag-1 + lag-7 model scores 5.07 when it is told yesterday's real sales, but 6.91 when it forecasts
+the 14 test days recursively from day 126. The one-step number answers a question the decision may never ask. If
+flour is ordered two weeks ahead, 6.91 is the score that matters.
+
+### Calendar features: known in advance
+
+Features that depend only on the date, such as day of week, holidays and the time index, are known for any future
+day, so they cause neither trap. A regression on weekday columns and a time index alone scores 6.39 at every horizon,
+because nothing is fed back. Notice the number: it is exactly the test MAE of the fitted Holt–Winters (lesson 6) and
+SARIMA (lesson 7). All three describe the same structure: a straight trend plus a fixed weekly pattern.
+
+### Why use ML for forecasting at all?
+
+For one clean series, a regression on lags rarely beats Holt–Winters or SARIMA by much, and here it does not. The
+strength of the supervised framing is elsewhere: you can add **external information** (prices, promotions, weather
+forecasts, holidays, events) as columns, use **non-linear models** such as gradient-boosted trees that capture
+interactions ("rain hurts sales on Saturdays more"), and train **one model across many series**, which is the next
+lesson.
+
+</Section>
+
+<Section kind="visual" title="Try it: build a feature table and look for leaks">
+
+Switch feature columns on and off. The table shows the last four training rows; the leaky column turns red. The chart
+shows the test days predicted one day ahead or forecast 14 days ahead.
+
+<Experiment def={lagDef} title="Lag feature explorer">
+  <FcLags />
+  <Readout title="Lag regression" />
+</Experiment>
+
+Things to try:
+
+- **Lag 1 + lag 7, one day ahead:** 5.07. Switch to **14 days ahead (recursive)**: 6.91. Same model, harder question.
+- **Lag 1 only:** 12.07 one day ahead, 17.01 recursively. Yesterday alone cannot tell Monday from Saturday.
+- **Weekday + time index:** 6.39 in both modes. Nothing is fed back.
+- **Add the leaky 3-day mean (with weekday):** 4.06, the best score in the track, with a red leak warning. Switch to 14
+  days ahead: it cannot be computed at all.
+
+</Section>
+
+<Section kind="code" title="A lag regression from scratch, and lags in pandas">
+
+Least squares on lag 1 and lag 7, then one-step and recursive forecasts, in plain Python:
+
+<PythonRunner example={lagPy} title="lag_regression.py" />
+
+Lag, shifted rolling and leaky rolling columns in pandas (recorded output, pandas 3.0.5). Notice that the leaky mean on
+8 January equals the correct mean on 9 January: it is one day early.
+
+<Code example={pandasCode} title="lags.py" />
+
+The explorer's feature set:
+
+<Experiment def={lagDef} title="your settings as code" controls={false}>
+  <Code example={yourLags} title="settings.py" />
+</Experiment>
+
+</Section>
+
+<Section kind="mistakes" title="Lag feature mistakes">
+
+<CommonMistake
+  title="Rolling features without shift"
+  wrong={'df["roll3"] = df["sales"].rolling(3).mean()'}
+  error="(no error) one-day-ahead MAE 4.06, better than any honest model, and the feature is unavailable in production"
+  cause="The window ends on the row's own day, so the feature contains the target."
+  fix={'df["roll3"] = df["sales"].shift(1).rolling(3).mean()'}
+/>
+
+<CommonMistake
+  title="Reporting the one-step score for a multi-step decision"
+  wrong="Validation MAE (one day ahead) 5.07, so the two-week flour plan will be about 5 loaves off a day."
+  error="(misconception) 14 days ahead the same model scores 6.91"
+  cause="One-step evaluation feeds in real lag values that do not exist further ahead."
+  fix="Evaluate recursively (or directly) at the horizon the decision uses."
+/>
+
+<CommonMistake
+  title="Filling missing lags with zeros"
+  wrong={'df = df.fillna(0)   # the first 7 rows have no lag 7'}
+  error="(no error) the model learns that sales can follow a lag of 0, which never happens"
+  cause="Rows without history are not real examples."
+  fix="Drop the first max-lag rows (dropna on the feature columns)."
+/>
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={lagExercise}>
+  Build a lag-feature table without leakage.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain of this lesson: forecasting becomes ordinary supervised learning once each day is a row of features that
+were **known the evening before** (lags, shifted rolling means, calendar columns) and its sales are the target. The
+fitted model for the bakery leans on lag 7, as the autocorrelations predicted. Two traps come with the table. **Leakage**:
+an unshifted rolling mean contains the target and produces a too-good score (4.06) for a model that cannot run in
+production. **Horizon**: lags must be fed back for multi-step forecasts (**recursive**, errors compound: 5.07 becomes
+6.91) or replaced by older lags (**direct**). **Calendar features** avoid both, because they are known in advance.
+
+The real power of the table framing is that one model can learn from many series at once. That is next.
+
+Next: [Global models and deep learning](#/learn/forecast/ml/global-models).
+
+</Section>
