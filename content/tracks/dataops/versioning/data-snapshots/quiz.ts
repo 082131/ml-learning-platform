@@ -145,6 +145,63 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'cow-escape',
+    type: 'numeric',
+    prompt:
+      'A table has 200 files of equal size. 200 rows are updated at random under copy-on-write. Using (1 − F/N)^u, about how many files are rewritten? (whole number)',
+    answer: 127,
+    tolerance: 1,
+    hint: 'F/N = 1/200. Compute the chance a file escapes all 200 updates, then count the files that do not.',
+    explain:
+      '(1 − 1/200)^200 ≈ 0.367, so about 36.7% of files are untouched and about 127 of 200 are rewritten, though only 200 rows changed.',
+  },
+  {
+    id: 'who-pays',
+    type: 'choice',
+    prompt:
+      'A feature table receives small corrections every few minutes and is read once a night by a training job. Which write strategy fits, and why?',
+    options: [
+      {
+        text: 'Merge-on-read: the frequent writes stay small, and the single nightly read (or a compaction before it) pays the cost of merging.',
+        correct: true,
+        explain: 'Copy-on-write makes writers pay and readers cheap; merge-on-read the reverse. Here writes are frequent and reads rare.',
+      },
+      {
+        text: 'Copy-on-write, because it always stores less.',
+        correct: false,
+        explain: 'For scattered small updates copy-on-write stores far more: it rewrites every touched file in full.',
+      },
+      {
+        text: 'Either, because both write only the changed rows.',
+        correct: false,
+        explain: 'Only merge-on-read writes just the changed rows; copy-on-write rewrites whole files.',
+      },
+    ],
+  },
+  {
+    id: 'retention-tradeoff',
+    type: 'choice',
+    prompt:
+      'A team sets snapshot retention to 7 days to save storage. Three weeks later they need to reproduce a model trained a month ago. What happens?',
+    options: [
+      {
+        text: 'They cannot, unless that version was pinned: once its snapshot expired, the files only it used were deleted.',
+        correct: true,
+        explain: 'Time travel reaches only as far as retention keeps files. Pin or tag the versions models were trained on.',
+      },
+      {
+        text: 'Time travel rebuilds the old version from the current files.',
+        correct: false,
+        explain: 'Time travel reads old file lists; it cannot recreate files that were deleted.',
+      },
+      {
+        text: 'Nothing is lost, because table formats never delete files.',
+        correct: false,
+        explain: 'Files are immutable while referenced, but expiring snapshots (VACUUM, expire_snapshots) does delete unreferenced ones.',
+      },
+    ],
+  },
 ];
 
 export const manifestExercise: Exercise = {

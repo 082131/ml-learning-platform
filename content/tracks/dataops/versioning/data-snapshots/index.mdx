@@ -12,6 +12,18 @@ lesson](#/learn/ml/practice/versioning) showed how content hashes identify a dat
 table formats and data version control keep hundreds of versions of a large dataset without storing hundreds of
 copies, what each new version costs, and how branches let you change data safely.
 
+**Why we need this.** Every lesson so far in this track changes data: labels get corrected, bad batches are blocked,
+new rows arrive. Each change is an improvement, and each one also destroys the previous state unless something keeps
+it. Without versions you cannot reproduce a model, explain an old prediction, compare two training sets, or undo a
+bad relabeling. Keeping a full copy per change would be simple, and for large tables ruinously expensive.
+
+**The chain of this lesson.** We start from the idea that makes cheap versions possible: data lives in files that are
+never changed, and a version is just a list of those files, so versions share everything they have in common. The
+cost of a new version is then the files it has to write, which depends on how updates are written: copy-on-write or
+merge-on-read. We work out why scattered updates are so expensive under copy-on-write. Keeping old file lists gives
+time travel, writable lines of versions give branches, and for plain files DVC applies the same idea with content
+hashes.
+
 </Section>
 
 <Section kind="technical" title="Snapshots, copy-on-write, merge-on-read and branches">
@@ -32,10 +44,27 @@ With $N$ rows in files of $F$ rows, and $u$ rows updated at random, the chance a
 $(1 - F/N)^u$. For $N = 100{,}000$, $F = 1{,}000$ and $u = 1{,}000$ that is $0.99^{1000} \approx 0.00004$: every file is
 rewritten. The same 1,000 rows in one block touch 1 or 2 files.
 
+Where does that formula come from? A table of $N$ rows in files of $F$ rows has $N/F$ files, so a randomly chosen row
+lands in a particular file with probability $F/N$, here $1/100$. That file stays untouched only if *every one* of the
+$u$ updated rows lands elsewhere, which has probability $(1 - F/N)^u$. Each update is a small chance of hitting the
+file, but with a thousand of them the chances of escaping all of them multiply down to almost nothing. With 100 random
+updates the formula gives $0.99^{100} \approx 0.37$, so about 63 of 100 files are rewritten, close to the 62.8 the
+experiment counts.
+
+Keep *copy-on-write* and *merge-on-read* apart by asking who pays. Copy-on-write makes the writer pay: rewrite whole
+files now so that every reader later sees plain, complete files. Merge-on-read makes the readers pay: write only the
+changed rows now, and every query has to combine them with the base files until compaction cleans up. A table updated
+rarely and read constantly favours the first; a table updated constantly and read in batches favours the second.
+
 **Time travel.** Because old snapshots keep their file lists, you can query a table as of a version or time:
 <Term id="time-travel">time travel</Term>. Old files are removed only when snapshots expire (`VACUUM` in Delta Lake,
 `expire_snapshots` in Iceberg), so the <Term id="snapshot-retention">retention period</Term> decides how far back you can
 go.
+
+Why do snapshots expire at all? Because every old version pins files that newer versions no longer use. A table
+rewritten in full ten times holds eleven tables' worth of files until the old snapshots expire. Retention is therefore
+a trade-off between how far back you can reproduce and how much storage you pay for, and, as the privacy lesson will
+show, how long deleted personal data actually lingers.
 
 **Branches.** A <Term id="data-branch">data branch</Term> is a named, writable line of snapshots that starts from an
 existing one and shares its files. A relabeling job can write to a branch, be validated there, and be merged into the
@@ -65,6 +94,11 @@ Things to try:
   it rewrites all 10 files.
 - **Files of 10,000 rows, one block of 100:** 1 file per version but 10,000 rows each time, 2.00×. Bigger files make
   every touched file more expensive.
+
+Read the default as arithmetic. The table holds 100,000 rows. Ten versions under copy-on-write each rewrite all
+100,000, so storage ends at $1 + 10 = 11$ tables. Under merge-on-read each version writes only its 1,000 changed rows,
+1% of the table, so storage ends at $1 + 10 \cdot 0.01 = 1.10$ tables. Same updates, ten times the storage, purely from
+how they were written.
 
 </Section>
 
@@ -162,6 +196,16 @@ whose input hashes changed and records them in `dvc.lock`:
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: a model can only be reproduced if the exact data it trained on can be rebuilt, so every
+state of a dataset needs an address. Table formats make that cheap by never changing data files: a version is a list
+of files, and versions share the files they have in common, so a new version costs only what it writes. Under
+copy-on-write that is every file holding a changed row, which for scattered updates is nearly every file, because the
+chance of a file escaping all updates shrinks fast; under merge-on-read it is only the changed rows, paid back at read
+time until compaction. Old file lists give time travel within the retention period, branches let a risky change be
+validated before it reaches the main line, and DVC applies the same content-hash idea to files and pipelines.
+
+In short:
+
 
 - A table version is a list of immutable files; versions share unchanged files, so a version costs what it rewrites.
 - Copy-on-write rewrites every touched file: 1,000 scattered updates rewrote the whole table, the same 1,000 rows in
