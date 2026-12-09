@@ -15,6 +15,17 @@ each conversation grows. Combined with <Term id="continuous-batching">continuous
 serve many users at once. This lesson measures how much that matters, then deploys an LLM on Kubernetes with
 <Term id="kserve">KServe</Term>.
 
+**Why we need this.** The llama.cpp lesson served one user well. A product serves hundreds at once, and then a
+different limit appears: not the memory for the weights, which are shared, but the memory for every conversation's
+KV cache. How a server hands out that memory decides whether one GPU serves 16 users or more than 100, which is the
+difference between a service that pays for itself and one that does not.
+
+**The chain of this lesson.** We start with the simple way of allocating KV memory, reserving the maximum length for
+each sequence, and measure how much of it sits empty. Paging fixes that by handing out small blocks as sequences
+grow, so each sequence wastes less than one block. Continuous batching then keeps the GPU busy by refilling finished
+slots after every step. Next we see how vLLM decides how many blocks it has, and finally place the engine in a
+three-layer stack (engine, model server, platform) and deploy it with KServe on Kubernetes.
+
 </Section>
 
 <Section kind="technical" title="Paged KV cache, continuous batching, and the serving stack">
@@ -25,15 +36,31 @@ so a reservation of 8,192 tokens is 1 GiB. With 16 GiB for the KV cache, 16 sequ
 only ever uses a few hundred tokens. The unused part of each reservation is
 <Term id="internal-fragmentation">internal fragmentation</Term>.
 
+Why is the waste so large? The reservation has to cover the longest answer the server allows, while most answers are
+far shorter. In the experiment the requests average roughly 1,100 to 1,200 tokens, so a reservation of 8,192 holds
+real tokens in only about one seventh of its space, which is the 14.3% the experiment reports. The rest is memory no
+other conversation can use.
+
 **Paging.** vLLM splits KV memory into blocks of `block_size` tokens (16 by default). Each sequence has a *block
 table* listing its blocks, which need not be next to each other; the attention kernel follows the table. A
 sequence of $n$ tokens holds $\lceil n / 16 \rceil$ blocks, so it wastes less than one block. The same 16 GiB is
 8,192 blocks, enough for far more sequences. Blocks can also be shared: requests with the same system prompt can
 point to the same prefix blocks (*prefix caching*).
 
+Work out why paging fits about 117 sequences. 16 GiB at 128 KiB per token holds $16 \cdot 2^{30} / 131{,}072 = 131{,}072$
+tokens, as 8,192 blocks of 16. If sequences average a little over 1,100 tokens, about $131{,}072 / 1{,}120 \approx 117$ of
+them fit. Each wastes on average half a block, about 8 tokens, under 1% of its length, which is why 99.3% of the
+memory holds real tokens. Paging did not make anything smaller; it stopped reserving what was never used.
+
 **Continuous batching.** The scheduler runs one generation step for every active sequence, then removes the
 finished ones and admits waiting ones whose first blocks fit. Short answers no longer wait for long ones. If
 memory runs out mid-generation, it *preempts* a sequence (frees its blocks and recomputes them later).
+
+Keep *paging* and *continuous batching* apart: one solves memory, the other time. Paging decides how many sequences
+can be *held* at once, by not wasting KV memory. Continuous batching decides how well the GPU is *kept busy*, by
+replacing finished sequences after every step instead of waiting for a whole batch to end. Paging without continuous
+batching holds many sequences but still idles while the longest one finishes; continuous batching without paging
+refills quickly but has few slots to refill. Together they multiply concurrency.
 
 **How vLLM sizes the pool.** At start-up it takes `--gpu-memory-utilization` (0.9 by default) of the GPU's memory,
 loads the weights, measures the peak working memory of a forward pass, and turns everything left into KV blocks.
@@ -49,6 +76,12 @@ Its log reports the result as the number of blocks and the maximum concurrency f
 
 Models too large for one GPU are split with <Term id="tensor-parallelism">tensor parallelism</Term>
 (`--tensor-parallel-size`), which needs fast links between GPUs because they exchange results in every layer.
+
+Why does the pool size depend on `--gpu-memory-utilization` and the weights? The KV blocks are simply what is left.
+On an 80 GiB GPU at 0.9, vLLM may use 72 GiB; Llama 3.1 8B's weights take about 15 GiB of that, working memory a
+few more, and the remainder becomes blocks. Quantizing the weights to 4 bits would free about 11 GiB, all of which
+turns into more KV blocks and so more concurrent conversations, which connects the quantization lesson to
+concurrency, not only to fitting the model.
 
 <Callout kind="simplification">
   The experiment admits requests in order and lets none of them finish, which isolates the memory question. A
@@ -161,6 +194,16 @@ of waiting requests. vLLM exposes these on its `/metrics` endpoint, and they are
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: when many users share one GPU, the limit becomes KV-cache memory, one cache per
+conversation. Reserving the maximum length for each sequence leaves most of that memory empty, because most answers
+are short. Paging hands out 16-token blocks as sequences grow, so each wastes less than one block and the same memory
+holds several times more conversations; continuous batching refills finished slots after every step so the GPU stays
+busy. vLLM turns whatever is left after the weights and working memory into blocks, so smaller weights mean more
+conversations. The engine sits inside a model server and a platform, and KServe packages all three as one
+Kubernetes object with autoscaling and rollouts.
+
+In short:
+
 
 - Contiguous KV allocation reserves `max_model_len` per sequence and wastes most of it; paging allocates 16-token
   blocks as sequences grow and wastes less than one block each.
