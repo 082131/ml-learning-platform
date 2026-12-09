@@ -50,6 +50,63 @@ export const questions: QuizQuestion[] = [
     hint: 'Hours 14 to 17 are in range, each with minutes 0, 15, 30, 45. 14:00 itself is excluded.',
     explain: 'Hours 14, 15, 16, 17 give 16 times; excluding 14:00 leaves 15 (the last is 17:45). 18:00 is outside 9-17.',
   },
+  {
+    id: 'runs-per-day',
+    type: 'numeric',
+    prompt:
+      'How many times a day does "*/20 8-11 * * *" run?',
+    answer: 12,
+    tolerance: 0,
+    hint: 'Count the matching minutes per hour, then the matching hours (8-11 includes both ends).',
+    explain:
+      '*/20 matches minutes 0, 20 and 40 (3 per hour); 8-11 is hours 8, 9, 10 and 11 (4 hours). 3 × 4 = 12 runs, the last at 11:40.',
+  },
+  {
+    id: 'heartbeat-vs-failure',
+    type: 'choice',
+    prompt:
+      'A nightly job has a failure alert on non-zero exit codes. Someone breaks the crontab line with a typo, and the job stops starting. When does the team find out?',
+    options: [
+      {
+        text: 'Only when someone notices stale output, because a job that never starts never exits non-zero; a heartbeat monitor would alert the first morning the "done" ping is missing.',
+        correct: true,
+        explain: 'Failure alerts need the job to run; heartbeats catch silence.',
+      },
+      {
+        text: 'The next morning, from the failure alert.',
+        correct: false,
+        explain: 'There is no failed run to alert on: the job never started.',
+      },
+      {
+        text: 'Immediately, because cron rejects the crontab.',
+        correct: false,
+        explain: 'Many typos produce a valid but different schedule (or one that never matches), which cron accepts silently.',
+      },
+    ],
+  },
+  {
+    id: 'friday-13',
+    type: 'choice',
+    prompt:
+      'You want a job only on Friday the 13th and write "0 9 13 * 5". Roughly how often does it run in a year, and what is the safer way?',
+    options: [
+      {
+        text: 'About 62 times (every Friday plus every 13th), because two restricted day fields are ORed; restrict one field (say 0 9 13 * *) and check the weekday inside the script.',
+        correct: true,
+        explain: 'The OR rule makes the intuitive reading wrong. Keep the day logic in code where it is explicit.',
+      },
+      {
+        text: 'Once or twice, exactly as intended.',
+        correct: false,
+        explain: 'That would need AND; cron uses OR when both day fields are restricted.',
+      },
+      {
+        text: 'Never, because cron rejects two day fields.',
+        correct: false,
+        explain: 'The expression is valid; it just means something different from what it seems.',
+      },
+    ],
+  },
 ];
 
 export const cronExercise: Exercise = {
