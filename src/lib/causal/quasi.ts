@@ -65,16 +65,54 @@ export function didExperiment(id: string): ExperimentDef<DidState, DidResult> {
     id,
     initial: { effect: 6, gap: 15, trendDiff: 0 },
     controls: [
-      { kind: 'slider', id: 'effect', label: 'True effect of the launch (orders a day)', min: -10, max: 20, step: 1, get: (s) => s.effect, set: (s, v) => ({ ...s, effect: v }), format: (v) => signed(v, 0) },
-      { kind: 'slider', id: 'gap', label: 'Treated city starts higher by', min: -30, max: 30, step: 5, get: (s) => s.gap, set: (s, v) => ({ ...s, gap: v }), format: (v) => signed(v, 0) },
-      { kind: 'slider', id: 'trendDiff', label: 'Extra weekly growth in the treated city', min: -3, max: 3, step: 0.5, get: (s) => s.trendDiff, set: (s, v) => ({ ...s, trendDiff: v }), format: (v) => `${signed(v, 1)} a week` },
+      {
+        kind: 'slider',
+        id: 'effect',
+        label: 'True effect of the launch (orders a day)',
+        min: -10,
+        max: 20,
+        step: 1,
+        get: (s) => s.effect,
+        set: (s, v) => ({ ...s, effect: v }),
+        format: (v) => signed(v, 0),
+      },
+      {
+        kind: 'slider',
+        id: 'gap',
+        label: 'Treated city starts higher by',
+        min: -30,
+        max: 30,
+        step: 5,
+        get: (s) => s.gap,
+        set: (s, v) => ({ ...s, gap: v }),
+        format: (v) => signed(v, 0),
+      },
+      {
+        kind: 'slider',
+        id: 'trendDiff',
+        label: 'Extra weekly growth in the treated city',
+        min: -3,
+        max: 3,
+        step: 0.5,
+        get: (s) => s.trendDiff,
+        set: (s, v) => ({ ...s, trendDiff: v }),
+        format: (v) => `${signed(v, 1)} a week`,
+      },
     ],
     compute: didResult,
     readout: (s, r) => [
       { label: 'Before vs after, treated city only', value: signed(r.beforeAfter) },
       { label: 'Treated vs control, after only', value: signed(r.afterOnly) },
-      { label: 'Difference-in-differences', value: signed(r.did), status: Math.abs(r.did - s.effect) < 1e-9 ? 'ok' : 'error' },
-      { label: 'Pre-launch growth gap (should be 0)', value: `${signed(r.preTrendGap)} a week`, status: Math.abs(r.preTrendGap) < 1e-9 ? 'ok' : 'error' },
+      {
+        label: 'Difference-in-differences',
+        value: signed(r.did),
+        status: Math.abs(r.did - s.effect) < 1e-9 ? 'ok' : 'error',
+      },
+      {
+        label: 'Pre-launch growth gap (should be 0)',
+        value: `${signed(r.preTrendGap)} a week`,
+        status: Math.abs(r.preTrendGap) < 1e-9 ? 'ok' : 'error',
+      },
     ],
   };
 }
@@ -109,14 +147,20 @@ export interface IvResult {
 export function ivResult(s: IvState): IvResult {
   const c = s.compliance / 100;
   const cells = [true, false].flatMap((motivated) =>
-    [0, 1].map((z) => ({ motivated, z, pT: (motivated ? IV_BASE_USE.motivated : IV_BASE_USE.other) + c * z, w: 0.25 })),
+    [0, 1].map((z) => ({
+      motivated,
+      z,
+      pT: (motivated ? IV_BASE_USE.motivated : IV_BASE_USE.other) + c * z,
+      w: 0.25,
+    })),
   );
   const yOf = (motivated: boolean, t: number) => 10 + (motivated ? s.motivation : 0) + s.effect * t;
   // Naive comparison of users who did and did not use the planner, averaging over the four (motivation, email) cells.
   const tMass = cells.reduce((acc, k) => acc + k.w * k.pT, 0);
   const yT = cells.reduce((acc, k) => acc + k.w * k.pT * yOf(k.motivated, 1), 0) / tMass;
   const yC = cells.reduce((acc, k) => acc + k.w * (1 - k.pT) * yOf(k.motivated, 0), 0) / (1 - tMass);
-  const byZ = (z: number, f: (k: (typeof cells)[number]) => number) => cells.filter((k) => k.z === z).reduce((acc, k) => acc + 2 * k.w * f(k), 0);
+  const byZ = (z: number, f: (k: (typeof cells)[number]) => number) =>
+    cells.filter((k) => k.z === z).reduce((acc, k) => acc + 2 * k.w * f(k), 0);
   const ey = (k: (typeof cells)[number]) => k.pT * yOf(k.motivated, 1) + (1 - k.pT) * yOf(k.motivated, 0);
   const itt = byZ(1, ey) - byZ(0, ey);
   const firstStage = byZ(1, (k) => k.pT) - byZ(0, (k) => k.pT);
@@ -125,13 +169,18 @@ export function ivResult(s: IvState): IvResult {
   const replicates: number[] = [];
   let fSum = 0;
   for (let k = 0; k < IV_REPLICATES; k++) {
-    const sums = [{ n: 0, t: 0, y: 0 }, { n: 0, t: 0, y: 0 }];
+    const sums = [
+      { n: 0, t: 0, y: 0 },
+      { n: 0, t: 0, y: 0 },
+    ];
     for (let i = 0; i < IV_STUDY_SIZE; i++) {
       const motivated = r() < 0.5;
       const z = r() < 0.5 ? 1 : 0;
       const t = r() < (motivated ? IV_BASE_USE.motivated : IV_BASE_USE.other) + c * z ? 1 : 0;
       const g = sums[z]!;
-      g.n++, (g.t += t), (g.y += yOf(motivated, t) + 3 * normal(r));
+      g.n++;
+      g.t += t;
+      g.y += yOf(motivated, t) + 3 * normal(r);
     }
     const [a, b] = sums as [(typeof sums)[0], (typeof sums)[0]];
     const fs = b.t / b.n - a.t / a.n;
@@ -141,7 +190,15 @@ export function ivResult(s: IvState): IvResult {
     fSum += (fs / seFs) ** 2;
     replicates.push((b.y / b.n - a.y / a.n) / fs);
   }
-  return { naive: yT - yC, itt, firstStage, wald: itt / firstStage, replicates, replicateSd: sd(replicates), firstStageF: fSum / replicates.length };
+  return {
+    naive: yT - yC,
+    itt,
+    firstStage,
+    wald: itt / firstStage,
+    replicates,
+    replicateSd: sd(replicates),
+    firstStageF: fSum / replicates.length,
+  };
 }
 
 export function ivExperiment(id: string): ExperimentDef<IvState, IvResult> {
@@ -149,18 +206,63 @@ export function ivExperiment(id: string): ExperimentDef<IvState, IvResult> {
     id,
     initial: { compliance: 30, motivation: 6, effect: 2 },
     controls: [
-      { kind: 'slider', id: 'compliance', label: 'How much the email raises planner use (points)', min: 2, max: 50, step: 2, get: (s) => s.compliance, set: (s, v) => ({ ...s, compliance: v }), format: (v) => `+${v} pts` },
-      { kind: 'slider', id: 'motivation', label: 'Extra lessons motivated users complete anyway', min: 0, max: 10, step: 1, get: (s) => s.motivation, set: (s, v) => ({ ...s, motivation: v }), format: (v) => `+${v}` },
-      { kind: 'slider', id: 'effect', label: 'True effect of using the planner (lessons)', min: 0, max: 5, step: 0.5, get: (s) => s.effect, set: (s, v) => ({ ...s, effect: v }), format: (v) => `+${v}` },
+      {
+        kind: 'slider',
+        id: 'compliance',
+        label: 'How much the email raises planner use (points)',
+        min: 2,
+        max: 50,
+        step: 2,
+        get: (s) => s.compliance,
+        set: (s, v) => ({ ...s, compliance: v }),
+        format: (v) => `+${v} pts`,
+      },
+      {
+        kind: 'slider',
+        id: 'motivation',
+        label: 'Extra lessons motivated users complete anyway',
+        min: 0,
+        max: 10,
+        step: 1,
+        get: (s) => s.motivation,
+        set: (s, v) => ({ ...s, motivation: v }),
+        format: (v) => `+${v}`,
+      },
+      {
+        kind: 'slider',
+        id: 'effect',
+        label: 'True effect of using the planner (lessons)',
+        min: 0,
+        max: 5,
+        step: 0.5,
+        get: (s) => s.effect,
+        set: (s, v) => ({ ...s, effect: v }),
+        format: (v) => `+${v}`,
+      },
     ],
     compute: ivResult,
     readout: (s, r) => [
-      { label: 'Naive: users vs non-users', value: signed(r.naive), status: Math.abs(r.naive - s.effect) < 0.05 ? 'ok' : 'error' },
+      {
+        label: 'Naive: users vs non-users',
+        value: signed(r.naive),
+        status: Math.abs(r.naive - s.effect) < 0.05 ? 'ok' : 'error',
+      },
       { label: 'Email effect on lessons (ITT)', value: signed(r.itt, 3) },
       { label: 'Email effect on planner use (first stage)', value: signed(r.firstStage, 3) },
-      { label: 'IV estimate = ITT ÷ first stage', value: signed(r.wald), status: Math.abs(r.wald - s.effect) < 1e-9 ? 'ok' : 'error' },
-      { label: `Spread over ${IV_REPLICATES} studies of ${IV_STUDY_SIZE.toLocaleString('en-US')} (SD)`, value: r.replicateSd.toFixed(2) },
-      { label: 'First-stage F (rule of thumb: above 10)', value: r.firstStageF.toFixed(1), status: r.firstStageF >= 10 ? 'ok' : 'error' },
+      {
+        label: 'IV estimate = ITT ÷ first stage',
+        value: signed(r.wald),
+        status: Math.abs(r.wald - s.effect) < 1e-9 ? 'ok' : 'error',
+      },
+      {
+        label: `Spread over ${IV_REPLICATES} studies of ${IV_STUDY_SIZE.toLocaleString('en-US')} (SD)`,
+        value: r.replicateSd.toFixed(2),
+      },
+      {
+        label: 'First-stage F (rule of thumb: above 10)',
+        value: r.firstStageF.toFixed(1),
+        status: r.firstStageF >= 10 ? 'ok' : 'error',
+      },
     ],
   };
 }
@@ -187,7 +289,8 @@ export interface RddResult {
   right: { x: number; y: number }[];
 }
 
-const rddTruth = (x: number, s: Pick<RddState, 'curvature'>) => 20 + 0.5 * x + s.curvature * 0.01 * (x - 50) ** 2;
+const rddTruth = (x: number, s: Pick<RddState, 'curvature'>) =>
+  20 + 0.5 * x + s.curvature * 0.01 * (x - 50) ** 2;
 
 export function rddResult(s: RddState): RddResult {
   const r = seededRandom(70);
@@ -196,7 +299,8 @@ export function rddResult(s: RddState): RddResult {
     return { x, y: rddTruth(x, s) + (x >= RDD_CUTOFF ? s.jump : 0) + 5 * normal(r) };
   });
   const h = s.method === 'global' ? 100 : s.bandwidth;
-  const side = (right: boolean) => points.filter((p) => (right ? p.x >= RDD_CUTOFF : p.x < RDD_CUTOFF) && Math.abs(p.x - RDD_CUTOFF) <= h);
+  const side = (right: boolean) =>
+    points.filter((p) => (right ? p.x >= RDD_CUTOFF : p.x < RDD_CUTOFF) && Math.abs(p.x - RDD_CUTOFF) <= h);
   const L = side(false);
   const R = side(true);
   const lo = Math.max(0, RDD_CUTOFF - h);
@@ -205,12 +309,30 @@ export function rddResult(s: RddState): RddResult {
     const mL = mean(L.map((p) => p.y));
     const mR = mean(R.map((p) => p.y));
     const se = Math.sqrt(sd(L.map((p) => p.y)) ** 2 / L.length + sd(R.map((p) => p.y)) ** 2 / R.length);
-    return { points, estimate: mR - mL, se, used: L.length + R.length, left: [{ x: lo, y: mL }, { x: RDD_CUTOFF, y: mL }], right: [{ x: RDD_CUTOFF, y: mR }, { x: hi, y: mR }] };
+    return {
+      points,
+      estimate: mR - mL,
+      se,
+      used: L.length + R.length,
+      left: [
+        { x: lo, y: mL },
+        { x: RDD_CUTOFF, y: mL },
+      ],
+      right: [
+        { x: RDD_CUTOFF, y: mR },
+        { x: hi, y: mR },
+      ],
+    };
   }
-  const fit = (ps: typeof points) => ols(ps.map((p) => [1, p.x - RDD_CUTOFF]), ps.map((p) => p.y));
+  const fit = (ps: typeof points) =>
+    ols(
+      ps.map((p) => [1, p.x - RDD_CUTOFF]),
+      ps.map((p) => p.y),
+    );
   const fl = fit(L);
   const fr = fit(R);
-  const line = (f: typeof fl, a: number, b: number) => [a, b].map((x) => ({ x, y: f.coef[0]! + f.coef[1]! * (x - RDD_CUTOFF) }));
+  const line = (f: typeof fl, a: number, b: number) =>
+    [a, b].map((x) => ({ x, y: f.coef[0]! + f.coef[1]! * (x - RDD_CUTOFF) }));
   return {
     points,
     estimate: fr.coef[0]! - fl.coef[0]!,
@@ -226,9 +348,39 @@ export function rddExperiment(id: string): ExperimentDef<RddState, RddResult> {
     id,
     initial: { jump: 8, bandwidth: 15, curvature: 1, method: 'local' },
     controls: [
-      { kind: 'slider', id: 'jump', label: 'True effect of Gold status ($ a month)', min: 0, max: 15, step: 1, get: (s) => s.jump, set: (s, v) => ({ ...s, jump: v }), format: (v) => `+$${v}` },
-      { kind: 'slider', id: 'bandwidth', label: 'Bandwidth (points each side of 70)', min: 5, max: 70, step: 5, get: (s) => s.bandwidth, set: (s, v) => ({ ...s, bandwidth: v }), format: (v) => `±${v}` },
-      { kind: 'slider', id: 'curvature', label: 'How curved spending is in points', min: 0, max: 3, step: 0.5, get: (s) => s.curvature, set: (s, v) => ({ ...s, curvature: v }), format: (v) => v.toFixed(1) },
+      {
+        kind: 'slider',
+        id: 'jump',
+        label: 'True effect of Gold status ($ a month)',
+        min: 0,
+        max: 15,
+        step: 1,
+        get: (s) => s.jump,
+        set: (s, v) => ({ ...s, jump: v }),
+        format: (v) => `+$${v}`,
+      },
+      {
+        kind: 'slider',
+        id: 'bandwidth',
+        label: 'Bandwidth (points each side of 70)',
+        min: 5,
+        max: 70,
+        step: 5,
+        get: (s) => s.bandwidth,
+        set: (s, v) => ({ ...s, bandwidth: v }),
+        format: (v) => `±${v}`,
+      },
+      {
+        kind: 'slider',
+        id: 'curvature',
+        label: 'How curved spending is in points',
+        min: 0,
+        max: 3,
+        step: 0.5,
+        get: (s) => s.curvature,
+        set: (s, v) => ({ ...s, curvature: v }),
+        format: (v) => v.toFixed(1),
+      },
       {
         kind: 'select',
         id: 'method',
@@ -246,7 +398,11 @@ export function rddExperiment(id: string): ExperimentDef<RddState, RddResult> {
     readout: (s, r) => [
       { label: 'Estimated jump at 70', value: `${signed(r.estimate)} ± ${(1.96 * r.se).toFixed(2)}` },
       { label: 'True jump', value: signed(s.jump, 0) },
-      { label: 'Interval covers the truth?', value: Math.abs(r.estimate - s.jump) <= 1.96 * r.se ? 'yes' : 'no', status: Math.abs(r.estimate - s.jump) <= 1.96 * r.se ? 'ok' : 'error' },
+      {
+        label: 'Interval covers the truth?',
+        value: Math.abs(r.estimate - s.jump) <= 1.96 * r.se ? 'yes' : 'no',
+        status: Math.abs(r.estimate - s.jump) <= 1.96 * r.se ? 'ok' : 'error',
+      },
       { label: 'Customers used', value: `${r.used} of ${RDD_N}` },
     ],
   };

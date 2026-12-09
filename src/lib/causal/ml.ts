@@ -70,12 +70,14 @@ function target(budget: number, strategy: Strategy): Record<Segment['id'], numbe
   return out;
 }
 
-const incrementalOf = (t: Record<Segment['id'], number>) => SEGMENTS.reduce((acc, s) => acc + t[s.id] * (s.p1 - s.p0), 0);
+const incrementalOf = (t: Record<Segment['id'], number>) =>
+  SEGMENTS.reduce((acc, s) => acc + t[s.id] * (s.p1 - s.p0), 0);
 
 export function upliftResult(s: UpliftState): UpliftResult {
   const targeted = target(s.budget, s.strategy);
   const sleeping = SEGMENTS.find((x) => x.id === 'sleeping')!;
-  const curve = (st: Strategy) => Array.from({ length: 21 }, (_, i) => ({ x: 5 * i, y: incrementalOf(target(5 * i, st)) }));
+  const curve = (st: Strategy) =>
+    Array.from({ length: 21 }, (_, i) => ({ x: 5 * i, y: incrementalOf(target(5 * i, st)) }));
   return {
     targeted,
     incremental: incrementalOf(targeted),
@@ -96,14 +98,38 @@ export function upliftExperiment(id: string): ExperimentDef<UpliftState, UpliftR
     id,
     initial: { budget: 20, strategy: 'response' },
     controls: [
-      { kind: 'slider', id: 'budget', label: 'Customers who get a coupon (%)', min: 0, max: 100, step: 5, get: (s) => s.budget, set: (s, v) => ({ ...s, budget: v }), format: (v) => `${v}% (${((UPLIFT_CUSTOMERS * v) / 100).toLocaleString('en-US')})` },
-      { kind: 'select', id: 'strategy', label: 'Pick customers', options: (Object.keys(STRATEGY_LABEL) as Strategy[]).map((value) => ({ value, label: STRATEGY_LABEL[value] })), get: (s) => s.strategy, set: (s, v) => ({ ...s, strategy: v === 'random' || v === 'uplift' ? v : 'response' }) },
+      {
+        kind: 'slider',
+        id: 'budget',
+        label: 'Customers who get a coupon (%)',
+        min: 0,
+        max: 100,
+        step: 5,
+        get: (s) => s.budget,
+        set: (s, v) => ({ ...s, budget: v }),
+        format: (v) => `${v}% (${((UPLIFT_CUSTOMERS * v) / 100).toLocaleString('en-US')})`,
+      },
+      {
+        kind: 'select',
+        id: 'strategy',
+        label: 'Pick customers',
+        options: (Object.keys(STRATEGY_LABEL) as Strategy[]).map((value) => ({
+          value,
+          label: STRATEGY_LABEL[value],
+        })),
+        get: (s) => s.strategy,
+        set: (s, v) => ({ ...s, strategy: v === 'random' || v === 'uplift' ? v : 'response' }),
+      },
     ],
     compute: upliftResult,
     readout: (_s, r) => [
       { label: 'Extra purchases caused by the coupons', value: r.incremental.toFixed(0) },
       { label: 'Coupons to customers who buy anyway', value: r.wasted.toFixed(0) },
-      { label: 'Purchases lost among sleeping dogs', value: r.lost.toFixed(0), status: r.lost > 0 ? 'error' : 'ok' },
+      {
+        label: 'Purchases lost among sleeping dogs',
+        value: r.lost.toFixed(0),
+        status: r.lost > 0 ? 'error' : 'ok',
+      },
     ],
   };
 }
@@ -142,18 +168,45 @@ export function drStudy(s: DrState, seed: number) {
     return { x, t, y: 1 + 2 * x + 1.5 * x * x + s.effect * t + normal(r) };
   });
   const out = (x: number, t: number) => (s.outcomeModel === 'right' ? [1, t, x, x * x] : [1, t, x]);
-  const fit = ols(data.map((d) => out(d.x, d.t)), data.map((d) => d.y));
-  const mu1 = predict(data.map((d) => out(d.x, 1)), fit.coef);
-  const mu0 = predict(data.map((d) => out(d.x, 0)), fit.coef);
+  const fit = ols(
+    data.map((d) => out(d.x, d.t)),
+    data.map((d) => d.y),
+  );
+  const mu1 = predict(
+    data.map((d) => out(d.x, 1)),
+    fit.coef,
+  );
+  const mu0 = predict(
+    data.map((d) => out(d.x, 0)),
+    fit.coef,
+  );
   const ps = (x: number) => (s.propensityModel === 'right' ? [1, x, x * x] : [1, x]);
-  const w = logistic(data.map((d) => ps(d.x)), data.map((d) => d.t));
-  const e = data.map((d) => Math.min(0.99, Math.max(0.01, sigmoid(ps(d.x).reduce((acc, v, j) => acc + v * w[j]!, 0)))));
-  let sw1 = 0, sw0 = 0, sy1 = 0, sy0 = 0;
+  const w = logistic(
+    data.map((d) => ps(d.x)),
+    data.map((d) => d.t),
+  );
+  const e = data.map((d) =>
+    Math.min(0.99, Math.max(0.01, sigmoid(ps(d.x).reduce((acc, v, j) => acc + v * w[j]!, 0)))),
+  );
+  let sw1 = 0,
+    sw0 = 0,
+    sy1 = 0,
+    sy0 = 0;
   data.forEach((d, i) => {
-    if (d.t) (sw1 += 1 / e[i]!), (sy1 += d.y / e[i]!);
-    else (sw0 += 1 / (1 - e[i]!)), (sy0 += d.y / (1 - e[i]!));
+    if (d.t) {
+      sw1 += 1 / e[i]!;
+      sy1 += d.y / e[i]!;
+    } else {
+      sw0 += 1 / (1 - e[i]!);
+      sy0 += d.y / (1 - e[i]!);
+    }
   });
-  const aipw = mean(data.map((d, i) => mu1[i]! - mu0[i]! + (d.t * (d.y - mu1[i]!)) / e[i]! - ((1 - d.t) * (d.y - mu0[i]!)) / (1 - e[i]!)));
+  const aipw = mean(
+    data.map(
+      (d, i) =>
+        mu1[i]! - mu0[i]! + (d.t * (d.y - mu1[i]!)) / e[i]! - ((1 - d.t) * (d.y - mu0[i]!)) / (1 - e[i]!),
+    ),
+  );
   return { regression: fit.coef[1]!, ipw: sy1 / sw1 - sy0 / sw0, aipw };
 }
 
@@ -180,9 +233,33 @@ export function drExperiment(id: string): ExperimentDef<DrState, DrResult> {
     id,
     initial: { outcomeModel: 'wrong', propensityModel: 'right', effect: 2 },
     controls: [
-      { kind: 'select', id: 'outcomeModel', label: 'Outcome model', options: modelOptions, get: (s) => s.outcomeModel, set: (s, v) => ({ ...s, outcomeModel: v === 'right' ? 'right' : 'wrong' }) },
-      { kind: 'select', id: 'propensityModel', label: 'Propensity model', options: modelOptions, get: (s) => s.propensityModel, set: (s, v) => ({ ...s, propensityModel: v === 'right' ? 'right' : 'wrong' }) },
-      { kind: 'slider', id: 'effect', label: 'True effect', min: 0, max: 4, step: 0.5, get: (s) => s.effect, set: (s, v) => ({ ...s, effect: v }), format: (v) => `+${v}` },
+      {
+        kind: 'select',
+        id: 'outcomeModel',
+        label: 'Outcome model',
+        options: modelOptions,
+        get: (s) => s.outcomeModel,
+        set: (s, v) => ({ ...s, outcomeModel: v === 'right' ? 'right' : 'wrong' }),
+      },
+      {
+        kind: 'select',
+        id: 'propensityModel',
+        label: 'Propensity model',
+        options: modelOptions,
+        get: (s) => s.propensityModel,
+        set: (s, v) => ({ ...s, propensityModel: v === 'right' ? 'right' : 'wrong' }),
+      },
+      {
+        kind: 'slider',
+        id: 'effect',
+        label: 'True effect',
+        min: 0,
+        max: 4,
+        step: 0.5,
+        get: (s) => s.effect,
+        set: (s, v) => ({ ...s, effect: v }),
+        format: (v) => `+${v}`,
+      },
     ],
     compute: drResult,
     readout: (s, r) => [

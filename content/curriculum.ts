@@ -1094,4 +1094,65 @@ export const tracks: Track[] = [
       },
     ],
   },
+  {
+    id: 'causal',
+    title: 'Causal Inference',
+    code: 'T.18',
+    summary:
+      'How to tell whether X actually caused Y when you cannot (or did not) run a clean experiment: confounding, potential outcomes, causal graphs, why randomization works and how experiments break, stratification, regression adjustment and propensity scores, difference-in-differences, instrumental variables, regression discontinuity, uplift modeling and doubly robust estimation, ending with a full analysis checked by placebo tests.',
+    chapters: [
+      {
+        id: 'foundations',
+        title: 'Thinking causally',
+        level: 'beginner',
+        lessons: [
+          { id: 'causal/foundations/correlation-causation', status: 'written' },
+          { id: 'causal/foundations/potential-outcomes', status: 'written' },
+          { id: 'causal/foundations/causal-graphs', status: 'written' },
+        ],
+      },
+      {
+        id: 'experiments',
+        title: 'Experiments and their limits',
+        level: 'intermediate',
+        lessons: [{ id: 'causal/experiments/randomization', status: 'written' }],
+      },
+      {
+        id: 'adjustment',
+        title: 'Adjusting for confounders',
+        level: 'intermediate',
+        lessons: [
+          { id: 'causal/adjustment/stratification-simpson', status: 'outline' },
+          { id: 'causal/adjustment/regression-adjustment', status: 'outline' },
+          { id: 'causal/adjustment/propensity-scores', status: 'outline' },
+        ],
+      },
+      {
+        id: 'quasi',
+        title: 'Natural experiments',
+        level: 'advanced',
+        lessons: [
+          { id: 'causal/quasi/difference-in-differences', status: 'outline' },
+          { id: 'causal/quasi/instrumental-variables', status: 'outline' },
+          { id: 'causal/quasi/regression-discontinuity', status: 'outline' },
+        ],
+      },
+      {
+        id: 'ml',
+        title: 'Causal inference meets ML',
+        level: 'advanced',
+        lessons: [
+          { id: 'causal/ml/uplift-modeling', status: 'outline' },
+          { id: 'causal/ml/doubly-robust', status: 'outline' },
+        ],
+      },
+      {
+        id: 'capstone',
+        title: 'Capstone',
+        level: 'advanced',
+        project: 'causal/capstone/causal-analysis',
+        lessons: [{ id: 'causal/capstone/causal-analysis', status: 'outline' }],
+      },
+    ],
+  },
 ];

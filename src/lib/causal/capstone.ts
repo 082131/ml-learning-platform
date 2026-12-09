@@ -47,7 +47,13 @@ export type CapControls = 'none' | 'eng' | 'eng-device' | 'eng-device-later';
 export type CapMethod = 'regression' | 'ipw' | 'aipw';
 
 const covariates = (u: CapUnit, c: CapControls) =>
-  c === 'none' ? [] : c === 'eng' ? [u.engagement] : c === 'eng-device' ? [u.engagement, u.mobile] : [u.engagement, u.mobile, u.laterSessions];
+  c === 'none'
+    ? []
+    : c === 'eng'
+      ? [u.engagement]
+      : c === 'eng-device'
+        ? [u.engagement, u.mobile]
+        : [u.engagement, u.mobile, u.laterSessions];
 
 export interface Estimate {
   est: number;
@@ -55,26 +61,63 @@ export interface Estimate {
 }
 
 /** The effect of `t` on `y` with the chosen controls and estimator. */
-export function estimate(data: readonly CapUnit[], t: readonly number[], y: readonly number[], c: CapControls, m: CapMethod): Estimate {
+export function estimate(
+  data: readonly CapUnit[],
+  t: readonly number[],
+  y: readonly number[],
+  c: CapControls,
+  m: CapMethod,
+): Estimate {
   const X = data.map((u) => covariates(u, c));
   const outRows = (tv: (i: number) => number) => X.map((x, i) => [1, tv(i), ...x]);
-  const fit = ols(outRows((i) => t[i]!), y);
+  const fit = ols(
+    outRows((i) => t[i]!),
+    y,
+  );
   if (m === 'regression') return { est: fit.coef[1]!, se: fit.se[1]! };
-  const w = X[0]!.length ? logistic(X.map((x) => [1, ...x]), t) : [Math.log(mean(t) / (1 - mean(t)))];
-  const e = X.map((x) => Math.min(0.99, Math.max(0.01, sigmoid([1, ...x].reduce((acc, v, j) => acc + v * w[j]!, 0)))));
+  const w = X[0]!.length
+    ? logistic(
+        X.map((x) => [1, ...x]),
+        t,
+      )
+    : [Math.log(mean(t) / (1 - mean(t)))];
+  const e = X.map((x) =>
+    Math.min(0.99, Math.max(0.01, sigmoid([1, ...x].reduce((acc, v, j) => acc + v * w[j]!, 0)))),
+  );
   const n = data.length;
   if (m === 'ipw') {
-    let sw1 = 0, sw0 = 0, sy1 = 0, sy0 = 0;
-    t.forEach((ti, i) => (ti ? ((sw1 += 1 / e[i]!), (sy1 += y[i]! / e[i]!)) : ((sw0 += 1 / (1 - e[i]!)), (sy0 += y[i]! / (1 - e[i]!)))));
+    let sw1 = 0,
+      sw0 = 0,
+      sy1 = 0,
+      sy0 = 0;
+    t.forEach((ti, i) => {
+      if (ti) {
+        sw1 += 1 / e[i]!;
+        sy1 += y[i]! / e[i]!;
+      } else {
+        sw0 += 1 / (1 - e[i]!);
+        sy0 += y[i]! / (1 - e[i]!);
+      }
+    });
     const est = sy1 / sw1 - sy0 / sw0;
-    const m1 = sy1 / sw1, m0 = sy0 / sw0;
+    const m1 = sy1 / sw1,
+      m0 = sy0 / sw0;
     // Approximate SE from the influence function of the normalized (Hajek) weighting estimator.
     const psi = t.map((ti, i) => (ti * (y[i]! - m1)) / e[i]! - ((1 - ti) * (y[i]! - m0)) / (1 - e[i]!));
     return { est, se: sd(psi) / Math.sqrt(n) };
   }
-  const mu1 = predict(outRows(() => 1), fit.coef);
-  const mu0 = predict(outRows(() => 0), fit.coef);
-  const psi = t.map((ti, i) => mu1[i]! - mu0[i]! + (ti * (y[i]! - mu1[i]!)) / e[i]! - ((1 - ti) * (y[i]! - mu0[i]!)) / (1 - e[i]!));
+  const mu1 = predict(
+    outRows(() => 1),
+    fit.coef,
+  );
+  const mu0 = predict(
+    outRows(() => 0),
+    fit.coef,
+  );
+  const psi = t.map(
+    (ti, i) =>
+      mu1[i]! - mu0[i]! + (ti * (y[i]! - mu1[i]!)) / e[i]! - ((1 - ti) * (y[i]! - mu0[i]!)) / (1 - e[i]!),
+  );
   return { est: mean(psi), se: sd(psi) / Math.sqrt(n) };
 }
 
@@ -101,7 +144,13 @@ let cache: { data: CapUnit[]; shuffledT: number[] } | null = null;
 function dataset() {
   if (!cache) {
     const data = capData();
-    cache = { data, shuffledT: shuffled(data.map((u) => u.reminders), seededRandom(5)) };
+    cache = {
+      data,
+      shuffledT: shuffled(
+        data.map((u) => u.reminders),
+        seededRandom(5),
+      ),
+    };
   }
   return cache;
 }
@@ -109,17 +158,36 @@ function dataset() {
 export function capResult(s: CapState): CapResult {
   const { data, shuffledT } = dataset();
   const t = data.map((u) => u.reminders);
-  const main = estimate(data, t, data.map((u) => u.activeDays), s.controls, s.method);
+  const main = estimate(
+    data,
+    t,
+    data.map((u) => u.activeDays),
+    s.controls,
+    s.method,
+  );
   return {
     main,
-    placeboOutcome: estimate(data, t, data.map((u) => u.activeDaysBefore), s.controls, s.method),
-    placeboTreatment: estimate(data, shuffledT, data.map((u) => u.activeDays), s.controls, s.method),
+    placeboOutcome: estimate(
+      data,
+      t,
+      data.map((u) => u.activeDaysBefore),
+      s.controls,
+      s.method,
+    ),
+    placeboTreatment: estimate(
+      data,
+      shuffledT,
+      data.map((u) => u.activeDays),
+      s.controls,
+      s.method,
+    ),
     adjustedForHidden: main.est - s.hiddenGap * s.hiddenEffect,
     robustness: Math.max(0, main.est - 1.96 * main.se),
   };
 }
 
-const iv = (e: Estimate) => `${e.est.toFixed(2)} (95% CI ${(e.est - 1.96 * e.se).toFixed(2)} to ${(e.est + 1.96 * e.se).toFixed(2)})`;
+const iv = (e: Estimate) =>
+  `${e.est.toFixed(2)} (95% CI ${(e.est - 1.96 * e.se).toFixed(2)} to ${(e.est + 1.96 * e.se).toFixed(2)})`;
 const covers0 = (e: Estimate) => Math.abs(e.est) <= 1.96 * e.se;
 
 export const CONTROL_LABEL: Record<CapControls, string> = {
@@ -134,17 +202,70 @@ export function capExperiment(id: string): ExperimentDef<CapState, CapResult> {
     id,
     initial: { controls: 'none', method: 'regression', hiddenGap: 0, hiddenEffect: 0 },
     controls: [
-      { kind: 'select', id: 'controls', label: 'Control for', options: (Object.keys(CONTROL_LABEL) as CapControls[]).map((value) => ({ value, label: CONTROL_LABEL[value] })), get: (s) => s.controls, set: (s, v) => ({ ...s, controls: (v in CONTROL_LABEL ? v : 'none') as CapControls }) },
-      { kind: 'select', id: 'method', label: 'Estimator', options: [{ value: 'regression', label: 'regression adjustment' }, { value: 'ipw', label: 'inverse probability weighting' }, { value: 'aipw', label: 'doubly robust (AIPW)' }], get: (s) => s.method, set: (s, v) => ({ ...s, method: v === 'ipw' || v === 'aipw' ? v : 'regression' }) },
-      { kind: 'slider', id: 'hiddenGap', label: 'Hidden confounder: gap between groups (SD)', min: 0, max: 1, step: 0.1, get: (s) => s.hiddenGap, set: (s, v) => ({ ...s, hiddenGap: v }), format: (v) => v.toFixed(1) },
-      { kind: 'slider', id: 'hiddenEffect', label: 'Hidden confounder: active days per SD', min: 0, max: 3, step: 0.25, get: (s) => s.hiddenEffect, set: (s, v) => ({ ...s, hiddenEffect: v }), format: (v) => v.toFixed(2) },
+      {
+        kind: 'select',
+        id: 'controls',
+        label: 'Control for',
+        options: (Object.keys(CONTROL_LABEL) as CapControls[]).map((value) => ({
+          value,
+          label: CONTROL_LABEL[value],
+        })),
+        get: (s) => s.controls,
+        set: (s, v) => ({ ...s, controls: (v in CONTROL_LABEL ? v : 'none') as CapControls }),
+      },
+      {
+        kind: 'select',
+        id: 'method',
+        label: 'Estimator',
+        options: [
+          { value: 'regression', label: 'regression adjustment' },
+          { value: 'ipw', label: 'inverse probability weighting' },
+          { value: 'aipw', label: 'doubly robust (AIPW)' },
+        ],
+        get: (s) => s.method,
+        set: (s, v) => ({ ...s, method: v === 'ipw' || v === 'aipw' ? v : 'regression' }),
+      },
+      {
+        kind: 'slider',
+        id: 'hiddenGap',
+        label: 'Hidden confounder: gap between groups (SD)',
+        min: 0,
+        max: 1,
+        step: 0.1,
+        get: (s) => s.hiddenGap,
+        set: (s, v) => ({ ...s, hiddenGap: v }),
+        format: (v) => v.toFixed(1),
+      },
+      {
+        kind: 'slider',
+        id: 'hiddenEffect',
+        label: 'Hidden confounder: active days per SD',
+        min: 0,
+        max: 3,
+        step: 0.25,
+        get: (s) => s.hiddenEffect,
+        set: (s, v) => ({ ...s, hiddenEffect: v }),
+        format: (v) => v.toFixed(2),
+      },
     ],
     compute: capResult,
     readout: (_s, r) => [
       { label: 'Effect on active days', value: iv(r.main) },
-      { label: 'Placebo: effect on days BEFORE launch', value: iv(r.placeboOutcome), status: covers0(r.placeboOutcome) ? 'ok' : 'error' },
-      { label: 'Placebo: shuffled treatment', value: iv(r.placeboTreatment), status: covers0(r.placeboTreatment) ? 'ok' : 'error' },
-      { label: 'After a hidden confounder of this size', value: r.adjustedForHidden.toFixed(2), status: r.adjustedForHidden > 0 ? 'ok' : 'error' },
+      {
+        label: 'Placebo: effect on days BEFORE launch',
+        value: iv(r.placeboOutcome),
+        status: covers0(r.placeboOutcome) ? 'ok' : 'error',
+      },
+      {
+        label: 'Placebo: shuffled treatment',
+        value: iv(r.placeboTreatment),
+        status: covers0(r.placeboTreatment) ? 'ok' : 'error',
+      },
+      {
+        label: 'After a hidden confounder of this size',
+        value: r.adjustedForHidden.toFixed(2),
+        status: r.adjustedForHidden > 0 ? 'ok' : 'error',
+      },
       { label: 'Bias (gap × effect) that would reach CI lower end 0', value: r.robustness.toFixed(2) },
     ],
   };

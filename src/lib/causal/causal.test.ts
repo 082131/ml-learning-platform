@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { allPaths, covariance, pathLabel, pathStatus, regressionCoef, totalEffect, type CausalGraph } from './graph';
+import {
+  allPaths,
+  covariance,
+  pathLabel,
+  pathStatus,
+  regressionCoef,
+  totalEffect,
+  type CausalGraph,
+} from './graph';
 import { inverse, logistic, ols, solve } from './linalg';
 import { allBalancedNaive, confoundResult, dagResult, PO_ASSIGNMENTS, poResult } from './foundations';
 import { balanceResult, spillResult } from './randomization';
@@ -11,11 +19,34 @@ import { capResult, CAP_TRUE_EFFECT } from './capstone';
 describe('linear algebra', () => {
   it('solves a 2×2 system worked by hand', () => {
     // 2x + y = 5, x + 3y = 10  →  x = 1, y = 3
-    expect(solve([[2, 1], [1, 3]], [5, 10]).map((v) => +v.toFixed(12))).toEqual([1, 3]);
-    expect(inverse([[2, 0], [0, 4]])).toEqual([[0.5, 0], [0, 0.25]]);
+    expect(
+      solve(
+        [
+          [2, 1],
+          [1, 3],
+        ],
+        [5, 10],
+      ).map((v) => +v.toFixed(12)),
+    ).toEqual([1, 3]);
+    expect(
+      inverse([
+        [2, 0],
+        [0, 4],
+      ]),
+    ).toEqual([
+      [0.5, 0],
+      [0, 0.25],
+    ]);
   });
   it('fits a line exactly through collinear points', () => {
-    const f = ols([[1, 0], [1, 1], [1, 2]], [1, 3, 5]);
+    const f = ols(
+      [
+        [1, 0],
+        [1, 1],
+        [1, 2],
+      ],
+      [1, 3, 5],
+    );
     expect(f.coef.map((v) => +v.toFixed(10))).toEqual([1, 2]);
   });
   it('recovers logistic coefficients from a large balanced design', () => {
@@ -23,7 +54,10 @@ describe('linear algebra', () => {
     const X: number[][] = [];
     const t: number[] = [];
     const add = (x: number, p: number) => {
-      for (let i = 0; i < 1000; i++) X.push([1, x]), t.push(i < Math.round(1000 * p) ? 1 : 0);
+      for (let i = 0; i < 1000; i++) {
+        X.push([1, x]);
+        t.push(i < Math.round(1000 * p) ? 1 : 0);
+      }
     };
     add(0, 1 / (1 + Math.exp(1)));
     add(1, 1 / (1 + Math.exp(-1)));
@@ -35,7 +69,14 @@ describe('linear algebra', () => {
 
 describe('causal graphs', () => {
   // E → T, E → Y, T → Y: the textbook confounder.
-  const g: CausalGraph = { nodes: ['E', 'T', 'Y'], edges: [{ from: 'E', to: 'T', coef: 0.5 }, { from: 'E', to: 'Y', coef: 2 }, { from: 'T', to: 'Y', coef: 1 }] };
+  const g: CausalGraph = {
+    nodes: ['E', 'T', 'Y'],
+    edges: [
+      { from: 'E', to: 'T', coef: 0.5 },
+      { from: 'E', to: 'Y', coef: 2 },
+      { from: 'T', to: 'Y', coef: 1 },
+    ],
+  };
   it('computes the implied covariances by hand', () => {
     const S = covariance(g);
     expect(S[1]![1]).toBeCloseTo(1.25); // Var(T) = 0.5² + 1
@@ -53,7 +94,13 @@ describe('causal graphs', () => {
     expect(paths).toContainEqual(['T → Y', 'causal']);
   });
   it('a collider blocks a path until it is controlled', () => {
-    const c: CausalGraph = { nodes: ['T', 'Y', 'S'], edges: [{ from: 'T', to: 'S', coef: 1 }, { from: 'Y', to: 'S', coef: 1 }] };
+    const c: CausalGraph = {
+      nodes: ['T', 'Y', 'S'],
+      edges: [
+        { from: 'T', to: 'S', coef: 1 },
+        { from: 'Y', to: 'S', coef: 1 },
+      ],
+    };
     const p = allPaths(c, 'T', 'Y')[0]!;
     expect(pathStatus(c, p, []).open).toBe(false);
     expect(pathStatus(c, p, ['S']).open).toBe(true);
@@ -102,7 +149,12 @@ describe('randomization', () => {
     expect(balanceResult({ users: 2000, assignment: 'coin' }).sdEstimate).toBeLessThan(coin.sdEstimate);
   });
   it('spillover inflates the test and deflates the launch', () => {
-    expect(spillResult({ effect: 10, compliance: 100, spillover: 50 })).toEqual({ ownGain: 10, abEstimate: 15, launchEffect: 5, perUser: 15 });
+    expect(spillResult({ effect: 10, compliance: 100, spillover: 50 })).toEqual({
+      ownGain: 10,
+      abEstimate: 15,
+      launchEffect: 5,
+      perUser: 15,
+    });
     expect(spillResult({ effect: 10, compliance: 40, spillover: 0 }).abEstimate).toBeCloseTo(4);
   });
 });
@@ -111,8 +163,12 @@ describe('adjustment', () => {
   it("Simpson's paradox with the lesson's counts", () => {
     const r = simpsonResult({ routing: 80, effectEasy: -5, effectHard: -10, standard: 'all' });
     expect([r.botRate, r.humanRate, r.crude, r.adjusted, r.paradox]).toEqual([80, 59, 21, -7.5, true]);
-    expect(simpsonResult({ routing: 80, effectEasy: -5, effectHard: -10, standard: 'bot' }).adjusted).toBeCloseTo(-6);
-    expect(simpsonResult({ routing: 80, effectEasy: -5, effectHard: -10, standard: 'human' }).adjusted).toBeCloseTo(-9);
+    expect(
+      simpsonResult({ routing: 80, effectEasy: -5, effectHard: -10, standard: 'bot' }).adjusted,
+    ).toBeCloseTo(-6);
+    expect(
+      simpsonResult({ routing: 80, effectEasy: -5, effectHard: -10, standard: 'human' }).adjusted,
+    ).toBeCloseTo(-9);
   });
   it('regression: the straight model fails on a curve, the quadratic does not', () => {
     const r = regResult({ effect: 3, selection: 2.5, shape: 'curved', model: 'linear' });
@@ -161,10 +217,18 @@ describe('causal ML', () => {
   });
   it('doubly robust: right if either model is right', () => {
     const near = (x: number) => Math.abs(x - 2) < 0.15;
-    expect(near(drResult({ outcomeModel: 'wrong', propensityModel: 'right', effect: 2 }).aipw.mean)).toBe(true);
-    expect(near(drResult({ outcomeModel: 'right', propensityModel: 'wrong', effect: 2 }).aipw.mean)).toBe(true);
-    expect(near(drResult({ outcomeModel: 'wrong', propensityModel: 'wrong', effect: 2 }).aipw.mean)).toBe(false);
-    expect(near(drResult({ outcomeModel: 'wrong', propensityModel: 'right', effect: 2 }).regression.mean)).toBe(false);
+    expect(near(drResult({ outcomeModel: 'wrong', propensityModel: 'right', effect: 2 }).aipw.mean)).toBe(
+      true,
+    );
+    expect(near(drResult({ outcomeModel: 'right', propensityModel: 'wrong', effect: 2 }).aipw.mean)).toBe(
+      true,
+    );
+    expect(near(drResult({ outcomeModel: 'wrong', propensityModel: 'wrong', effect: 2 }).aipw.mean)).toBe(
+      false,
+    );
+    expect(
+      near(drResult({ outcomeModel: 'wrong', propensityModel: 'right', effect: 2 }).regression.mean),
+    ).toBe(false);
   });
 });
 
@@ -178,7 +242,12 @@ describe('capstone', () => {
   it('no controls fails the placebo outcome; a bad control fails it too', () => {
     const none = capResult({ controls: 'none', method: 'regression', hiddenGap: 0, hiddenEffect: 0 });
     expect(Math.abs(none.placeboOutcome.est)).toBeGreaterThan(1.96 * none.placeboOutcome.se);
-    const bad = capResult({ controls: 'eng-device-later', method: 'regression', hiddenGap: 0, hiddenEffect: 0 });
+    const bad = capResult({
+      controls: 'eng-device-later',
+      method: 'regression',
+      hiddenGap: 0,
+      hiddenEffect: 0,
+    });
     expect(Math.abs(bad.placeboOutcome.est)).toBeGreaterThan(1.96 * bad.placeboOutcome.se);
   });
   it('subtracts the hypothetical bias', () => {

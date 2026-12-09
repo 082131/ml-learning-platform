@@ -1,0 +1,209 @@
+import { dag, regCode, simRunner } from './code';
+import { graphExercise, questions } from './quiz';
+
+<Section kind="intuition" title="A map of what causes what">
+
+You want to know whether the premium plan makes people watch more. You have a table with a dozen columns:
+engagement before signing up, a promo email some users received, downloads, support tickets, device, country. Which
+of them should go into the analysis as "controls"?
+
+The tempting answer is "all of them, to be safe". It is wrong, and this lesson shows why with exact numbers:
+controlling for the wrong variable can turn a correct estimate into a wrong one just as surely as forgetting a
+confounder can. The right answer depends on **how the variables cause each other**, and you cannot read that from the
+data alone. You have to bring it, as an assumption.
+
+A <Term id="causal-graph">causal graph</Term> is how you write that assumption down. Draw a box for each variable and
+an arrow from each cause to each effect: engagement → premium plan means "more engaged users are more likely to buy
+premium". Once the picture exists, a few mechanical rules tell you which variables to control for, which to leave
+alone, and whether the question can be answered at all. It is like a map: it does not walk the route for you, but it
+tells you which roads lead where, and which ones are dead ends.
+
+</Section>
+
+<Section kind="technical" title="Three shapes, paths and the backdoor criterion">
+
+### Drawing the graph
+
+The graph for our question has six variables. **T** is the treatment (premium plan) and **Y** the outcome (watch
+hours). The arrows are our beliefs about the product:
+
+- **E → T, E → Y.** Engagement makes users more likely to buy premium and makes them watch more anyway.
+- **P → T.** A promo email went to some users and nudged them towards premium. It has no other effect.
+- **T → D → Y.** Premium allows downloads, and downloads lead to more watching (offline, on the train).
+- **T → Y.** Premium also raises watching directly (no ads, better quality).
+- **T → S ← Y.** Support tickets come from premium users (billing questions) and from heavy watchers (playback
+  problems).
+
+Two rules make it a DAG, a directed acyclic graph: arrows have a direction, and you can never follow arrows in a loop
+back to where you started. Every arrow is a claim you could be wrong about, and an **absent** arrow is a claim too
+("the promo email does not affect watching except through premium"). That is what makes the graph useful: your
+assumptions become visible, so others can argue with them.
+
+### Three basic shapes
+
+Every graph is built from three shapes of three variables. They behave very differently.
+
+1. **A fork, T ← E → Y.** E is a common cause, a <Term id="confounder">confounder</Term>. It makes T and Y move
+   together even with no arrow between them. Controlling for E (comparing users with the same engagement) cuts that
+   link.
+2. **A chain, T → D → Y.** D is a <Term id="mediator">mediator</Term>: part of the effect of T travels through it.
+   Controlling for D blocks that part of the effect.
+3. **A collider, T → S ← Y.** S is a common **effect**, a <Term id="collider">collider</Term>. On its own it does
+   nothing: T and Y are not linked through S. But controlling for S **creates** a link. Among users with the same
+   number of tickets, a premium user needed fewer watch hours to produce those tickets, so premium and watch hours
+   look negatively related even if neither affected the other.
+
+The collider is the surprising one, and it is behind many real mistakes. A familiar example: among students admitted
+to a selective programme, test scores and interview scores often look negatively related. Admission depends on both
+(it is a collider), so admitted students with weak scores on one must have had strong scores on the other.
+
+### Paths: where association travels
+
+Association between T and Y travels along **paths**: any route from T to Y along arrows, ignoring their direction. Our
+graph has four:
+
+- **T → Y** and **T → D → Y**: causal paths. They follow arrows forward from T and carry the effect we want.
+- **T ← E → Y**: a <Term id="backdoor-path">backdoor path</Term>, because it starts with an arrow pointing **into** T.
+  It carries association that is not an effect of T: confounding.
+- **T → S ← Y**: a non-causal path through a collider.
+
+A path is **open** (it carries association) or **blocked**. The rules follow from the three shapes:
+
+- A path is blocked if it passes through a fork or chain variable that you control for.
+- A path is blocked at a collider, **unless** you control for the collider or for something the collider causes.
+
+### The backdoor criterion
+
+We want the total effect of T, so we want every causal path open and every other path blocked. The
+<Term id="backdoor-criterion">backdoor criterion</Term> says a set of controls does that if:
+
+1. it blocks every backdoor path, and
+2. it contains nothing that the treatment causes (no mediators, no colliders on T's side, no consequences of them).
+
+For our graph, controlling for **E alone** works: it blocks T ← E → Y, leaves both causal paths open, and leaves the collider path blocked.
+Adding P is also fine for bias (P is on no path between T and Y), though it costs precision. Now see what the other
+choices do, computed exactly from the model:
+
+- **Nothing**: the backdoor path is open. The estimate is 2.063 instead of 1.5.
+- **E and D**: the mediator path is blocked. We get 1.0, the direct effect only, missing the 1.0 × 0.5 = 0.5 that
+  flows through downloads.
+- **E and S**: the collider path opens. We get 0.724, less than half the true effect.
+
+So "control for everything" gives a wrong answer in two different ways here. The safe default is the opposite of
+"everything": control for causes of the treatment or outcome that happened **before** the treatment, and never for
+things that happened because of it.
+
+### Where the true number comes from
+
+In a linear graph like this one, each arrow has a weight, and the total effect of T on Y is the sum, over every causal
+path, of the product of weights along it: $1.0$ for T → Y plus $1.0 \times 0.5$ for T → D → Y, so $1.5$. The
+explorer uses those weights to compute, exactly, what a regression with any set of controls would estimate on
+infinite data, so every difference you see is bias, never noise.
+
+</Section>
+
+<Section kind="visual" title="Try it: choose the controls">
+
+Switch variables on and off. The graph marks controlled variables with a dashed outline and a check mark; the list
+shows every path from T to Y and whether it is open or blocked; the verdict compares the regression estimate with the
+true total effect of 1.5.
+
+<Experiment def={dag} title="Premium plan and watch hours">
+  <DagView />
+  <Readout title="Estimate" />
+</Experiment>
+
+Things to try:
+
+- **Nothing** (the default): 2.063. The backdoor path T ← E → Y is open.
+- **E**: exactly 1.500. Backdoor blocked, causal paths open, collider path still blocked.
+- **E and D**: 1.000. The path through downloads is now blocked: you measured the direct effect.
+- **E and S**: 0.724. The collider path opened.
+- **S alone**: 0.519. Two problems at once: the backdoor is open and the collider path too.
+- **E and P**: 1.500 again. P is harmless for bias.
+
+</Section>
+
+<Section kind="code" title="The regression behind each choice">
+
+The regression the explorer reasons about, with your current controls in the list:
+
+<Experiment def={dag} title="regress.py, linked to the graph" controls={false}>
+  <Code example={regCode} title="regress.py" />
+  <Readout title="Estimate" />
+</Experiment>
+
+And the whole graph simulated with 200,000 users. Each line builds one variable from its parents plus noise, which is
+exactly what the arrows mean. The sample estimates land within a few thousandths of the exact values above.
+
+<PythonRunner example={simRunner} title="simulate_graph.py" />
+
+</Section>
+
+<Section kind="mistakes" title="Controls that hurt">
+
+<CommonMistake
+  title="Controlling for a consequence of the treatment"
+  wrong={'smf.ols("watch_hours ~ premium + engagement + downloads", df)'}
+  error="(no error) 1.0 instead of 1.5: a third of the effect is missing"
+  cause="Downloads are caused by premium. Holding them fixed removes the part of the effect that works through them."
+  fix="Leave out variables measured after the treatment that the treatment could affect, unless you explicitly want a direct effect."
+/>
+
+<CommonMistake
+  title="Analysing a filtered population"
+  wrong={'df = df[df.support_tickets > 0]  # "users who contacted support"'}
+  error="(no error) a strong negative bias from a collider"
+  cause="Filtering on a common effect of T and Y is the same as controlling for it: it opens the collider path."
+  fix="Ask how rows got into your dataset. If inclusion depends on both treatment and outcome, the sample itself is biased."
+/>
+
+<CommonMistake
+  title="Choosing controls by statistical significance"
+  wrong={'controls = [c for c in cols if pearsonr(df[c], df.watch_hours)[1] < 0.05]'}
+  error="(no error) mediators and colliders are correlated with Y too, so they get picked"
+  cause="Correlation with the outcome does not tell you where a variable sits in the graph."
+  fix="Choose controls from the graph (the backdoor criterion), not from correlations."
+/>
+
+</Section>
+
+<Section kind="practice" title="Where you will use this">
+
+- **Before any observational analysis**: sketch the graph on a whiteboard with the product team. Arguing about arrows
+  is far cheaper than arguing about results.
+- **ML features as controls**: models often use post-treatment features (sessions after the change, support contacts).
+  For prediction that is fine; for estimating the effect of the change it is the mediator and collider mistake.
+- **Tools**: DAGitty (in the browser) and the DoWhy library find valid adjustment sets from a graph you specify. You
+  still have to supply the graph.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={graphExercise}>
+  Implement the backdoor criterion: given a graph and a set of controls, decide whether it identifies the effect.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+A causal graph writes down which variables cause which, and three shapes decide what controlling does: at a fork
+(confounder) it blocks a backdoor path and removes bias, in a chain (mediator) it blocks part of the effect, and at a
+collider it opens a path that was closed and creates bias. Association travels along every open path between
+treatment and outcome, so the backdoor criterion asks for controls that block every backdoor path and include nothing
+the treatment causes. In the premium example only engagement (optionally with the promo) gives the true 1.5;
+nothing gives 2.063, adding downloads gives 1.0, and adding tickets gives 0.724.
+
+The cleanest way to block every backdoor path at once, including ones you never thought of, is to make the treatment
+independent of everything by design. That is what randomized experiments do, and they have their own ways of going
+wrong: [Why randomization works, and when experiments break](#/learn/causal/experiments/randomization).
+
+</Section>

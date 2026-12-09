@@ -49,7 +49,10 @@ export interface ConfoundResult {
   heavyShareOff: number;
 }
 
-const pool = (a: Cell, b: Cell): Cell => ({ users: a.users + b.users, retention: (a.users * a.retention + b.users * b.retention) / (a.users + b.users) });
+const pool = (a: Cell, b: Cell): Cell => ({
+  users: a.users + b.users,
+  retention: (a.users * a.retention + b.users * b.retention) / (a.users + b.users),
+});
 
 export function confoundResult(s: ConfoundState): ConfoundResult {
   const { heavy, light } = CONFOUND_USERS;
@@ -64,7 +67,8 @@ export function confoundResult(s: ConfoundState): ConfoundResult {
   const off = pool(heavyOff, lightOff);
   const naive = on.retention - off.retention;
   const adjusted =
-    (heavy * (heavyOn.retention - heavyOff.retention) + light * (lightOn.retention - lightOff.retention)) / (heavy + light);
+    (heavy * (heavyOn.retention - heavyOff.retention) + light * (lightOn.retention - lightOff.retention)) /
+    (heavy + light);
   return {
     heavyOn,
     heavyOff,
@@ -85,14 +89,50 @@ export function confoundExperiment(id: string): ExperimentDef<ConfoundState, Con
     id,
     initial: { heavyOptIn: 60, heavyGap: 30, effect: 2 },
     controls: [
-      { kind: 'slider', id: 'heavyOptIn', label: 'Heavy users who opt in (%)', min: 5, max: 95, step: 5, get: (s) => s.heavyOptIn, set: (s, v) => ({ ...s, heavyOptIn: v }), format: (v) => `${v}% (light users: ${LIGHT_OPT_IN}%)` },
-      { kind: 'slider', id: 'heavyGap', label: 'Extra retention heavy users have anyway (points)', min: 0, max: 50, step: 5, get: (s) => s.heavyGap, set: (s, v) => ({ ...s, heavyGap: v }), format: (v) => `+${v} pts` },
-      { kind: 'slider', id: 'effect', label: 'True effect of notifications (points)', min: -10, max: 10, step: 1, get: (s) => s.effect, set: (s, v) => ({ ...s, effect: v }), format: (v) => pp(v, 0) },
+      {
+        kind: 'slider',
+        id: 'heavyOptIn',
+        label: 'Heavy users who opt in (%)',
+        min: 5,
+        max: 95,
+        step: 5,
+        get: (s) => s.heavyOptIn,
+        set: (s, v) => ({ ...s, heavyOptIn: v }),
+        format: (v) => `${v}% (light users: ${LIGHT_OPT_IN}%)`,
+      },
+      {
+        kind: 'slider',
+        id: 'heavyGap',
+        label: 'Extra retention heavy users have anyway (points)',
+        min: 0,
+        max: 50,
+        step: 5,
+        get: (s) => s.heavyGap,
+        set: (s, v) => ({ ...s, heavyGap: v }),
+        format: (v) => `+${v} pts`,
+      },
+      {
+        kind: 'slider',
+        id: 'effect',
+        label: 'True effect of notifications (points)',
+        min: -10,
+        max: 10,
+        step: 1,
+        get: (s) => s.effect,
+        set: (s, v) => ({ ...s, effect: v }),
+        format: (v) => pp(v, 0),
+      },
     ],
     compute: confoundResult,
     readout: (s, r) => [
-      { label: 'Retention, opted in', value: `${pct(r.on.retention, 2)} of ${r.on.users.toLocaleString('en-US')}` },
-      { label: 'Retention, not opted in', value: `${pct(r.off.retention, 2)} of ${r.off.users.toLocaleString('en-US')}` },
+      {
+        label: 'Retention, opted in',
+        value: `${pct(r.on.retention, 2)} of ${r.on.users.toLocaleString('en-US')}`,
+      },
+      {
+        label: 'Retention, not opted in',
+        value: `${pct(r.off.retention, 2)} of ${r.off.users.toLocaleString('en-US')}`,
+      },
       { label: 'Naive difference', value: pp(r.naive, 2) },
       { label: 'Difference within each group, averaged', value: pp(r.adjusted, 2) },
       { label: 'True effect', value: pp(s.effect, 0) },
@@ -185,7 +225,8 @@ export function allBalancedNaive(users: readonly PoUser[] = PO_USERS): number[] 
   return out;
 }
 
-const fmtOpt = (x: number | null, unit = ' min') => (x === null ? 'needs both groups' : `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(2)}${unit}`);
+const fmtOpt = (x: number | null, unit = ' min') =>
+  x === null ? 'needs both groups' : `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(2)}${unit}`;
 
 export function poExperiment(id: string): ExperimentDef<PoState, PoResult> {
   return {
@@ -196,9 +237,15 @@ export function poExperiment(id: string): ExperimentDef<PoState, PoResult> {
         kind: 'select',
         id: 'assignment',
         label: 'Who gets the feature',
-        options: Object.entries(PO_ASSIGNMENTS).map(([value, a]) => ({ value, label: a.label })),
+        options: [
+          ...Object.entries(PO_ASSIGNMENTS).map(([value, a]) => ({ value, label: a.label })),
+          { value: 'custom', label: 'My own choice (click users in the table)' },
+        ],
         get: (s) => s.assignment,
-        set: (s, v) => ({ ...s, assignment: v, treated: [...(PO_ASSIGNMENTS[v] ?? PO_ASSIGNMENTS.heavy!).treated] }),
+        set: (s, v) =>
+          PO_ASSIGNMENTS[v]
+            ? { ...s, assignment: v, treated: [...PO_ASSIGNMENTS[v].treated] }
+            : { ...s, assignment: 'custom' },
       },
       {
         kind: 'select',
@@ -216,7 +263,11 @@ export function poExperiment(id: string): ExperimentDef<PoState, PoResult> {
     readout: (_s, r) => [
       { label: 'Naive difference (what the data show)', value: fmtOpt(r.naive) },
       { label: 'Effect on the treated (ATT)', value: fmtOpt(r.att) },
-      { label: 'Selection bias', value: fmtOpt(r.selectionBias), status: r.selectionBias === null ? undefined : Math.abs(r.selectionBias) < 1e-9 ? 'ok' : 'error' },
+      {
+        label: 'Selection bias',
+        value: fmtOpt(r.selectionBias),
+        status: r.selectionBias === null ? undefined : Math.abs(r.selectionBias) < 1e-9 ? 'ok' : 'error',
+      },
       { label: 'Average effect, everyone (ATE)', value: fmtOpt(r.ate) },
     ],
   };
@@ -273,7 +324,11 @@ export function dagResult(s: DagState, g: CausalGraph = PREMIUM_GRAPH): DagResul
   const controls = DAG_CANDIDATES.filter((c) => s.controls.includes(c));
   const estimate = regressionCoef(g, 'T', 'Y', controls);
   const truth = totalEffect(g, 'T', 'Y');
-  const paths = allPaths(g, 'T', 'Y').map((p) => ({ label: pathLabel(p), kind: p.kind, ...pathStatus(g, p, controls) }));
+  const paths = allPaths(g, 'T', 'Y').map((p) => ({
+    label: pathLabel(p),
+    kind: p.kind,
+    ...pathStatus(g, p, controls),
+  }));
   return { estimate, truth, paths, unbiased: Math.abs(estimate - truth) < 1e-9 };
 }
 

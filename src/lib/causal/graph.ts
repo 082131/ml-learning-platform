@@ -27,7 +27,12 @@ export const children = (g: CausalGraph, v: string) => g.edges.filter((e) => e.f
 export function descendants(g: CausalGraph, v: string): Set<string> {
   const out = new Set<string>();
   const stack = [v];
-  while (stack.length) for (const c of children(g, stack.pop()!)) if (!out.has(c)) out.add(c), stack.push(c);
+  while (stack.length)
+    for (const c of children(g, stack.pop()!))
+      if (!out.has(c)) {
+        out.add(c);
+        stack.push(c);
+      }
   return out;
 }
 
@@ -43,7 +48,9 @@ export function covariance(g: CausalGraph): number[][] {
       S[j]![k] = c;
       S[k]![j] = c;
     }
-    S[j]![j] = ps.reduce((s, [i, b]) => s + ps.reduce((t, [l, d]) => t + b * d * S[i]![l]!, 0), 0) + (g.noise?.[v] ?? 1);
+    S[j]![j] =
+      ps.reduce((s, [i, b]) => s + ps.reduce((t, [l, d]) => t + b * d * S[i]![l]!, 0), 0) +
+      (g.noise?.[v] ?? 1);
   });
   return S;
 }
@@ -84,7 +91,11 @@ export function allPaths(g: CausalGraph, t: string, y: string): GraphPath[] {
   const out: GraphPath[] = [];
   const walk = (at: string, seen: Set<string>, steps: PathStep[]) => {
     if (at === y) {
-      const kind: PathKind = steps.every((s) => s.forward) ? 'causal' : steps[0]!.forward ? 'other' : 'backdoor';
+      const kind: PathKind = steps.every((s) => s.forward)
+        ? 'causal'
+        : steps[0]!.forward
+          ? 'other'
+          : 'backdoor';
       out.push({ start: t, steps: [...steps], kind });
       return;
     }
@@ -116,10 +127,15 @@ export function pathStatus(g: CausalGraph, p: GraphPath, controls: readonly stri
     if (collider) {
       const d = [...descendants(g, v)].find((x) => Z.has(x));
       if (!Z.has(v) && !d) return { open: false, reason: `blocked at ${v} (a collider nobody controls for)` };
-      opened.push(Z.has(v) ? `${v} (collider, controlled)` : `${v} (collider whose descendant ${d} is controlled)`);
+      opened.push(
+        Z.has(v) ? `${v} (collider, controlled)` : `${v} (collider whose descendant ${d} is controlled)`,
+      );
     } else if (Z.has(v)) return { open: false, reason: `blocked at ${v} (controlled)` };
   }
-  return { open: true, reason: opened.length ? `open: opened at ${opened.join(', ')}` : 'open: nothing on it is controlled' };
+  return {
+    open: true,
+    reason: opened.length ? `open: opened at ${opened.join(', ')}` : 'open: nothing on it is controlled',
+  };
 }
 
 /** The path written with arrows: "T ← E → Y". */

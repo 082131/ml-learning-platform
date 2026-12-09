@@ -25,7 +25,12 @@ export function solve(A: readonly (readonly number[])[], b: readonly number[]): 
 /** The inverse of a small square matrix. */
 export function inverse(A: readonly (readonly number[])[]): number[][] {
   const n = A.length;
-  const cols = Array.from({ length: n }, (_, j) => solve(A, Array.from({ length: n }, (_, i) => (i === j ? 1 : 0))));
+  const cols = Array.from({ length: n }, (_, j) =>
+    solve(
+      A,
+      Array.from({ length: n }, (_, i) => (i === j ? 1 : 0)),
+    ),
+  );
   return Array.from({ length: n }, (_, i) => cols.map((c) => c[i]!));
 }
 

@@ -42,12 +42,22 @@ export function balanceResult(s: BalanceState): BalanceResult {
   const estimates: number[] = [];
   const engagementGaps: number[] = [];
   for (let k = 0; k < BALANCE_SPLITS; k++) {
-    let ty = 0, cy = 0, tz = 0, cz = 0, nt = 0;
+    let ty = 0,
+      cy = 0,
+      tz = 0,
+      cz = 0,
+      nt = 0;
     for (const u of pop) {
       const treated = s.assignment === 'coin' ? r() < 0.5 : r() < sigmoid(1.5 * u.z);
       const y = 10 + BALANCE_ENGAGEMENT_WEIGHT * u.z + (treated ? BALANCE_TRUE_EFFECT : 0) + u.e;
-      if (treated) (ty += y), (tz += u.z), nt++;
-      else (cy += y), (cz += u.z);
+      if (treated) {
+        ty += y;
+        tz += u.z;
+        nt++;
+      } else {
+        cy += y;
+        cz += u.z;
+      }
     }
     const nc = pop.length - nt;
     if (nt === 0 || nc === 0) continue;
@@ -83,17 +93,27 @@ export function balanceExperiment(id: string): ExperimentDef<BalanceState, Balan
         kind: 'select',
         id: 'users',
         label: 'Users in the experiment',
-        options: ['20', '200', '2000'].map((v) => ({ value: v, label: `${Number(v).toLocaleString('en-US')} users` })),
+        options: ['20', '200', '2000'].map((v) => ({
+          value: v,
+          label: `${Number(v).toLocaleString('en-US')} users`,
+        })),
         get: (s) => String(s.users),
         set: (s, v) => ({ ...s, users: Number(v) }),
       },
     ],
     compute: balanceResult,
     readout: (_s, r) => [
-      { label: `Average estimate over ${BALANCE_SPLITS} splits`, value: `${r.meanEstimate.toFixed(2)} (truth ${BALANCE_TRUE_EFFECT})`, status: Math.abs(r.meanEstimate - BALANCE_TRUE_EFFECT) < 0.25 ? 'ok' : 'error' },
+      {
+        label: `Average estimate over ${BALANCE_SPLITS} splits`,
+        value: `${r.meanEstimate.toFixed(2)} (truth ${BALANCE_TRUE_EFFECT})`,
+        status: Math.abs(r.meanEstimate - BALANCE_TRUE_EFFECT) < 0.25 ? 'ok' : 'error',
+      },
       { label: 'Spread of the estimates (SD)', value: r.sdEstimate.toFixed(2) },
       { label: 'Splits within ±1 of the truth', value: `${(100 * r.within1).toFixed(1)}%` },
-      { label: 'Average engagement gap, treated − control', value: `${mean(r.engagementGaps).toFixed(3)} SD` },
+      {
+        label: 'Average engagement gap, treated − control',
+        value: `${mean(r.engagementGaps).toFixed(3)} SD`,
+      },
     ],
   };
 }
@@ -135,15 +155,49 @@ export function spillExperiment(id: string): ExperimentDef<SpillState, SpillResu
     id,
     initial: { effect: 10, compliance: 100, spillover: 0 },
     controls: [
-      { kind: 'slider', id: 'effect', label: 'Sales lift for a seller who uses the tool (%)', min: 0, max: 20, step: 1, get: (s) => s.effect, set: (s, v) => ({ ...s, effect: v }), format: (v) => `+${v}%` },
-      { kind: 'slider', id: 'compliance', label: 'Assigned sellers who actually use it (%)', min: 10, max: 100, step: 5, get: (s) => s.compliance, set: (s, v) => ({ ...s, compliance: v }), format: (v) => `${v}%` },
-      { kind: 'slider', id: 'spillover', label: 'Share of extra sales taken from other sellers (%)', min: 0, max: 100, step: 10, get: (s) => s.spillover, set: (s, v) => ({ ...s, spillover: v }), format: (v) => `${v}%` },
+      {
+        kind: 'slider',
+        id: 'effect',
+        label: 'Sales lift for a seller who uses the tool (%)',
+        min: 0,
+        max: 20,
+        step: 1,
+        get: (s) => s.effect,
+        set: (s, v) => ({ ...s, effect: v }),
+        format: (v) => `+${v}%`,
+      },
+      {
+        kind: 'slider',
+        id: 'compliance',
+        label: 'Assigned sellers who actually use it (%)',
+        min: 10,
+        max: 100,
+        step: 5,
+        get: (s) => s.compliance,
+        set: (s, v) => ({ ...s, compliance: v }),
+        format: (v) => `${v}%`,
+      },
+      {
+        kind: 'slider',
+        id: 'spillover',
+        label: 'Share of extra sales taken from other sellers (%)',
+        min: 0,
+        max: 100,
+        step: 10,
+        get: (s) => s.spillover,
+        set: (s, v) => ({ ...s, spillover: v }),
+        format: (v) => `${v}%`,
+      },
     ],
     compute: spillResult,
     readout: (s, r) => [
       { label: 'A/B test: treated − control', value: sgn(r.abEstimate) },
       { label: 'Implied effect per user (estimate ÷ compliance)', value: sgn(r.perUser) },
-      { label: 'Total sales change if launched to everyone', value: sgn(r.launchEffect), status: Math.abs(r.abEstimate - r.launchEffect) < 1e-9 ? 'ok' : 'error' },
+      {
+        label: 'Total sales change if launched to everyone',
+        value: sgn(r.launchEffect),
+        status: Math.abs(r.abEstimate - r.launchEffect) < 1e-9 ? 'ok' : 'error',
+      },
       { label: 'Effect for a seller who uses it', value: sgn(s.effect) },
     ],
   };

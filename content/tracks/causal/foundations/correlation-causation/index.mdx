@@ -1,0 +1,219 @@
+import { confound, countsCode, simRunner } from './code';
+import { confoundExercise, questions } from './quiz';
+
+<Section kind="intuition" title="Users who do X have more Y. So what?">
+
+Here is a sentence you will hear in every product meeting: "Users who turned on notifications have 30-day retention
+of 49%, against 35% for users who did not. Notifications add 14 points of retention. Let's push everyone to turn
+them on."
+
+The first half of that sentence is a fact about the data. The second half is a claim about what would happen **if
+we changed something**. Those are different kinds of statements, and this whole track is about the gap between
+them.
+
+Think about who turns notifications on. Mostly people who already love the app: they open it every day, they want
+to hear about new content, they were going to stick around anyway. The people who never touch the setting are often
+the ones who installed the app once and forgot about it. So the "notifications on" group and the "notifications
+off" group were different **before** any notification was sent. Comparing them is a bit like comparing the health
+of people who go to the gym with people who don't, and concluding that the gym is a miracle drug. Some of the
+difference is the gym; a lot of it is the kind of person who goes.
+
+The everyday version of this idea is "correlation is not causation", and you have probably heard it many times. What
+this lesson adds is **why** the two come apart, **how big** the gap can be (big enough to flip the sign), and the
+three things you can do about it. Everything else in the track builds on that.
+
+</Section>
+
+<Section kind="technical" title="Where the extra points come from">
+
+### Two different questions
+
+A <Term id="correlation">correlation</Term>, or any "users with X have more Y" comparison, answers: **among the users
+we observed, how do the two groups differ?** A <Term id="causal-effect">causal effect</Term> answers: **if we took
+the same users and changed X, how much would Y change?** The second question is the one a product decision needs,
+because the decision is exactly that: change X and hope Y follows.
+
+The two questions have the same answer only when the groups are comparable, meaning that apart from X they are the
+same kind of users. When something else differs between the groups, the comparison measures that something too.
+
+### The confounder
+
+That "something else" has a name. A <Term id="confounder">confounder</Term> is a variable that affects **both** who
+gets the treatment **and** the outcome. In our app it is engagement:
+
+- **Engagement → notifications.** Heavy users opt in far more often (60% of them, against 20% of light users).
+- **Engagement → retention.** Heavy users retain better anyway (60% against 30%), with or without notifications.
+
+Each arrow alone is harmless. Together they create a path from notifications to retention that does not go through
+any notification at all: opting in tells you the user is probably heavy, and being heavy tells you they probably
+stay. The comparison picks up that path and calls it an effect.
+
+### Doing the arithmetic
+
+Let's make it concrete with 10,000 users: 3,000 heavy and 7,000 light. Suppose notifications truly add **2 points**
+of retention to everyone, heavy or light. That is the number we want to find.
+
+- Heavy users: 60% opt in, so 1,800 opted in and 1,200 did not. Retention is 62% with notifications, 60% without.
+- Light users: 20% opt in, so 1,400 opted in and 5,600 did not. Retention is 32% with, 30% without.
+
+Now compute what a dashboard shows. The opted-in group has 1,800 heavy and 1,400 light users, so its retention is the
+weighted average $(1{,}800 \times 62 + 1{,}400 \times 32) / 3{,}200 = 48.875\%$. The other group has 1,200 heavy and
+5,600 light users: $(1{,}200 \times 60 + 5{,}600 \times 30) / 6{,}800 = 35.29\%$. The naive gap is
+$48.875 - 35.29 = 13.58$ points.
+
+So the dashboard reports 13.58 points when the truth is 2. Where did the other 11.58 come from? Look at the mix: 56%
+of opted-in users are heavy, against 18% of the others. The comparison is mostly "heavy users vs light users", and
+heavy users retain 30 points better for reasons that have nothing to do with notifications. That extra 11.58 points
+is <Term id="confounding-bias">confounding bias</Term>.
+
+### Comparing like with like
+
+The fix is suggested by the arithmetic itself. **Inside** the heavy group, everyone is heavy, so engagement cannot
+explain any difference between opted-in and other heavy users: $62 - 60 = 2$ points. Inside the light group,
+$32 - 30 = 2$ points. Each within-group comparison holds the confounder fixed and recovers the effect.
+
+To turn those into one number, average them with each group's **total** size as the weight (the same weights on
+both sides): $(3{,}000 \times 2 + 7{,}000 \times 2) / 10{,}000 = 2$ points. This is called stratification, and
+chapter 3 develops it properly. For now, notice why it works: the naive comparison let the confounder set different
+weights on the two sides; the stratified one uses identical weights.
+
+### The bias can flip the sign
+
+The bias does not depend on whether notifications help. It comes only from **who opts in** and **how much better
+heavy users retain anyway**. If notifications actually **hurt** retention by 3 points (users get annoyed and
+uninstall), the naive gap would be $-3 + 11.58 = +8.58$ points. A harmful feature would look like a clear win, and
+the meeting would decide to push it on everyone. This is not a rare corner case; it happens whenever the people
+who choose a treatment were already headed for a better outcome.
+
+### More data does not help
+
+A natural reaction is "the sample was too small". It wasn't. Random noise shrinks as you add users; confounding does
+not, because it pushes every sample in the same direction. With 10 million users the naive gap would still be about
+13.6 points, just with a very narrow confidence interval around the wrong number. Statistics answers "how sure are
+we about this number?"; causal inference answers "is this the number we want?". You need both.
+
+### Three ways out
+
+Every method in this track is one of three strategies for making the comparison fair:
+
+1. **Randomize.** Let a coin decide who gets the treatment. The coin ignores engagement, so heavy and light users
+   end up in both groups in the same proportions and the confounding path is cut. That is an A/B test, which the
+   Statistics track covers in depth ([Designing an A/B test](#/learn/stats/experiments/ab-test-design)); chapter 2
+   here explains why it works and how it breaks.
+2. **Adjust.** If you measured the confounders, compare like with like: stratification, regression, propensity
+   scores (chapter 3). It works only if you measured **all** of them, which is an assumption you can never fully
+   check.
+3. **Find a natural experiment.** Look for something that changed the treatment for reasons unrelated to the outcome:
+   a launch in one city but not another, a cutoff, a random encouragement (chapter 4).
+
+To pick one you need to know what the confounders are, which is what causal graphs (lesson 3) are for.
+
+</Section>
+
+<Section kind="visual" title="Try it: how big can the bias get?">
+
+The explorer uses exactly the numbers above: 3,000 heavy and 7,000 light users, light users opt in at 20% and retain
+at 30% without notifications. The bars show retention for each side, overall and inside each group.
+
+<Experiment def={confound} title="Notifications and retention">
+  <ConfoundView />
+  <Readout title="Comparisons" />
+</Experiment>
+
+Things to try:
+
+- **The defaults**: naive gap +13.58 points, within-group gap +2.00, bias +11.58.
+- **Set "Heavy users who opt in" to 20%**, the same rate as light users. Now the opted-in group has the same mix as
+  everyone else, and the naive gap drops to exactly +2.00: no confounding. Confounding needs the treatment to depend
+  on the confounder.
+- **Set the extra retention of heavy users to 0** (back at 60% opt-in). Again the naive gap is +2.00. Confounding
+  also needs the confounder to affect the outcome. Both arrows must exist.
+- **Set the true effect to −3**: the naive gap is +8.58, a harmful feature that looks helpful.
+- **Push heavy opt-in to 95% and the gap to +50 points**: the naive gap passes 30 points while the truth stays at 2.
+
+</Section>
+
+<Section kind="code" title="The same comparison in code">
+
+The explorer's arithmetic as a short program. Change the sliders above and the literals change.
+
+<Experiment def={confound} title="counts.py, linked to the explorer" controls={false}>
+  <Code example={countsCode} title="counts.py" />
+  <Readout title="Comparisons" />
+</Experiment>
+
+Real data comes as one row per user, not as neat counts. Here are 100,000 simulated users with the same rules, plus
+the same users in a randomized version where a coin decides who gets notifications. The within-group gaps are
+noisy (each group has a few thousand users), but they scatter around the true 2 points; the naive gap does not.
+
+<PythonRunner example={simRunner} title="simulate.py" />
+
+</Section>
+
+<Section kind="mistakes" title="Comparisons that answer the wrong question">
+
+<CommonMistake
+  title="Reading a group comparison as an effect"
+  wrong={'retention[opted_in].mean() - retention[~opted_in].mean()  # "notifications add 14 points"'}
+  error="(no error) +13.6 points reported for a feature that adds 2"
+  cause="The groups differ in engagement, which drives retention on its own. The comparison measures engagement and notifications together."
+  fix="Ask what makes users choose the treatment and whether it also affects the outcome. Compare within groups of that variable, or run an experiment."
+/>
+
+<CommonMistake
+  title="Trying to fix bias with more data"
+  wrong={'# "the effect is noisy, let\'s use a year of data instead of a month"'}
+  error="(no error) a very confident wrong estimate"
+  cause="Confounding bias is systematic. More data shrinks random error only."
+  fix="Change the design (randomize, adjust, find a natural experiment), not the sample size."
+/>
+
+<CommonMistake
+  title="Using a predictive model as a causal model"
+  wrong={'model.fit(X=[notifications_on], y=retained); model.coef_  # "the effect of notifications"'}
+  error="(no error) the coefficient is the association, confounding included"
+  cause="A model trained to predict uses every pattern that helps prediction. Opting in predicts retention because it signals engagement, and the model rewards that."
+  fix="Prediction asks 'what will happen to this user?'; causation asks 'what would change if we intervened?'. Use causal methods for the second."
+/>
+
+</Section>
+
+<Section kind="practice" title="Where you will meet this">
+
+- **Feature launch reviews**: "users who used feature X spend more" is the most common causal claim in product
+  analytics and the most often wrong. Ask who chose to use X.
+- **ML feature importance**: a churn model may rank "turned on notifications" as a top feature. That tells you it
+  predicts churn, not that turning notifications on for someone would reduce their churn.
+- **Model evaluation in production**: "users who saw the new ranking model clicked more" is confounded if the model
+  was shown only to some kinds of traffic.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={confoundExercise}>
+  Compute the naive and the within-group (stratified) difference from grouped counts.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+A group comparison answers "how do these users differ?", while a decision needs "what would change if we changed
+X?". The two come apart when a confounder, like engagement, drives both who gets the treatment and the outcome: then
+each side of the comparison holds a different mix of users, and the gap mixes the treatment's effect with the
+confounder's. In our example that turned a 2-point effect into 13.58 points, and it could even flip a harmful
+feature into a "win". More data does not help, because the bias is systematic, but comparing like with like inside
+each group does, and so do randomization and natural experiments.
+
+Comparing within groups worked here because we could see both groups. To reason about bias in general we need a
+precise way to say what "the effect" is for each user, including the outcome we never see:
+[Potential outcomes: the effect you can never see directly](#/learn/causal/foundations/potential-outcomes).
+
+</Section>

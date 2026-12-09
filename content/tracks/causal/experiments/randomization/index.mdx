@@ -1,0 +1,225 @@
+import { balance, spill, spillCode, splitsRunner } from './code';
+import { questions, spillExercise } from './quiz';
+
+<Section kind="intuition" title="Let a coin choose">
+
+The last three lessons were about one problem: the people who get a treatment are different from the people who do
+not, so comparing them mixes the treatment's effect with those differences. A causal graph told us which differences
+to control for, but only the ones we know about and measured.
+
+There is one trick that handles all of them at once, including the ones nobody thought of: **take the choice away from
+the users**. If a coin decides who gets the feature, then whether a user gets it has nothing to do with how engaged
+they are, how old their account is, what phone they use, or any other trait, measured or not. The coin cannot be
+confounded because it does not know anything about anyone.
+
+That is why randomized experiments, called A/B tests in product work, are the gold standard for causal questions. The
+Statistics track covers how to design and analyse them in detail
+([Designing an A/B test](#/learn/stats/experiments/ab-test-design),
+[Analysing an A/B test](#/learn/stats/experiments/ab-test-analysis)). This lesson does two different things: it
+explains **why** the coin works, in the potential-outcomes language from lesson 2, and it shows the two most common
+ways that real experiments quietly stop answering the question you care about, even when every calculation is right.
+
+</Section>
+
+<Section kind="technical" title="Why the coin works, and what it cannot protect">
+
+### Randomization in potential-outcome terms
+
+Lesson 2 split every naive difference into two parts: the effect on the treated, plus selection bias, which is how
+differently the treated group would have done **without** the treatment. Every causal method is an argument that
+selection bias is zero, or a way of removing it.
+
+A coin flip makes the argument directly. If treatment is assigned by a coin, the treated group is a random half of
+the users and the untreated group is the other random half. Two random halves of the same population have the same
+average $Y(0)$, the same average $Y(1)$, the same average engagement and the same average everything, **on average
+over all the ways the coin could have landed**. So selection bias is zero on average, and the naive difference becomes
+an unbiased estimate of the average treatment effect.
+
+This property has a name: the groups are <Term id="exchangeability">exchangeable</Term>. If you swapped which group got
+the feature, you would expect the same result. In graph terms, the coin is the only cause of the treatment, so there
+are no arrows into T from anything else and therefore no backdoor paths to block.
+
+### Unbiased does not mean exact
+
+"On average" is doing real work in that sentence. Any **single** experiment uses one particular coin outcome, and by
+chance it can put a few more engaged users in one group than the other. That chance imbalance shows up as noise in the
+estimate, not as bias: it is equally likely to push the estimate up or down, and it shrinks as the experiment grows.
+
+The explorer below makes this concrete. It takes one fixed set of users and runs 400 possible experiments on them,
+each with a fresh coin. With 200 users the estimates scatter with a standard deviation of about 0.66 around the true
+effect of 2, and 88% of them land within ±1 of it. With 2,000 users the spread drops to 0.21, roughly
+$0.66 / \sqrt{10}$, because noise shrinks with the square root of the sample size. That is what the confidence interval
+of an A/B test describes, and what sample-size planning controls.
+
+Now let users choose instead, with engaged users more likely to opt in. The estimates are tightly clustered, but
+around 7, not 2, at every sample size. More data makes a self-selected comparison **more confident**, never more
+correct. That contrast, a wide cloud around the truth versus a tight cloud around the wrong value, is the whole case
+for randomization.
+
+### Failure 1: units affect each other
+
+Writing $Y_i(1)$ and $Y_i(0)$ assumes that user $i$'s outcome depends only on **their own** treatment. This is part of
+<Term id="sutva">SUTVA</Term>, and real products break it all the time. When one unit's treatment changes another
+unit's outcome, we have <Term id="interference">interference</Term>, also called spillover.
+
+Take a marketplace testing a pricing tool for sellers. Half the sellers get the tool and raise their sales by 10%.
+But buyers have a fixed budget, so some of those extra sales are taken from control sellers who sell similar things.
+Suppose half of each treated seller's gain is taken from others. Then:
+
+- Treated sellers are up 10%.
+- Control sellers are **down** 5% (they lost the stolen sales).
+- The A/B test compares the two and reports $10 + 5 = 15\%$.
+
+Now launch the tool to everyone. Each seller still gains 10%, but now the sales they take come from other sellers who
+also have the tool, so half of every gain is cancelled by someone else's loss. Total sales rise by
+$10 \times (1 - 0.5) = 5\%$. The test said 15%; the launch delivers 5%. The control group was not a clean "world without
+the tool"; it was a world where competitors had the tool, which is worse than either world.
+
+Spillovers can push the other way too. In a messaging app, a treated user who sends more messages makes control users
+receive more, so control improves and the test **understates** the effect. The usual fix is
+<Term id="cluster-randomization">cluster randomization</Term>: randomize whole cities, markets, friend groups or time
+slots (a "switchback" test), so that the units that interact are in the same arm. You pay with fewer independent
+units and wider intervals.
+
+### Failure 2: users ignore their assignment
+
+The coin decides who is **offered** the feature. It cannot decide who **uses** it. When some assigned users never open
+the feature (or some control users find a way to get it), we have <Term id="noncompliance">noncompliance</Term>.
+
+The safe analysis compares groups **as randomized**, whatever users did. That is the
+<Term id="intention-to-treat">intention-to-treat</Term> (ITT) effect: the effect of being assigned. It keeps everything
+the coin bought us, because the groups are still random halves. But it is diluted: if only 40% of assigned sellers use
+a tool that gives users +10%, the ITT is about $10 \times 0.4 = 4\%$.
+
+The tempting fix, comparing only the sellers who used the tool with the control group, throws the coin away. Sellers
+who chose to use a new tool are probably more active sellers, so we are back to self-selection. A better fix exists:
+dividing the ITT by the share of users who complied ($4 / 0.4 = 10\%$) estimates the effect on the users who take the
+treatment, under assumptions that lesson 9 on instrumental variables makes precise.
+
+### What to report
+
+Put together, an experiment answers "what happens when we **offer** this to a random half, while the other half
+**coexists** with them?" When the launch question is different (everyone gets it, everyone uses it), ask whether
+interference or noncompliance separate the two, and in which direction.
+
+</Section>
+
+<Section kind="visual" title="Try it: many experiments, and an experiment with side effects">
+
+The first explorer runs 400 experiments on the same users. Each bar counts experiments whose estimate fell in that
+range; the true effect is 2.
+
+<Experiment def={balance} title="Coin flips vs self-selection">
+  <BalanceView />
+  <Readout title="Across all splits" />
+</Experiment>
+
+Things to try:
+
+- **200 users, coin flip** (the default): average 2.00, SD 0.66, 88% within ±1.
+- **Switch to 20 users**: still centred near 2, but the SD jumps to 2.30 and only a third of experiments land within
+  ±1. Unbiased, very noisy.
+- **2,000 users**: SD 0.21, every experiment within ±1.
+- **Switch to "users choose"** at each size: the average stays around 7 and the cloud gets tighter, around the wrong
+  value. The engagement gap between groups is about 1 SD, against 0 for the coin.
+
+The second explorer is the marketplace pricing tool.
+
+<Experiment def={spill} title="Marketplace test with spillover and noncompliance">
+  <SpillView />
+  <Readout title="Effects" />
+</Experiment>
+
+Things to try:
+
+- **No spillover, everyone complies** (the default): test, launch and per-user effect are all +10%.
+- **Spillover 50%**: the test says +15%, the launch gives +5%.
+- **Spillover 100%**: the test says +20% for a feature that changes total sales by 0%. Pure redistribution looks like
+  a big win.
+- **Compliance 40%, no spillover**: the test says +4%; dividing by 40% recovers +10% per user.
+
+</Section>
+
+<Section kind="code" title="The same ideas in code">
+
+The spillover arithmetic, linked to the second explorer:
+
+<Experiment def={spill} title="spillover.py, linked to the explorer" controls={false}>
+  <Code example={spillCode} title="spillover.py" />
+  <Readout title="Effects" />
+</Experiment>
+
+And the balance simulation: 2,000 possible experiments on 200 users, with a coin and with self-selection. The
+analysis never touches the engagement column, and the coin still gets the right answer on average.
+
+<PythonRunner example={splitsRunner} title="many_splits.py" />
+
+</Section>
+
+<Section kind="mistakes" title="Valid tests, wrong conclusions">
+
+<CommonMistake
+  title="Analysing only the users who used the feature"
+  wrong={'treated = df[(df.group == "B") & (df.opened_feature)]; compare(treated, df[df.group == "A"])'}
+  error="(no error) the comparison is self-selected again"
+  cause="Users who chose to open the feature differ from those who did not. Filtering on that choice undoes the randomization."
+  fix="Compare groups as assigned (ITT). To get the effect on users who take it up, divide by the compliance rate (lesson 9)."
+/>
+
+<CommonMistake
+  title="Trusting a user-level test in a marketplace"
+  wrong={'# randomize sellers 50/50, ship if treated − control > 0'}
+  error="(no error) a +15% test result for a +5% launch, or a win for a zero-sum feature"
+  cause="Treated units take outcomes from control units, so control is not a clean 'world without the feature'."
+  fix="Randomize clusters (markets, cities, time slots), or measure the spillover directly, for example by varying the share of treated units."
+/>
+
+<CommonMistake
+  title="Concluding 'no effect' from a small randomized test"
+  wrong={'# 20 users per arm, estimate 0.3, interval -4 to 4.6  =>  "the feature does nothing"'}
+  error="(no error) an unbiased but very noisy estimate"
+  cause="Randomization removes bias, not noise."
+  fix="Read the interval, not the point. Size the test for the effect you care about."
+/>
+
+</Section>
+
+<Section kind="practice" title="Where you will use this">
+
+- **Before trusting any experiment**: ask "could treated units affect control units?" and "did assigned units actually
+  get the treatment?". Both questions change what the number means.
+- **Two-sided platforms** (marketplaces, ride-hailing, dating, ads auctions) almost always need cluster or switchback
+  designs.
+- **Rollouts of ML models**: a new ranking model that changes which items are shown can also change supply (sellers
+  react) and competition between items; the same spillover reasoning applies.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={spillExercise}>
+  Compute what an A/B test reports and what a launch would do, with noncompliance and spillover.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+A coin flip makes the treated and untreated groups random halves of the same population, so they are exchangeable:
+selection bias is zero on average for every variable, measured or not, which no adjustment method can promise. Any
+single experiment still carries noise, which shrinks with the square root of the sample size, while self-selection
+stays biased however much data you add. Two things make a valid experiment answer a different question than the
+launch: interference, where treated units take outcomes from control units (a +15% test for a +5% launch), and
+noncompliance, which dilutes the intention-to-treat effect towards zero.
+
+Often you cannot randomize at all: the feature launched long ago, or randomizing would be unethical or too slow. Then
+you have to remove confounding by comparing like with like, starting with the simplest version, and its most famous
+trap: [Adjusting by stratification: Simpson's paradox](#/learn/causal/adjustment/stratification-simpson).
+
+</Section>
