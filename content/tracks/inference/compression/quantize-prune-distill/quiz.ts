@@ -76,6 +76,64 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'pruned-not-faster',
+    type: 'choice',
+    prompt:
+      'You prune 40% of a model’s weights by magnitude and keep the matrices dense. Accuracy barely drops, but latency and memory are unchanged. What happened?',
+    options: [
+      {
+        text: 'The zeros are still stored and multiplied by dense kernels; at 60% nonzeros a sparse format would even be larger than dense, so nothing was saved.',
+        correct: true,
+        explain:
+          'Unstructured pruning only pays off with sparse formats (below about 50% nonzeros), sparse hardware such as 2:4, or structured pruning that shrinks the matrices.',
+      },
+      {
+        text: 'Pruning must always be followed by quantization before it saves anything.',
+        correct: false,
+        explain: 'Quantization saves memory on its own, but it is not what makes pruning pay; skipping the zeros is.',
+      },
+      {
+        text: 'Magnitude pruning removed the wrong weights; random pruning would have been faster.',
+        correct: false,
+        explain: 'Random and magnitude pruning leave the same number of zeros, so they have the same speed; magnitude just keeps far more accuracy.',
+      },
+    ],
+  },
+  {
+    id: 'csr-break-even',
+    type: 'numeric',
+    prompt:
+      'A float32 matrix with 1,024 entries is stored sparsely at 8 bytes per nonzero (value plus index). How many nonzeros can it have before the sparse form is as large as the dense one?',
+    answer: 512,
+    tolerance: 0,
+    hint: 'Dense costs 4 bytes per entry, whether zero or not.',
+    explain:
+      'Dense: 1,024 × 4 = 4,096 bytes. Sparse: 8 bytes per nonzero, so 4,096 / 8 = 512 nonzeros, which is 50% sparsity. Below that the sparse form saves memory; above it, it costs more.',
+  },
+  {
+    id: 'temperature-why',
+    type: 'choice',
+    prompt:
+      'Why does distillation train the student on the teacher’s probabilities at T = 4 rather than at T = 1?',
+    options: [
+      {
+        text: 'At T = 1 the teacher’s output is nearly one-hot (0.989 for 7), so it says little beyond the label; T = 4 makes the small probabilities for similar classes (0.194 for 9) large enough to learn from.',
+        correct: true,
+        explain: 'The value of a teacher over labels is its view of which classes resemble each other, and temperature is what exposes it.',
+      },
+      {
+        text: 'A higher temperature makes the teacher more accurate.',
+        correct: false,
+        explain: 'Temperature does not change which class has the highest score; it only flattens the distribution.',
+      },
+      {
+        text: 'A higher temperature makes the student smaller.',
+        correct: false,
+        explain: 'The student’s size is chosen when you define its architecture; temperature only shapes the targets it learns from.',
+      },
+    ],
+  },
 ];
 
 export const pruneExercise: Exercise = {

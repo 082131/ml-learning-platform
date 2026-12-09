@@ -13,6 +13,19 @@ weight with fewer bits. <Term id="pruning">Pruning</Term> removes weights. <Term
 trains a smaller model to imitate the big one. Each removes something different, costs something different to
 apply, and saves memory or time only under certain conditions.
 
+**Why we need this.** A model that is accurate but too big or too slow for its hardware is not deployable. Buying
+bigger hardware is one fix; shrinking the model is the other, and it is often cheaper over the life of a service.
+But "shrink" hides very different trade-offs. Some methods take minutes and save memory immediately; some look
+impressive on paper and save nothing until the software can use them; one costs a whole training run and can make
+the model any shape you like. Choosing well means knowing what each one removes and what has to be true for that
+removal to turn into real savings.
+
+**The chain of this lesson.** We go through the three methods in order of cost. Quantization is the cheapest: same
+weights, fewer bits, savings right away. Pruning removes weights, and here we meet the central catch: a zero still
+costs memory and time unless the storage format, the kernel or the hardware skips it. Distillation trains a new,
+smaller model from the big one's softened outputs, which is expensive but shrinks the real computation. We then put
+all three side by side on the same digits model and end with how to choose among them.
+
 </Section>
 
 <Section kind="technical" title="What each method removes, and when it pays">
@@ -32,6 +45,18 @@ positions and only beats dense below about 50% nonzeros, or sparse hardware (NVI
 every group of four), or **structured pruning**, which removes whole neurons, channels or attention heads so the
 matrices themselves get smaller.
 
+Why does a sparse format only win below about 50% nonzeros? Because it has to store each surviving value *and* its
+position. In float32 with 32-bit column indices that is 8 bytes per nonzero, against 4 bytes per entry for dense.
+Take the digits model's W1, 1,024 weights, 4,096 bytes dense. Pruned to 70% sparsity it keeps 308 weights: about
+$308 \cdot 8 = 2{,}464$ bytes plus a few row pointers. That saves memory. At 30% sparsity it keeps 717 weights and
+needs about 5,736 bytes, *more* than dense. So the savings start only where the experiment shows accuracy beginning
+to fall.
+
+Keep *unstructured* and *structured* pruning apart. Unstructured pruning zeroes individual weights wherever they are
+small, which keeps accuracy best but leaves matrices the same shape, so nothing gets faster without special support.
+Structured pruning removes a whole row or column (a neuron, channel or head), which costs more accuracy per weight
+removed but makes the matrix genuinely smaller, so every ordinary kernel runs faster on it.
+
 **Distillation** trains a new, smaller student to match the teacher's outputs. The teacher's probabilities are
 softened with a <Term id="softmax-temperature">temperature</Term> $T$:
 
@@ -44,6 +69,18 @@ this 7 looks a little like a 9, which a one-hot label cannot say. The student mi
 soft targets (times $T^2$), usually mixed with the ordinary loss on the labels. Distillation costs a full training
 run, but the student can have any architecture, so it saves memory and time everywhere, and the teacher can label
 data that has no labels.
+
+Why soften the teacher at all? At $T = 1$ the teacher's 0.989 for "7" is almost a one-hot label: the student would
+learn little that the label itself did not say. Dividing the scores by $T = 4$ before the softmax shrinks the gaps
+between them, so the small probabilities the teacher gives to similar classes become visible: 0.194 for "9" tells the
+student which mistakes are understandable. That extra information about how classes relate is what the student
+learns from. The $T^2$ factor exists because softening also shrinks the gradients by about $1/T^2$; multiplying back
+keeps the distillation term from fading next to the label loss.
+
+Keep the three methods apart by asking *what is removed*: quantization removes bits from every weight but keeps them
+all; pruning removes weights but keeps the architecture; distillation removes the architecture and replaces it with a
+smaller one. That is also why only distillation and structured pruning make the computation smaller everywhere,
+while quantization and unstructured pruning depend on what the hardware and kernels can exploit.
 
 **On the digits model** (349 of 360 right in float32, 1,184 weights in W1 and W2):
 
@@ -109,6 +146,11 @@ between seeds (338 to 349). The big difference is in the last line: if only 100 
 student trained on the labels gets 292.4, while the distilled student, which never saw a label, gets 344.0. The
 comparison flatters distillation a little, since this teacher learned from all 1,437 labels; in practice the
 teacher is a large model trained elsewhere, and the lesson holds: a teacher can label data you have no labels for.
+
+Why does a 2.6-image gain count for so little here? Because the spread between seeds is 11 images (338 to 349), so a
+2.6-image difference in the means of five runs could easily be luck. The 51.6-image gap in the 100-label case (292.4
+against 344.0) is far bigger than that spread, so it is a real effect. Judging a compression method always means
+comparing the change to the noise you would see from retraining or re-sampling alone.
 
 </Section>
 
@@ -193,6 +235,17 @@ accuracy loss.
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: there are three ways to shrink a trained model, and they differ in what they remove and what
+they cost. Quantization keeps every weight at fewer bits; it is cheap and saves memory at once. Pruning removes the
+smallest weights, but zeros in a dense matrix still cost memory and time, so its savings depend on sparse formats
+(which only win below about 50% nonzeros), sparse hardware, or structured pruning that removes whole rows. Distillation
+trains a smaller student on the teacher's softened probabilities, which carry how classes relate; it costs a training
+run but shrinks the computation on any hardware and can use unlabeled data. Because each method's benefit depends on
+conditions, the final step is always the same: measure accuracy on held-out data, against the noise between runs,
+and speed and memory on the target hardware.
+
+In short:
+
 
 - Quantization lowers precision, pruning removes weights, distillation trains a smaller model.
 - Quantization is cheap and saves memory directly; unstructured pruning saves nothing without sparse formats,
