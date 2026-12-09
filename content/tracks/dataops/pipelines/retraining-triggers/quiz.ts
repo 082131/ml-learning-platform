@@ -143,6 +143,63 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'decay-calc',
+    type: 'numeric',
+    prompt:
+      'Using acc(w) = 0.92 − 0.004 · |world(w) − world(t)|, with the world moving 1 unit per week plus a 30-unit jump in week 33: what is the accuracy in week 36 of a model trained in week 28? (three decimals)',
+    answer: 0.768,
+    tolerance: 0.0005,
+    hint: 'From week 28 to week 36 the world moves 8 units by trend, plus the jump.',
+    explain:
+      'Distance = 8 + 30 = 38 units, so 0.92 − 0.004 · 38 = 0.768. The jump alone costs 0.12; the slow trend only 0.032.',
+  },
+  {
+    id: 'drift-trigger-blind',
+    type: 'choice',
+    prompt:
+      'In the simulation the input-drift trigger nearly matches monthly retraining with fewer runs. In which world would it do much worse?',
+    options: [
+      {
+        text: 'One with concept drift: the inputs stay the same while the right answers change, so the drift trigger never fires and accuracy falls unnoticed.',
+        correct: true,
+        explain: 'The drift trigger watches P(x). In the simulation every loss came from moving inputs, which is exactly what it sees.',
+      },
+      {
+        text: 'One with a long label delay.',
+        correct: false,
+        explain: 'A drift trigger needs no labels, so label delay does not slow it; it slows the performance trigger.',
+      },
+      {
+        text: 'One with a sudden jump in the inputs.',
+        correct: false,
+        explain: 'A sudden input jump is its best case: it retrains the same week.',
+      },
+    ],
+  },
+  {
+    id: 'gate-margin',
+    type: 'choice',
+    prompt:
+      'A candidate beats production by 0.01 on a holdout of 100 rows. Why might a gate requiring a larger margin still reject it?',
+    options: [
+      {
+        text: 'On 100 rows, 0.01 is a single prediction; a one-row win is well within the noise of a small holdout, so it is weak evidence the candidate is better.',
+        correct: true,
+        explain: 'The margin protects against promoting a model that won by luck. Larger holdouts allow smaller margins.',
+      },
+      {
+        text: 'Gates always reject the first candidate after a shift.',
+        correct: false,
+        explain: 'Gates apply fixed criteria to every candidate; in the code example week 12’s candidate was promoted.',
+      },
+      {
+        text: 'The candidate was trained on a different data version than production.',
+        correct: false,
+        explain: 'Training on newer data is the point of retraining; what the gate checks is performance on the same newest rows.',
+      },
+    ],
+  },
 ];
 
 export const triggerExercise: Exercise = {

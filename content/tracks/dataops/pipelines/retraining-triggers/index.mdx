@@ -12,6 +12,18 @@ Teams answer this with a continuous-training pipeline that runs the same steps e
 when to run it. This lesson compares the common triggers on one year of simulated drift, with a slow trend and one
 sudden shift, and shows why the best trigger depends on how quickly you can see the truth.
 
+**Why we need this.** The previous lessons built the pieces: a baseline to detect drift, versioned snapshots to train
+on. What is missing is the decision that ties them together. "Retrain every month" is a decision too, just an
+unexamined one: it pays the same cost whether the world changed or not, and it reacts to a sudden change only when
+the calendar says so. Choosing a trigger on purpose means knowing what each one watches, what it is blind to, and how
+late its information arrives.
+
+**The chain of this lesson.** First the pipeline: the fixed steps every retraining run goes through, ending in a gate
+that refuses to ship a worse model. Then the triggers that start it, each watching something different: the calendar,
+the amount of new data, the inputs, or measured accuracy. Performance looks like the ideal signal, but it can only be
+measured once true outcomes are known, which brings in the label delay. A simple, fully stated decay model lets us
+compare all policies on the same simulated year and see how much each one's blind spot costs.
+
 </Section>
 
 <Section kind="technical" title="The pipeline, four triggers and label delay">
@@ -42,6 +54,12 @@ by hand:
 outcome: seconds for a click, weeks for a fraud chargeback, months for a loan default. A performance trigger with
 delay $L$ sees week $w$'s accuracy only in week $w + L$.
 
+Keep *input drift* and *performance* triggers apart, because they fail in opposite ways. An input-drift trigger reacts
+the same day the inputs move, but it watches $P(x)$: it can fire for a harmless shift the model handles fine, and it
+cannot see concept drift, where the inputs stay put and the right answers change. A performance trigger watches the
+thing you actually care about, but only after the label delay: it is never wrong about *whether* the model got worse,
+only late about *when*. A sensible setup often uses both: drift as an early warning, performance as the confirmation.
+
 **The decay model used below.** The data moves 1 unit per week, and jumps 30 units in week 33. A model trained in week
 $t$ has accuracy
 
@@ -51,6 +69,12 @@ $$
 
 This is a model chosen to be simple and stated in full, not a measurement: real models decay unevenly, and some barely
 decay at all.
+
+What does each part of the formula say? 0.92 is the accuracy right after training, when the model's world and the real
+world match. $\lvert \text{world}(w) - \text{world}(t) \rvert$ is how far the world has moved since training, in
+units. Each unit costs 0.004 accuracy. So a model trained in week 10 is at $0.92 - 0.004 \cdot 10 = 0.88$ by week 20,
+and the 30-unit jump in week 33 costs $0.004 \cdot 30 = 0.12$ in a single week, on top of the slow trend. That
+sudden drop is what separates the policies.
 
 </Section>
 
@@ -71,6 +95,12 @@ Things to try:
 - **Accuracy trigger, then raise the label delay:** with no delay it retrains in week 33 (mean 0.9009). With a 2-week
   delay it reacts in week 35 and the worst week falls to 0.768; with 6 weeks, to 0.736.
 
+Why does the drift trigger do so well here? Because this simulated world has only data drift: every change in accuracy
+comes from the inputs moving, so watching the inputs is watching the cause. It retrains in week 33, the week of the
+jump, while monthly retraining is still using a model trained before it, at 0.788. In a world with concept drift the
+ranking would change: the drift trigger would stay silent while accuracy fell, and only the performance trigger, late
+by the label delay, would catch it.
+
 </Section>
 
 <Section kind="code" title="The policies in Python, and a pipeline with a gate">
@@ -90,6 +120,11 @@ has an upstream bug:
 
 Week 8 stops at validation. Week 12's candidate wins clearly after the data has moved. Week 16's candidate loses by
 0.03 on a holdout of 100 rows, so production stays: without the gate, the pipeline would have shipped a regression.
+
+Why compare candidate and production on the *same* newest rows? Because both models must face the data the next model
+will serve. Scoring the candidate on its own validation split and production on last month's numbers would compare
+two different exams. And why require a margin? On 100 rows one prediction is 0.01 of accuracy, so a candidate that
+wins by one row may have won by luck; the margin is a guard against shipping noise.
 
 **The same steps in an orchestrator.** Each function becomes a task in Airflow, Kubeflow Pipelines, Vertex AI Pipelines
 or SageMaker Pipelines, and the trigger becomes a schedule, an event, or an alert:
@@ -163,6 +198,17 @@ or SageMaker Pipelines, and the trigger becomes a schedule, an event, or an aler
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: models go stale because the world keeps moving after training, and retraining costs money
+and risk, so the question is when to retrain. A continuous-training pipeline makes every run the same: pin a snapshot,
+validate it, train, compare the candidate with production on the newest data, and promote only through a gate. A
+trigger starts the pipeline, and each kind has a blind spot: schedules ignore sudden changes, volume triggers ignore
+whether anything changed, drift triggers see inputs but not concept drift, and performance triggers see what matters
+but only after the label delay. On a simulated year with a sudden jump, the drift trigger matched monthly retraining
+with fewer than half the runs, because in that world inputs were the cause; how late you see the truth decides which
+trigger you can rely on.
+
+In short:
+
 
 - Continuous training runs the same steps every time: snapshot, validate, train, evaluate, gate, register.
 - Schedules are blind to sudden changes; input-drift triggers react at once but miss concept drift; performance
