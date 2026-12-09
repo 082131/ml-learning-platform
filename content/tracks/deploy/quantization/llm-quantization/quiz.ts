@@ -92,6 +92,63 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'q4-readback',
+    type: 'numeric',
+    prompt:
+      'A Q4_0 block contains the weights [0.5, −0.2, 0.1, −0.35]. Using d = m / −8 (m = the weight with the largest magnitude, sign kept) and q = min(15, floor(x / d + 8.5)), what value does 0.1 read back as, (q − 8) · d?',
+    answer: 0.125,
+    tolerance: 0.0001,
+    hint: 'm = 0.5, so d = −0.0625. Then 0.1 / d + 8.5 = ?',
+    explain:
+      'd = 0.5 / −8 = −0.0625. 0.1 / −0.0625 + 8.5 = 6.9, floor 6, so (6 − 8) · −0.0625 = 0.125: an error of 0.025, within half a step (0.03125). The extreme 0.5 reads back exactly.',
+  },
+  {
+    id: 'same-bits-different-damage',
+    type: 'choice',
+    prompt:
+      'An AWQ 4-bit model and a round-to-nearest 4-bit model of the same network have nearly the same file size, yet AWQ has lower perplexity. How?',
+    options: [
+      {
+        text: 'Both store about 4 bits per weight plus scales; AWQ used calibration data to give the weights attached to large activations finer steps, so the rounding errors that matter most are smaller.',
+        correct: true,
+        explain: 'File size tells you the storage; it does not tell you how the rounding was chosen. Calibrated methods spend the same bits more wisely.',
+      },
+      {
+        text: 'AWQ secretly stores important weights in 16 bits.',
+        correct: false,
+        explain: 'AWQ’s weights are all 4-bit; it rescales them before quantizing instead of keeping them at higher precision.',
+      },
+      {
+        text: 'Perplexity is lower because AWQ models run faster.',
+        correct: false,
+        explain: 'Speed and perplexity are separate measurements; perplexity measures prediction quality on text.',
+      },
+    ],
+  },
+  {
+    id: 'row-scale-zeroes',
+    type: 'choice',
+    prompt:
+      'A row holds weights of about ±0.02 and one outlier of 0.31. Quantized to 4 bits with a single scale for the whole row, what happens to the typical weights, and how do blocks of 32 change that?',
+    options: [
+      {
+        text: 'The step becomes about 0.31 / 8 ≈ 0.039, so weights under about 0.019 round to 0; with blocks, only the outlier’s block gets that coarse step and the other blocks keep fine ones.',
+        correct: true,
+        explain: 'An outlier stretches the ruler for everything sharing its scale. Blocks limit the sharing to 32 weights.',
+      },
+      {
+        text: 'The outlier is clipped to 0.02, and the rest are unaffected.',
+        correct: false,
+        explain: 'Symmetric scaling maps the largest value to the top level; nothing is clipped. It is the small weights that lose precision.',
+      },
+      {
+        text: 'Nothing changes, since 4 bits always give 16 levels.',
+        correct: false,
+        explain: 'The number of levels is fixed, but their spacing depends on the scale, and the outlier sets the scale.',
+      },
+    ],
+  },
 ];
 
 export const q8Exercise: Exercise = {
