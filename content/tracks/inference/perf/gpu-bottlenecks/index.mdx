@@ -13,6 +13,18 @@ the fixed cost of starting each piece of work (launch). Its headline utilization
 busy", cannot tell them apart. This lesson gives you a way to tell which one you have, so you can pick the
 optimization that helps.
 
+**Why we need this.** Optimizations are not interchangeable. Quantizing weights helps a memory-bound model and does
+little for a compute-bound one; a faster GPU helps a compute-bound model and does nothing for one that waits on the
+CPU; fusing kernels helps a launch-bound model and barely touches the others. Pick the wrong fix and you spend money
+or weeks for no gain. The roofline and a timeline are the two tools that tell you which fix applies.
+
+**The chain of this lesson.** We start with arithmetic intensity, FLOPs per byte, which says how much work a kernel
+does for each byte it reads. Comparing it with a GPU's ridge point tells memory-bound from compute-bound. We place the
+typical inference kernels on that chart and see why batching moves some of them and not others. Then we look at what
+the utilization number actually measures, and at the third bottleneck the roofline cannot show: a GPU that is idle
+because the CPU is not feeding it fast enough. The chain ends with a checklist that matches each bottleneck to its
+fix.
+
 </Section>
 
 <Section kind="technical" title="Arithmetic intensity and the roofline">
@@ -40,6 +52,19 @@ Typical inference kernels, with a hidden size of 4,096:
   about $B$. At batch 1 it is memory-bound everywhere; past the ridge it becomes compute-bound.
 - **Attention while generating** reads each sequence's own KV cache: about 1 FLOP per byte *at any batch*, because
   more sequences bring proportionally more cache to read.
+
+Why does batching help the linear layer and not attention? The linear layer's bytes are its weights, and every
+sequence in the batch shares them: batch 64 reads the same $2d^2$ bytes and does 64 times the work, so intensity
+rises with $B$. Attention's bytes are each sequence's own keys and values: every element of the cache is used for one
+multiply and one add (2 FLOPs) and takes 2 bytes in FP16, so 1 FLOP per byte. A second sequence brings its own cache,
+doubling both FLOPs and bytes, so the ratio never moves. Keep *shared* bytes and *per-sequence* bytes apart: only
+shared bytes can be amortized by batching.
+
+Keep the ridge points of different lessons apart too. The [CPU vs GPU lesson](#/learn/inference/hardware/cpu-vs-gpu)
+put the L4's ridge at about 88 FLOPs per byte; this table puts it at 403. Both are right for what they assume: that
+lesson used the FP32 peak (30.3 TFLOP/s) with 70% and 80% efficiency factors, this one the FP16 tensor-core peak
+(121 TFLOP/s) at face value. Lower precision raises the compute roof, so a layer needs a bigger batch before it
+becomes compute-bound. Always ask which precision and which peak a ridge point was computed from.
 - **Softmax, layer norm, activations and residual adds** do a few FLOPs per element: memory-bound, and when the
   tensors are small, launch-bound, since starting a kernel costs a few microseconds.
 
@@ -47,6 +72,11 @@ Typical inference kernels, with a hidden size of 4,096:
 time at least one kernel was running. It finds a GPU that sits idle, waiting for the CPU or for data, but a kernel
 that uses 0.5% of the arithmetic units still counts as 100%. To see how well the GPU is used, compare achieved
 FLOP/s and bytes/s with the roofs, using hardware counters (DCGM) or a profiler (Nsight Compute).
+
+Why can utilization say 100% while the GPU is slow? Because it is a measure of *time*, not of *work*. It asks "was
+anything running?" every sampling interval, and one small kernel occupying a sliver of the chip answers yes. A
+batch-1 linear layer on the A100 reaches about 1.5 of 312 TFLOP/s, under 0.5% of the arithmetic, yet nvidia-smi can
+show the GPU as fully busy while it runs. Utilization is good at catching idleness and bad at measuring efficiency.
 
 **Gaps on the timeline** are the other bottleneck: the GPU waiting for the CPU to preprocess the next batch, for a
 host-to-device copy, or for Python to launch the next kernel. They show up as utilization below 100% and as gaps
@@ -147,6 +177,12 @@ Now a GPU that waits. A worker prepares each batch of 32 images on the CPU, then
 - With the loader on, lower the CPU time below the GPU time. Now the GPU is the limit and utilization reaches
   100%: from here, the roofline tells you what to do next.
 
+Why does a GPU twice as fast barely help, while overlap helps a lot? Work the defaults through. One after the other,
+each batch takes $8 + 5 = 13$ ms, so $32 / 0.013 \approx 2{,}462$ images per second. Halving the GPU time gives
+$8 + 2.5 = 10.5$ ms, about 3,048: the 8 ms of CPU work is untouched, the same Amdahl effect as in the profiling lesson.
+Overlap instead lets the CPU prepare batch $n+1$ while the GPU runs batch $n$, so each batch costs only the slower of
+the two, $\max(8, 5) = 8$ ms, and throughput reaches 4,000 with the original GPU. The bottleneck was never the GPU.
+
 </Section>
 
 <Section kind="mistakes" title="Bottleneck mistakes">
@@ -205,6 +241,16 @@ Now a GPU that waits. A worker prepares each batch of 32 images on the CPU, then
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: a slow GPU can be waiting on arithmetic, on memory, on kernel launches, or on the CPU, and
+each needs a different fix. Arithmetic intensity, FLOPs per byte, placed against the GPU's ridge point, separates
+memory-bound from compute-bound. Batching raises intensity only for kernels whose bytes are shared, like a linear
+layer's weights, not for attention, whose KV cache is per sequence. Tiny elementwise kernels spend more time starting
+than running, so fusion or CUDA graphs fix them. The utilization number only says whether something was running,
+not how much of the chip it used, and gaps in a timeline reveal a GPU starved by the CPU, which overlap fixes better
+than a faster GPU. Measure, name the bottleneck, apply its fix, and measure again.
+
+In short:
+
 
 - Arithmetic intensity (FLOPs per byte) against the GPU's ridge point tells memory-bound from compute-bound.
 - Batching raises the intensity of operations that share weights, not of attention over per-sequence KV caches.
