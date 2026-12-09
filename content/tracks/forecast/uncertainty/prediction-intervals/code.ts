@@ -1,7 +1,7 @@
 // Code for "Prediction intervals". intervals.py runs under CPython 3.13 and Pyodide (standard library only); its output
 // was copied from a CPython run (python-outputs.test.ts). The statsmodels listing is recorded output (statsmodels 0.15.0).
 // The explorers use src/lib/forecast/intervals.ts and pinballCurve in experiments.ts, unit-tested in forecast.test.ts.
-import { intervalExperimentDef, pinballExperiment, type IntervalState, type PinballState } from '@/lib/forecast/experiments';
+import { intervalExperimentDef, pinballExperiment, type IntervalState } from '@/lib/forecast/experiments';
 import { INTERVAL_LABEL } from '@/lib/forecast/intervals';
 import type { CodeExample } from '@/lib/types';
 import { BAKERY_PY } from '../../data-py';
