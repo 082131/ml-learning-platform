@@ -12,6 +12,18 @@ That number is the <Term id="derivative">derivative</Term>. Training a model is 
 model's error is a <Term id="function">function</Term> of its weights, and the derivative says which way to
 change a weight so the error goes down, and how strongly the error responds.
 
+Why do we need such a thing? Picture the problem a model faces. It has a weight, say $w$, and an error that depends
+on it. It wants the $w$ with the smallest error. If there were only one weight, you could try every value and pick
+the best. But real models have millions of weights, and trying every combination is impossible. What a model
+**can** do cheaply is stand where it is and ask a local question: "if I nudge this weight up a little, does the
+error go up or down, and by how much?" The derivative is the answer to that question. It does not need to see the
+whole curve, only the ground under its feet, exactly like feeling the slope of a hill in fog.
+
+The chain of this lesson: a function connects an input to an output; the slope between two nearby points (a
+**secant**) tells you roughly how fast the output changes; letting the two points get closer and closer gives the
+exact slope at one point (the **derivative**); a few rules let you write derivatives down without the limit; and
+the sign and size of the derivative tell you which way to move and how much the output will change.
+
 </Section>
 
 <Section kind="technical" title="From secant to tangent">
@@ -27,6 +39,10 @@ $$
 
 For $f(x) = x^2$ at $x = 1$ with $h = 0.1$: $\dfrac{1.1^2 - 1^2}{0.1} = \dfrac{1.21 - 1}{0.1} = 2.1$.
 
+Read the fraction as "change in output per unit change in input", the same thing as "meters climbed per meter
+driven". Its weakness is that it averages over the whole step: if the curve bends between $x$ and $x + h$, the
+secant blurs the steep part and the flat part together. The fix is to make the step smaller.
+
 **The derivative** is the value this slope approaches as $h$ shrinks toward 0:
 
 $$
@@ -37,6 +53,11 @@ For $x^2$: $\dfrac{(x + h)^2 - x^2}{h} = \dfrac{2xh + h^2}{h} = 2x + h$, which a
 and the secant with $h = 0.1$ was off by exactly $h$. The line through $(x, f(x))$ with slope $f'(x)$ is the
 <Term id="tangent-line">tangent line</Term>: the straight line that best matches the graph near $x$.
 
+Why a limit instead of simply setting $h = 0$? Because with $h = 0$ there is no step at all: the rise is 0 and the
+run is 0, and $0 / 0$ means nothing. The limit asks a different question: "what number does the slope **settle
+toward** as the step gets tiny but never zero?" In the algebra above, the $h$ term is exactly the blur from
+averaging over a step, and it vanishes as the step shrinks.
+
 **Rules** that cover most of what ML needs at first:
 
 | Rule              | Function           | Derivative               |
@@ -46,11 +67,27 @@ and the secant with $h = 0.1$ was off by exactly $h$. The line through $(x, f(x)
 | Constant multiple | $c \, g(x)$        | $c \, g'(x)$             |
 | Sum               | $g(x) + k(x)$      | $g'(x) + k'(x)$          |
 
+Why do these rules exist? Because doing the limit by hand every time is slow, and the rules are just the limit
+worked out once, for good. The power rule has a picture behind it: a square with side $x$ has area $x^2$. Grow the
+side by a tiny $h$ and you add two thin strips of area $x \cdot h$ each (plus a negligible corner $h^2$), so the
+area grows by about $2x \cdot h$: the rate is $2x$. Bigger squares gain area faster for the same extra side, which
+is what "the slope of $x^2$ grows with $x$" means.
+
 So $f(x) = x^3 - 3x$ has $f'(x) = 3x^2 - 3$: at $x = 2$ the slope is $9$, and at $x = 1$ it is $0$, a flat spot
 (here a local minimum).
 
 **Reading the sign.** $f'(x) > 0$: $f$ goes up as $x$ grows. $f'(x) < 0$: it goes down. $f'(x) = 0$: flat, as at
 a minimum or maximum. Near $x$, $f(x + h) \approx f(x) + f'(x)\,h$.
+
+That last formula is the most useful way to think of a derivative: as an **exchange rate**. It converts a small
+change in the input into the change it causes in the output. For $x^2$ at $x = 3$, $f(3) = 9$ and $f'(3) = 6$, so
+nudging $x$ by $0.01$ should change the output by about $6 \cdot 0.01 = 0.06$: the prediction is $9.06$, and the
+true value $3.01^2 = 9.0601$ is almost exactly that. Training uses this exchange rate constantly: "this weight's
+derivative is $-16$, so increasing it by $0.01$ should lower the error by about $0.16$."
+
+Do not confuse the **value** of a function with its **slope**. A function can be large and flat (high error, but
+the derivative is 0, so a nudge does nothing) or small and steep. The derivative only tells you how the output
+responds to a change, never how good the current output is.
 
 **Numerical derivatives** use a small but nonzero $h$ (a <Term id="finite-difference">finite difference</Term>).
 The central difference $\dfrac{f(x + h) - f(x - h)}{2h}$ is usually far more accurate than the forward one: for
@@ -152,6 +189,17 @@ The negative slope says that increasing $w$ lowers the loss, which is the direct
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: a model cannot try every weight, so it asks a local question, "which way and how
+strongly does the error respond if I nudge this weight?" The slope of a secant answers it roughly by averaging over
+a step; shrinking the step toward zero (but never to zero) gives the exact slope at a point, the derivative. The
+power, sum and constant rules are that limit worked out once, so you can write derivatives down directly. The sign
+of the derivative says which way the output moves, and its size is an exchange rate from a small input change to
+the output change, $f(x + h) \approx f(x) + f'(x)\,h$. On a computer we estimate it with a small finite step,
+central differences are the most accurate, and a step that is too tiny loses digits to rounding. The next lesson
+does the same thing when the error depends on many weights at once.
+
+In short:
 
 - A function maps an input to an output; its derivative $f'(x)$ is the slope of the tangent at $x$.
 - $f'(x)$ is the limit of the secant slope $(f(x + h) - f(x)) / h$ as $h \to 0$.

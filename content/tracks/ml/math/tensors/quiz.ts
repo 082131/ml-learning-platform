@@ -71,6 +71,64 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'mean-axis-meaning',
+    type: 'choice',
+    prompt:
+      'images has shape (32, 3, 28, 28): batch, colors, height, width. What does images.mean(axis=1) compute, and what is its shape?',
+    options: [
+      {
+        text: 'For every pixel of every image, the average of its 3 colors: shape (32, 28, 28).',
+        correct: true,
+        explain:
+          'Axis 1 is the color axis. Averaging over it removes that axis and keeps the others, turning each color image into a grayscale one.',
+      },
+      {
+        text: 'The average image of the batch: shape (3, 28, 28).',
+        correct: false,
+        explain: 'That would be mean(axis=0), which averages over the batch axis.',
+      },
+      {
+        text: 'The average of each image’s rows: shape (32, 3, 28).',
+        correct: false,
+        explain: 'That would average over axis 2 or 3. Naming each axis before you pick one avoids this slip.',
+      },
+    ],
+  },
+  {
+    id: 'shared-weights',
+    type: 'choice',
+    prompt:
+      'A layer computes X @ W with X of shape (8, 10, 64) and W of shape (64, 32). Why does W have no batch axis of size 8?',
+    options: [
+      {
+        text: 'Because the model applies the same weights to every example, so one W is reused for all 8 items.',
+        correct: true,
+        explain:
+          'The batch axis is just "many examples at once". Learning one set of weights that works for every example is the whole point, so W is shared and @ repeats the product per item.',
+      },
+      {
+        text: 'Because NumPy cannot multiply two 3-D tensors.',
+        correct: false,
+        explain: 'It can: (8, 10, 64) @ (8, 64, 32) is a valid batched product. It would just mean a different W per example.',
+      },
+      {
+        text: 'Because the batch axis must always be last.',
+        correct: false,
+        explain: 'By convention the batch axis comes first, and @ treats every axis before the last two as batch.',
+      },
+    ],
+  },
+  {
+    id: 'flatten-size',
+    type: 'numeric',
+    prompt: 'You flatten each image in a batch of shape (16, 3, 32, 32) with reshape(16, -1). How many columns does the result have?',
+    answer: 3072,
+    tolerance: 0,
+    hint: 'The total stays the same, and the batch axis keeps 16, so −1 must be 3 · 32 · 32.',
+    explain:
+      '3 · 32 · 32 = 3,072 numbers per image. Reshape only regroups the same entries: 16 · 3 · 32 · 32 = 16 · 3,072.',
+  },
 ];
 
 export const flattenExercise: Exercise = {

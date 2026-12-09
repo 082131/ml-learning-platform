@@ -12,6 +12,12 @@ are right by checking them against NumPy.
 Writing them once, and testing them carefully, is what lets you trust the fast versions later, and recognize what
 went wrong when a shape error or a diverging loss shows up in a real model.
 
+Think of the project as the whole chapter in two functions. `matmul` is vectors, dot products and the shape rule
+put to work: if you can write it, you understand why $(n, k) \times (k, m)$ gives $(n, m)$. `fit_line` is
+derivatives, gradients and the loss put to work: if you can write it, you understand every part of the update
+$\theta \leftarrow \theta - \eta\,\partial L / \partial \theta$. And the checking step adds a habit that matters as
+much as the math: never trust numerical code until you have compared it with something you already trust.
+
 </Section>
 
 <Section kind="technical" title="What to build">
@@ -25,6 +31,10 @@ $$
 
 and raises `ValueError` when the inner sizes differ. That is $n \cdot k \cdot m$ multiplications.
 
+Why raise an error instead of returning something? Because a silent wrong answer is the worst outcome in numerical
+code: it flows into the next step and surfaces far away as a bad model. Failing loudly at the exact place where the
+shapes disagree is what NumPy does too, and it is what makes shape bugs quick to fix.
+
 **`fit_line(xs, ys, lr, steps, w=0.0, b=0.0)`** fits $\hat y = w x + b$ by minimizing the mean squared error
 $L = \frac1n \sum_i (w x_i + b - y_i)^2$. Each step computes
 
@@ -35,9 +45,22 @@ $$
 
 and updates both parameters with the gradient at the old point. It returns `(w, b)`.
 
+Read the two partial derivatives with the chain rule from the gradients lesson. Each example's loss is $e_i^2$, so
+its slope with respect to the error is $2e_i$. The error responds to $b$ one-for-one (rate 1) and to $w$ at rate
+$x_i$, because $w$ is multiplied by $x_i$. Averaging over the $n$ examples gives the $\frac2n$ in front. So
+$\partial L / \partial w$ is large when big errors happen on examples with big $x$: those are exactly the examples
+where changing the slope helps most.
+
 **Checking.** Integer matrix products are exact, so `matmul` must equal NumPy's `A @ B` entry for entry. Gradient
 descent only approaches the answer, so `fit_line` is checked against `np.polyfit`, which solves the same
 least-squares problem directly, within a tolerance.
+
+Why two different kinds of check? Because the two functions make two different promises. `matmul` with integers
+promises an **exact** answer: there is no rounding, so even one entry off by 1 is a bug. `fit_line` only promises
+to get **close**: gradient descent approaches the minimum step by step and never lands on it exactly, and floats
+round at every step. Comparing it with `==` would fail even when the code is perfect, so the test asks "within
+$10^{-6}$ of the true answer?" instead. Choosing exact versus tolerant comparisons is a decision you will make in
+every test of ML code.
 
 </Section>
 
@@ -102,6 +125,16 @@ $w = 1.8$, $b = 0.8$.
 </Section>
 
 <Section kind="summary">
+
+The chain of this project: a matrix product is a grid of dot products, so a triple loop that pairs rows with
+columns and refuses mismatched inner sizes reproduces `A @ B` exactly. Gradient descent on the mean squared error
+uses the chain rule to get one partial derivative per parameter, updates both from the same point, and, run long
+enough, reaches the same least-squares line that `np.polyfit` solves in one go. Because the first promise is exact
+and the second only approximate, the tests compare the first exactly and the second within a tolerance, using
+seeded random inputs so that a lucky example cannot hide a bug. That loop of loss, gradient and step is what the
+next chapter scales up into real models.
+
+In short:
 
 - A matrix product is a grid of dot products: $n \cdot k \cdot m$ multiplications for $(n, k) \times (k, m)$.
 - Gradient descent on the mean squared error reaches the least-squares line that `np.polyfit` solves directly.

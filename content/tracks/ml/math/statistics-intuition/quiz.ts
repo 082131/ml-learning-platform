@@ -80,6 +80,64 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'variance-is-baseline',
+    type: 'numeric',
+    prompt:
+      'A lazy model always predicts the mean of the targets 2, 4 and 6. What is its mean squared error? (Give two decimals.)',
+    answer: 2.67,
+    tolerance: 0.01,
+    hint: 'The mean is 4. The errors are −2, 0 and +2. Square, then average.',
+    explain:
+      '(4 + 0 + 4) / 3 ≈ 2.67, which is exactly the variance (dividing by n). The variance is the error of the best constant guess, so a real model is only useful if it beats it.',
+  },
+  {
+    id: 'r-not-slope',
+    type: 'choice',
+    prompt:
+      'Dataset A follows y = 2x exactly; dataset B follows y = 200x exactly. How do their correlations compare?',
+    options: [
+      {
+        text: 'Both have r = 1. Correlation measures how tightly points follow a line, not how steep it is.',
+        correct: true,
+        explain: 'Dividing by both standard deviations removes scale. Steepness is a regression weight, a different number.',
+      },
+      {
+        text: 'B has the higher correlation because its line is steeper.',
+        correct: false,
+        explain: 'r cannot go above 1, and both datasets already sit perfectly on a rising line.',
+      },
+      {
+        text: 'A has r = 2 and B has r = 200.',
+        correct: false,
+        explain: 'r has no units and always lies between −1 and 1.',
+      },
+    ],
+  },
+  {
+    id: 'units-change',
+    type: 'choice',
+    prompt:
+      'You convert a sales column from thousands of euros to euros (multiply by 1,000). What happens to its standard deviation and to its correlation with sunburn?',
+    options: [
+      {
+        text: 'The standard deviation is multiplied by 1,000; the correlation does not change.',
+        correct: true,
+        explain:
+          'The SD is in the data’s units, so it scales with them. r divides by the SD, so the factor cancels, which is the point of making r unitless.',
+      },
+      {
+        text: 'Both are multiplied by 1,000.',
+        correct: false,
+        explain: 'r stays between −1 and 1 whatever the units; the 1,000 appears in both the numerator and the denominator.',
+      },
+      {
+        text: 'Neither changes, because the data is the same.',
+        correct: false,
+        explain: 'The pattern is the same, so r stays, but the spread measured in euros is 1,000 times the spread in thousands.',
+      },
+    ],
+  },
 ];
 
 export const stdExercise: Exercise = {

@@ -76,6 +76,64 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'order-matters',
+    type: 'choice',
+    prompt:
+      'A model expects house vectors as [area, rooms, age]. One data file stores them as [rooms, area, age]. Both arrays have shape (3,). What happens if you feed the second file to the model?',
+    options: [
+      {
+        text: 'It runs without any error, but every prediction is based on swapped features.',
+        correct: true,
+        explain:
+          'Shapes match, so nothing crashes. But position is what tells the model which feature a number is, so it reads rooms as area and area as rooms. Shape checks catch length mistakes, not order mistakes.',
+      },
+      {
+        text: 'NumPy raises a ValueError because the features are in a different order.',
+        correct: false,
+        explain: 'NumPy only sees numbers and shapes. It has no idea what each position means, so it cannot notice.',
+      },
+      {
+        text: 'Nothing changes: a vector holds the same numbers either way.',
+        correct: false,
+        explain: 'A vector is the numbers and their order. [120, 3, 10] and [3, 120, 10] describe very different houses.',
+      },
+    ],
+  },
+  {
+    id: 'update-step',
+    type: 'numeric',
+    prompt:
+      'Weights w = (2, 1), gradient g = (4, −2), learning rate η = 0.1. One step computes w − η·g. What is the second component of the new weights?',
+    answer: 1.2,
+    tolerance: 0.001,
+    hint: 'First scale: η·g = (0.4, −0.2). Then subtract that from w, component by component.',
+    explain:
+      'Scaling gives (0.4, −0.2). Subtracting: 1 − (−0.2) = 1.2. The gradient said "increasing this weight lowers the error", so the step moved it up.',
+  },
+  {
+    id: 'scale-vs-add',
+    type: 'choice',
+    prompt: 'In the update w − η·g, which job does the scalar η do and which job does the vector g do?',
+    options: [
+      {
+        text: 'g picks the direction to move in; η decides how far to move along it.',
+        correct: true,
+        explain:
+          'Scaling never changes the line an arrow lies on, only its length (and with a negative scalar, which way it points). So the direction comes from g and the step size from η.',
+      },
+      {
+        text: 'η picks the direction; g decides how far.',
+        correct: false,
+        explain: 'A single number cannot point anywhere. Direction needs one number per component, which is what g has.',
+      },
+      {
+        text: 'They do the same job, so doubling η is the same as replacing g with a different vector.',
+        correct: false,
+        explain: 'Doubling η makes the same arrow twice as long. A different g could point somewhere else entirely.',
+      },
+    ],
+  },
 ];
 
 export const vectorExercise: Exercise = {

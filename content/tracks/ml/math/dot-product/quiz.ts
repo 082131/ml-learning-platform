@@ -65,6 +65,63 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'double-one-vector',
+    type: 'choice',
+    prompt: 'You double every component of v (u stays the same). What happens to u · v and to the cosine similarity?',
+    options: [
+      {
+        text: 'u · v doubles; the cosine similarity stays the same.',
+        correct: true,
+        explain:
+          'Every product u_k v_k doubles, so the sum doubles. But ‖v‖ doubles too, and the cosine divides by it, so the factor of 2 cancels. Direction did not change, so cosine cannot.',
+      },
+      {
+        text: 'Both double.',
+        correct: false,
+        explain: 'Cosine is always between −1 and 1, so it cannot keep doubling. Dividing by the lengths cancels the factor.',
+      },
+      {
+        text: 'Neither changes, because the angle is the same.',
+        correct: false,
+        explain: 'The angle is the same, so cosine stays put, but the raw dot product mixes in length and does double.',
+      },
+    ],
+  },
+  {
+    id: 'weighted-sum',
+    type: 'numeric',
+    prompt:
+      'A model scores a house as w · x with weights w = (2, 10, −1) for [area, rooms, age]. What is the score for x = (100, 2, 30)?',
+    answer: 190,
+    tolerance: 0,
+    hint: 'Multiply each feature by its weight, then add: 2·100 + 10·2 + (−1)·30.',
+    explain:
+      '200 + 20 − 30 = 190. A model prediction is the same multiply-and-add as the dot product; the weights say how much each feature counts.',
+  },
+  {
+    id: 'cosine-vs-distance',
+    type: 'choice',
+    prompt: 'a = (1, 2) and b = (10, 20). Which statement is true?',
+    options: [
+      {
+        text: 'Their cosine similarity is 1, yet the distance between them is large.',
+        correct: true,
+        explain:
+          'b is a scaled copy of a, so they point the same way (cosine 1). Distance looks at where the tips are: ‖b − a‖ = ‖(9, 18)‖ ≈ 20.1. The two measures answer different questions.',
+      },
+      {
+        text: 'Cosine 1 means the vectors are identical, so the distance is 0.',
+        correct: false,
+        explain: 'Cosine only compares directions. Identical vectors have cosine 1, but so does any positive multiple.',
+      },
+      {
+        text: 'Their dot product equals their cosine similarity.',
+        correct: false,
+        explain: 'That only holds when both vectors have length 1. Here a · b = 10 + 40 = 50.',
+      },
+    ],
+  },
 ];
 
 export const cosineExercise: Exercise = {

@@ -12,6 +12,22 @@ angle, negative when they point apart.
 In machine learning the same number answers "how similar are these two examples?" Two documents, two users or two
 word embeddings are vectors, and their dot product (scaled for length) says how alike they are.
 
+There is a second reason the dot product matters, and it is even more basic: it is how a model makes a
+prediction. Suppose a simple model prices a house as "2 thousand per m² of area, plus 10 thousand per room, minus
+1 thousand per year of age". Put the house's features in one vector, $x = (120, 3, 10)$ for [area, rooms, age],
+and the model's weights in another, $w = (2, 10, -1)$. The price is "multiply each feature by its weight, then add
+everything up": $2 \cdot 120 + 10 \cdot 3 + (-1) \cdot 10 = 240 + 30 - 10 = 260$ thousand. That recipe, multiply
+matching components and sum, **is** the dot product $w \cdot x$. Linear regression, logistic regression and every
+neuron in a neural network start with exactly this step.
+
+So one operation does two jobs that look different but are the same arithmetic:
+
+- **Scoring:** weights · features = "how much does this example match what the model is looking for?"
+- **Comparing:** example · example = "how much do these two examples point the same way?"
+
+The rest of this lesson shows why "multiply and add" measures agreement, and how to remove the effect of length
+so that agreement becomes a clean similarity score between −1 and 1.
+
 </Section>
 
 <Section kind="technical" title="Products, lengths and the angle">
@@ -23,6 +39,17 @@ u \cdot v = \sum_{k=0}^{n-1} u_k v_k = u_0 v_0 + u_1 v_1 + \dots + u_{n-1} v_{n-
 $$
 
 The result is a scalar. For $u = (3, 1)$ and $v = (1, 2)$: $u \cdot v = 3 \cdot 1 + 1 \cdot 2 = 3 + 2 = 5$.
+
+**Why multiply, then add?** Look at one pair of components at a time. If both are positive (or both negative),
+their product is positive: on that feature the two vectors agree, and the sum goes up. If one is positive and the
+other negative, the product is negative: they disagree, and the sum goes down. If either is 0, that feature
+contributes nothing. The dot product is the total of these per-feature votes, so it is large when the vectors
+agree on many features, and especially on features where both have big values.
+
+That last part is the catch. Because big values give big products, the dot product mixes two things: **how
+aligned** the vectors are and **how long** they are. Doubling $v$ to $(2, 4)$ doubles the dot product to 10,
+even though the direction did not change at all. To get a pure "how aligned?" number, we need to measure length
+and divide it out. The next two steps do exactly that.
 
 **Length.** The dot product of a vector with itself is the sum of its squared components, so its square root is
 the arrow's length (Pythagoras), called the <Term id="norm">norm</Term>:
@@ -42,6 +69,10 @@ $$
 For the example, $\lVert v \rVert = \sqrt{1 + 4} = \sqrt{5}$, so
 $\cos\theta = 5 / (\sqrt{10} \cdot \sqrt{5}) = 5 / \sqrt{50} \approx 0.7071$, and $\theta = 45°$.
 
+Read the right-hand formula as a sentence: "take the raw agreement $u \cdot v$, then divide by both lengths so
+that size no longer counts". What remains depends only on direction. That is why it always lands between −1 and
+1: 1 means "exactly the same direction", −1 means "exactly opposite", 0 means "no agreement at all".
+
 Since lengths are positive, the sign of $u \cdot v$ is the sign of $\cos\theta$:
 
 | $u \cdot v$ | $\cos\theta$ | Angle             | Meaning                     |
@@ -52,6 +83,22 @@ Since lengths are positive, the sign of $u \cdot v$ is the sign of $\cos\theta$:
 
 **Cosine similarity** is $\cos\theta$ used as a similarity score. It ignores length: $(1, 2)$ and $(2, 4)$ have
 similarity 1. A vector of length 0 has no direction, so its cosine is undefined.
+
+### Three numbers that are easy to confuse
+
+The dot product, cosine similarity and distance all compare two vectors, but they answer different questions:
+
+- **Dot product** $u \cdot v$: agreement **times** size. Grows when either vector gets longer. This is what a model
+  computes when it scores an example (weights · features), because there a bigger feature value really should
+  push the score further.
+- **Cosine similarity** $\cos\theta$: agreement **only**. Ignores length. Use it when length is an accident, for
+  example a long document versus a short one about the same topic.
+- **Distance** $\lVert u - v \rVert$: how far apart the two tips are. Two vectors on the same line can have
+  cosine 1 and still be far apart, such as $(1, 2)$ and $(10, 20)$.
+
+When a retrieval system "normalizes" its vectors (scales each one to length 1), the three become tied together:
+the dot product then equals the cosine, and a smaller distance always means a larger cosine. That is why many
+vector databases store unit-length vectors and use the cheap dot product.
 
 <Callout kind="simplification">
   The angle picture is exact in 2-D and 3-D. In 300 dimensions you can't draw it, but the formula is the same,
@@ -150,6 +197,16 @@ Every entry of a matrix product is one of these dot products, which is where
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: multiplying matching components and adding them up gives one number that collects a
+"vote" from every feature: positive where the vectors agree, negative where they disagree. That single operation
+is how a model scores an example (weights · features) and how we compare two examples. Because big components
+give big products, the raw dot product mixes alignment with size. Dividing by both lengths (each length is just
+$\sqrt{u \cdot u}$) removes the size and leaves $\cos\theta$, a pure direction score from −1 to 1. Use the dot
+product when size should matter, cosine when it should not, and distance when you care how far apart the points
+are. In code, the dot product is `u @ v`, never `u * v`.
+
+In short:
 
 - $u \cdot v = u_0 v_0 + u_1 v_1 + \dots$, a scalar. Both vectors need the same length.
 - $\lVert u \rVert = \sqrt{u \cdot u}$ is the vector's length.

@@ -12,6 +12,17 @@ Real data is rarely a single matrix. A model sees a <Term id="batch">batch</Term
 each with 3 color channels of 28 × 28 pixels, is a tensor with 4 axes. Most bugs in model code are shape bugs, so
 reading and changing shapes fluently is a core skill.
 
+Why not just flatten everything into one big matrix and stop there? Because the axes carry meaning that the
+model needs. In an image, the pixel to the right of a pixel is its neighbor; in a sentence, word 5 comes after
+word 4. Keeping height and width (or position in a sentence) as separate axes keeps that structure visible, so
+later layers can use it. And the batch axis exists for a practical reason: computers, and GPUs especially, are far
+faster when they process many examples in one operation, so the data is always shaped "many examples at once".
+
+The chain in this lesson: a tensor is the general box of numbers; its shape says what each axis means; in memory
+it is really one long line, which explains how **reshape** works (relabel the line) and why it differs from
+**transpose** (move the numbers); and once shapes have a batch axis, matrix multiplication simply runs once per
+item in the batch.
+
 </Section>
 
 <Section kind="technical" title="Axes, shapes, reshape and transpose">
@@ -30,9 +41,18 @@ is `ndim`. The total number of entries, `size`, is the product of the sizes.
 By convention the batch axis comes first. Index a 3-D tensor $x$ of shape $(b, r, c)$ with three numbers:
 $x[i, j, k]$ is item $i$, row $j$, column $k$.
 
+A habit that saves hours: say the shape out loud with names, not just numbers. $(32, 3, 28, 28)$ is "32 images, 3
+colors, 28 rows, 28 columns". Then an operation like "average over axis 1" translates into plain language,
+"average the three colors of every pixel", and you can tell whether it is what you meant.
+
 **Row-major order.** In memory the entries sit in one long line. NumPy's default (C order) walks the last axis
 fastest, so in shape $(2, 2, 3)$ the entry $x[1, 0, 2]$ is at flat position
 $1 \cdot (2 \cdot 3) + 0 \cdot 3 + 2 = 8$.
+
+Read that formula like an odometer. To move one step along the last axis you move 1 place in memory. To move one
+step along the middle axis you skip a whole row of 3. To move one step along the first axis you skip a whole item
+of $2 \cdot 3 = 6$. Why should you care about something as low-level as memory layout? Because it is the reason
+the next two operations behave the way they do.
 
 **Reshape** gives the same flat line of numbers a new shape. The sizes must multiply to the same total; `-1`
 means "work this size out". A reshape never reorders the numbers:
@@ -43,8 +63,19 @@ $$
 (2, 2, 3) \xrightarrow{\text{reshape}(4,\,3)} (4, 3)
 $$
 
+Why reshape? Because different steps of a model expect different shapes for the same data. A simple dense layer
+wants each image as one row of numbers, so $(32, 3, 28, 28)$ becomes $(32, 2352)$: still 32 images, but each
+flattened into $3 \cdot 28 \cdot 28 = 2{,}352$ numbers. Nothing about the data changed, only how we group it.
+
 **Transpose** reorders axes, which does move numbers. `x.transpose(0, 2, 1)` keeps axis 0 and swaps axes 1 and 2,
 so $y[i, k, j] = x[i, j, k]$ and the shape $(b, r, c)$ becomes $(b, c, r)$. Each item is transposed like a matrix.
+
+Here is the difference that confuses almost everyone, stated plainly. **Reshape** keeps the long line of numbers
+in the same order and just cuts it into rows differently, like re-wrapping the same text at a different page
+width. **Transpose** changes which axis is which, so the numbers have to be read in a different order, like
+turning a table on its side. Both can produce the same shape, and only one of them is what you meant. You need
+transpose when the data's axes are in the wrong order (for example, PyTorch's channels-first versus
+TensorFlow's channels-last images), and reshape when the axes are right but need grouping differently.
 
 **Batched matrix multiplication.** `@` treats the last two axes as matrices and every earlier axis as a batch:
 
@@ -53,6 +84,10 @@ $$
 $$
 
 Each of the 8 items is a $(10, 64) \times (64, 32)$ product, with the same row-by-column rule as before.
+
+Notice that $W$ has no batch axis. That is on purpose: a model uses **the same weights** for every example, so one
+weight matrix is reused for all 8 items. This is exactly how a layer processes a batch of sentences: 8 sentences,
+10 words each, 64 numbers per word, all turned into 32 numbers per word by one shared $W$.
 
 <Callout kind="simplification">
   A NumPy reshape usually returns a view of the same memory, and transpose always does, by changing the step
@@ -150,6 +185,16 @@ documentation of the library you use. Shapes come back in
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: real data has more than two meaningful axes, and models process many examples at once,
+so data arrives as tensors whose shape lists, by convention batch first, the size of each axis. Naming the axes
+turns operations into plain language ("average over the colors"). In memory a tensor is one long line read like an
+odometer, last axis fastest. Reshape re-cuts that line into a new grouping without moving any number, which is how
+you flatten images for a layer. Transpose changes which axis is which, so the numbers move; use it when axes are
+in the wrong order. Finally, `@` multiplies the last two axes and repeats for every item in the batch, with one
+shared weight matrix.
+
+In short:
 
 - A tensor is an array with any number of axes; `ndim` counts them and `shape` gives their sizes.
 - Batch comes first: $(N, C, H, W)$ for images in PyTorch, $(N, T, D)$ for sequences.

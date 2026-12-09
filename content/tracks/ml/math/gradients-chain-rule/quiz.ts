@@ -66,6 +66,63 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'chain-numbers',
+    type: 'numeric',
+    prompt:
+      'In a chain w → p → e → L, the local rates are ∂p/∂w = 3, ∂e/∂p = 1 and ∂L/∂e = −8. What is ∂L/∂w?',
+    answer: -24,
+    tolerance: 0,
+    hint: 'Multiply the rates along the path, like chaining exchange rates.',
+    explain:
+      '3 · 1 · (−8) = −24. A nudge of 0.01 in w moves p by 0.03, which moves e by 0.03, which moves L by about −0.24.',
+  },
+  {
+    id: 'why-backward',
+    type: 'choice',
+    prompt: 'Why does backpropagation run from the loss towards the weights rather than from each weight forward?',
+    options: [
+      {
+        text: 'Paths from different weights share factors near the loss, and going backward computes each shared factor once and reuses it.',
+        correct: true,
+        explain:
+          'For example, ∂L/∂e is needed by every weight. Starting at the loss means it is computed once, so one sweep gives all the gradients.',
+      },
+      {
+        text: 'Because the chain rule only works in the backward direction.',
+        correct: false,
+        explain: 'Multiplication does not care about order; you could multiply the same factors forward. It would just repeat work for every weight.',
+      },
+      {
+        text: 'Because the forward values are deleted after the forward pass.',
+        correct: false,
+        explain: 'The opposite: the backward pass needs the stored forward values (such as x and e) to compute the local derivatives.',
+      },
+    ],
+  },
+  {
+    id: 'gradient-tells-importance',
+    type: 'choice',
+    prompt: 'At the current weights the gradient of the loss is (−20, 0.5) for (w₁, w₂). Which reading is right?',
+    options: [
+      {
+        text: 'Right now, the loss is far more sensitive to w₁, and increasing w₁ lowers it; a small change in w₂ barely matters and would raise it slightly.',
+        correct: true,
+        explain:
+          'Each partial is a local exchange rate. −20 means "up 0.01 in w₁ lowers the loss by about 0.2". 0.5 means "up 0.01 in w₂ raises it by about 0.005".',
+      },
+      {
+        text: 'w₂ is useless and can be deleted from the model.',
+        correct: false,
+        explain: 'A small partial only says w₂ is near a flat spot right now. It may be very important at its current value.',
+      },
+      {
+        text: 'Gradient descent should increase both weights, because the gradient has a positive entry.',
+        correct: false,
+        explain: 'Descent moves against the gradient: up for w₁ (negative entry), slightly down for w₂ (positive entry).',
+      },
+    ],
+  },
 ];
 
 export const gradientExercise: Exercise = {
