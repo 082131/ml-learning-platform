@@ -93,6 +93,75 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'having-vs-where',
+    type: 'choice',
+    prompt:
+      'Using the sales table (Oslo 12, 25, 20; Leeds 30, 15, 9; Austin 8, 40), which cities does `SELECT city, SUM(amount) AS total FROM sales GROUP BY city HAVING SUM(amount) > 50` return?',
+    options: [
+      {
+        text: 'Oslo (57) and Leeds (54)',
+        correct: true,
+        explain: 'HAVING tests each group’s total after grouping. Austin’s 48 fails the test.',
+      },
+      {
+        text: 'None, because no single row is above 50',
+        correct: false,
+        explain: 'That would be WHERE amount > 50, which tests rows before grouping. HAVING tests the group totals.',
+      },
+      {
+        text: 'All three cities',
+        correct: false,
+        explain: 'Austin totals 8 + 40 = 48, which is not above 50.',
+      },
+    ],
+  },
+  {
+    id: 'alias-in-where',
+    type: 'choice',
+    prompt:
+      'Why does `SELECT city, SUM(amount) AS total FROM sales WHERE total > 50 GROUP BY city` fail, while `... ORDER BY total` works?',
+    options: [
+      {
+        text: 'WHERE runs before SELECT creates the alias total; ORDER BY runs after it',
+        correct: true,
+        explain: 'Clauses run as FROM, WHERE, GROUP BY, SELECT, ORDER BY. A name only exists from the step that creates it onward.',
+      },
+      {
+        text: 'Aliases can never be used outside SELECT',
+        correct: false,
+        explain: 'ORDER BY can use them, because it runs last.',
+      },
+      {
+        text: 'WHERE cannot compare numbers',
+        correct: false,
+        explain: 'WHERE amount > 15 works fine. The problem is that total does not exist yet at that step.',
+      },
+    ],
+  },
+  {
+    id: 'columnar-why',
+    type: 'choice',
+    prompt:
+      'A dashboard averages one column over 50 million rows stored with 40 columns. Why is Parquet much faster than CSV here?',
+    options: [
+      {
+        text: 'Parquet stores each column together, so the reader loads only that one column; CSV must parse every full row',
+        correct: true,
+        explain: 'Columnar storage lets the reader skip 39 of the 40 columns. Compression of repeated values makes the one column smaller too.',
+      },
+      {
+        text: 'Parquet files are sorted, so averages are precomputed',
+        correct: false,
+        explain: 'Parquet does not store your averages. It stores columns compactly, which makes computing them cheap.',
+      },
+      {
+        text: 'CSV cannot hold 50 million rows',
+        correct: false,
+        explain: 'CSV can hold any number of rows. It is just slow to read when you only need one column.',
+      },
+    ],
+  },
 ];
 
 export const groupExercise: Exercise = {

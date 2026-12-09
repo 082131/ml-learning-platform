@@ -16,6 +16,18 @@ checking deliveries at the door or unloading everything into the storeroom and s
 Either way, the important decision is what happens to a bad row. A good pipeline neither crashes on it nor lets it
 through: it sets it aside in a <Term id="quarantine">quarantine</Term>, with the reason, and loads the rest.
 
+**Why we need this.** Ingestion copied the data in; it did not make it correct. The revenue report, the dashboards
+and the training sets all read the cleaned table and assume every amount is a real amount in the right unit. One
+`12,50` read as 12.0, or one amount in cents, is enough to make a country's revenue wrong by a factor of a hundred,
+and nobody downstream can tell. The transform-and-validate step is where that trust is earned, so where it runs and
+what it does with bad rows are real design decisions.
+
+**The chain of this lesson.** We start with the two places the cleaning can happen, before loading (ETL) or after
+(ELT), and what each costs and keeps. Then we look at the cleaning itself: validation rules, applied in a fixed
+order, each catching one kind of problem. Next we see what happens *without* rules, where the same bad value crashes
+one tool and is silently misread by another. The quarantine closes the chain: bad rows are kept aside with a reason,
+so the good rows load and someone can fix the rest.
+
 </Section>
 
 <Section kind="technical" title="Two orders of the same three steps">
@@ -36,6 +48,12 @@ converted rows into the warehouse table `orders`. The warehouse never sees raw d
 warehouse then checks and converts them into `orders`. The raw copy stays, so a corrected rule can be rerun
 without extracting again.
 
+Keep the two apart by one question: "where does the raw data live after the run?". In ETL it lives only in the source
+(and maybe in a landing folder), so a corrected rule means extracting again. In ELT a copy lives in the warehouse
+next to the clean table, so a corrected rule is just a rerun of the SQL. Why has ELT become the common default? Cloud
+warehouses made storage cheap and SQL fast, so keeping the raw copy costs little and saves a lot when a rule turns
+out to be wrong.
+
 | | ETL | ELT |
 | --- | --- | --- |
 | Transform runs in | pipeline code (Python here) | the warehouse (SQL here) |
@@ -55,10 +73,21 @@ lesson uses one of each common kind, applied in this order, and a row is quarant
 7. **Uniqueness:** no `order_id` appears twice in the batch. Both copies are quarantined, because nothing says
    which one is right.
 
+Why this order? Each rule relies on the ones before it. A format check on an empty `amount` would report "bad
+format" when the real problem is "missing", so the required check goes first. A range check (`<= 1000`) only makes
+sense once the format check guarantees the value is a number at all. And uniqueness looks across the whole batch, so
+it comes after each row has been judged on its own. Reporting the *first* broken rule keeps the reason specific,
+which is what the person fixing the source needs.
+
 **Without rules,** what a bad value does depends on the tool that meets it. Python's `float("12,50")` raises
 `ValueError` and stops the batch. SQLite's `CAST('12,50' AS REAL)` returns `12.0`, its longest numeric prefix,
 with no error. A crash is loud and annoying; a silently wrong number is worse, because every report built on it is
 wrong and nobody is told.
+
+Keep *loud* and *silent* failures apart, because they call for different defences. A loud failure (the crash) costs
+you a night's load but tells you exactly where to look. A silent one (12.0 instead of 12.50, or 4550 cents read as
+4,550 kroner) costs nothing tonight and corrupts every report built on it. Validation rules exist to turn the silent
+kind into a visible, counted quarantine row, without paying the loud kind's price of stopping all the good rows too.
 
 <Callout kind="simplification">
   Real pipelines rarely fail a whole batch for one row, and real warehouses (BigQuery, Snowflake, DuckDB) have
@@ -174,6 +203,15 @@ turns these checks into tests that run on every pipeline run.
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: cleaning can run before loading (ETL, in pipeline code, so raw data never reaches the
+warehouse) or after (ELT, in SQL, keeping a raw copy so a fixed rule can simply be rerun). Either way, validation rules
+check each record in a fixed order, required, format, range, allowed values, then uniqueness, so each rule can rely on
+the ones before and the reason is specific. Without rules, the same bad value either crashes the batch or, worse,
+loads as a silently wrong number. Quarantining failing rows with their reason turns both into something visible and
+countable, while the good rows still load.
+
+In short:
 
 - ETL transforms in pipeline code before loading; ELT loads raw data and transforms it inside the warehouse.
 - Validation rules cover required fields, formats, ranges, allowed values and uniqueness. Each catches only what it

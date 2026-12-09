@@ -13,6 +13,17 @@ everything that has arrived. <Term id="stream-processing">Stream processing</Ter
 and emits results within minutes or seconds. The hard part of streaming is the late ballot: an event that
 happened at 12:02 but reaches the pipeline at 12:11, after events from 12:08.
 
+**Why we need this.** Some questions can wait until tomorrow (last month's revenue), and some cannot ("is this card
+being used fraudulently right now?"). The faster you want an answer, the less sure you can be that all the data has
+arrived. Choosing between batch and stream, and tuning a stream, is choosing where to sit between *fresh* and
+*complete*, so it helps to see exactly what each setting gains and loses.
+
+**The chain of this lesson.** We start with the two clocks every event carries, because events arriving out of order
+is the root of the problem. Windows group events by when they *happened*, which is the only grouping that means
+something. A stream must then decide when a window is finished without ever knowing for sure, and the watermark is
+that decision. The allowed lateness sets how long the watermark waits, which trades speed against completeness. A
+batch job sits at the far end of that trade: it waits the longest and counts everything.
+
 </Section>
 
 <Section kind="technical" title="Event time, windows and watermarks">
@@ -24,10 +35,19 @@ retry, or a slow network partition makes the gap vary, so events arrive out of o
 The lesson uses 16 page views between 12:00 and 12:30, written as minutes after 12:00 in (event time, arrival
 time) pairs. Most arrive within a minute or two; `(2, 11)` arrives 9 minutes late and `(7, 21)` 14 minutes late.
 
+Why window by event time and not by arrival time? Because the question is about the world, not about your pipeline.
+"Page views between 12:00 and 12:05" means views that *happened* then. Grouping by arrival time would count `(2, 11)`
+as a view at 12:11, so a network delay would move traffic from one window to another, and the numbers would change
+every time the network got slower or faster.
+
 **Windows.** To count views per five minutes, assign each event to a
 <Term id="tumbling-window">tumbling window</Term> by its event time:
 $\text{start} = \lfloor t / 5 \rfloor \cdot 5$. Event time 8 lands in $[5, 10)$, because
 $\lfloor 8 / 5 \rfloor \cdot 5 = 5$; starts are included and ends excluded.
+
+Read the formula from the inside out: $t / 5$ asks "how many whole windows fit before this event?", the floor
+$\lfloor \cdot \rfloor$ drops the fraction, and multiplying by 5 turns the window number back into its start minute.
+For $t = 14$: $14 / 5 = 2.8$, floor 2, times 5 gives 10, so the event belongs to $[10, 15)$.
 
 **Watermarks.** A stream never knows that all events for $[0, 5)$ have arrived. It uses a
 <Term id="watermark">watermark</Term>, an estimate that only moves forward:
@@ -38,6 +58,12 @@ $$
 
 When the watermark reaches a window's end, the window is treated as complete and its count is emitted. An event
 that arrives for an already-emitted window is a <Term id="late-event">late event</Term>.
+
+Why "largest event time seen minus a margin"? Seeing an event from minute 8 is evidence that time has moved on to
+about minute 8. Events from earlier can still trickle in, but probably not *much* earlier, so the stream assumes
+nothing older than $8 - 3 = 5$ is still coming. The allowed lateness is that "probably not much earlier", in minutes.
+Keep the watermark and the clock on the wall apart: the watermark moves only when new events arrive, so if events
+stop, no window closes, however much real time passes.
 
 **Worked example** (5-minute windows, 3 minutes of allowed lateness). Event `(8, 9)` arrives at minute 9 and
 raises the largest event time seen to 8, so the watermark becomes $8 - 3 = 5$. That is the end of $[0, 5)$, so the
@@ -53,6 +79,12 @@ is already final, so it is dropped. The true count was 4.
 **The trade-off.** More allowed lateness makes the watermark trail further behind: windows wait longer, so results
 arrive later but fewer events are dropped. Less lateness gives faster, less complete results. A batch job is the
 extreme case: it waits until a fixed time and counts everything that arrived by then.
+
+The numbers in the experiment show the trade directly. With 0 minutes of lateness, results arrive 2 or 3 minutes after
+each window ends but 3 events are dropped; with 6 minutes, only `(7, 21)` is dropped and the slowest result takes 8
+minutes; with 10, nothing is dropped but most windows are still waiting when the data ends. There is no setting that
+is both fastest and complete, so the right value comes from the question: how late is "too late to be useful", and
+how many dropped events can the answer tolerate?
 
 <Callout kind="simplification">
   The model drops late events and recomputes the watermark after every single event. Real engines differ: Spark
@@ -168,6 +200,16 @@ Use the controls above the timeline and watch the readout:
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: every event has an event time and an arrival time, and delays make events arrive out of
+order. We window by event time, because that is what the question is about, using
+$\lfloor t / \text{size} \rfloor \cdot \text{size}$ to find each window's start. A stream cannot know when a
+window has all its events, so the watermark, the largest event time seen minus the allowed lateness, decides when to
+emit, and anything arriving later is dropped (or corrected, in some engines). More lateness means more complete but
+later results; less means fresher but less complete ones. A batch job is the far end of that trade, complete for
+everything that arrived before it ran, and late by design.
+
+In short:
 
 - Event time is when something happened; processing time is when the pipeline saw it. Window by event time.
 - A watermark (largest event time seen minus the allowed lateness) decides when a window is complete; events that
