@@ -13,6 +13,17 @@ it gives you the time back and does the job the same way every time. Done badly,
 maintain than it saves, or does the wrong thing very fast. This lesson is about telling the two apart before you
 write any code.
 
+**Why we need this.** "We should automate that" is easy to say and expensive to get wrong. Automating the wrong chore
+spends a week of engineering to save ten minutes a month; automating a decision that needed judgment produces wrong
+answers at machine speed; and an automation nobody watches fails silently until the day its output is needed. A few
+minutes of estimation and a clear idea of what an automation must guarantee prevent all three.
+
+**The chain of this lesson.** First we separate toil from real work with two questions: does it need judgment, and
+does it follow a rule? For toil that passes, a payback formula compares the hours an automation saves with the hours
+it costs to build and keep alive. Then the ladder shows that automation grows in steps, from a written runbook to
+self-service, each useful on its own. Finally, three properties (idempotent, observable, safe to stop) say what any
+automation must guarantee, whichever rung it reaches; the rest of the track builds them in.
+
 </Section>
 
 <Section kind="technical" title="Toil, payback and the automation ladder">
@@ -38,6 +49,17 @@ the month in which the cumulative net reaches the build cost. Two inputs are rou
 person *still* spends per run (reading the report, handling the odd failure), and maintenance (APIs change, paths
 move, credentials expire).
 
+What does the formula calculate, part by part? `manual minutes − minutes still spent` is the time each run actually
+gives back. Multiplying by runs per week and by $52 / 12 \approx 4.33$ weeks per month gives minutes saved per month,
+and dividing by 60 turns them into hours. For the default, a 20-minute weekday chore that still needs 2 minutes:
+$(20 - 2) \times 5 \times 4.33 / 60 = 6.5$ hours saved a month. Minus 1.5 hours of upkeep leaves 5.0 net hours a
+month. Against a 12-hour build, the cumulative net is 5 after month 1, 10 after month 2 and 15 after month 3, so it
+breaks even in month 3.
+
+Keep *saved* and *net* apart, because only one of them pays back. Raise upkeep to 6 hours a month and the same chore
+still "saves" 6.5 hours a month, but nets only 0.5, and the 12-hour build would take two years to recover. An
+automation that needs constant fixing can look busy and useful while losing time every month.
+
 **The ladder.** Automation is rarely all or nothing. Most good automations climb these rungs one at a time:
 
 | Rung | What exists | You can now |
@@ -52,6 +74,12 @@ move, credentials expire).
 <Term id="idempotent">idempotent</Term> (running it twice is the same as running it once, so retries are safe),
 **observable** (it logs what it did and says loudly when it fails), and **safe to stop** halfway (a crash does not
 leave half-written output that looks complete). The scheduling and pipeline chapters build these in.
+
+Why these three? They are what make an automation trustworthy when nobody is watching. Idempotence matters because
+automations get retried, by schedulers, by people, by a second cron entry someone forgot: if running twice sends two
+invoices or appends the same rows twice, every retry becomes an incident. Observability matters because a script that
+fails quietly is worse than no script: people assume the work happened. Safe stopping matters because machines reboot
+and jobs get killed; a half-written file with a normal name is read the next morning as if it were complete.
 
 </Section>
 
@@ -144,6 +172,15 @@ Before automating, log a week of chores. Sorting them by hours per month shows w
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: automation pays only for the right work, so first separate toil (repetitive, rule-based,
+judgment-free) from decisions, and automate the evidence around decisions rather than the decisions. For toil, the
+payback formula turns minutes per run, frequency, build cost and upkeep into a break-even month, and upkeep is what
+most estimates forget. Automation then grows rung by rung, from runbook to script to schedule to pipeline to
+self-service, each step useful on its own. Whatever the rung, it must be idempotent so retries are safe, observable so
+failures are noticed, and safe to stop so a crash never leaves output that looks complete.
+
+In short:
+
 
 - Automate toil: repetitive, rule-based, judgment-free work. Automate the evidence around decisions, not the decisions.
 - Payback = build cost against (saved − maintenance) per month. Forgetting upkeep is the classic error.
