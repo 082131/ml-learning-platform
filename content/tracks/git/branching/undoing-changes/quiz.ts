@@ -47,6 +47,75 @@ export const questions: QuizQuestion[] = [
     items: ['git revert HEAD', 'git reset --soft HEAD~1', 'git reset --mixed HEAD~1', 'git reset --hard HEAD~1'],
     explain: 'revert only adds; --soft moves the branch; --mixed also resets the index; --hard also overwrites your files.',
   },
+  {
+    id: 'split-commit',
+    type: 'choice',
+    prompt:
+      'Your last local commit mixes a bug fix and a refactor. You want to redo it as two separate commits. Which reset mode fits, and why?',
+    options: [
+      {
+        text: 'git reset --mixed HEAD~1: the branch moves back and the staging area is cleared, but the changes stay in your files, so you can stage and commit each part separately.',
+        correct: true,
+        explain: '--soft would leave everything staged together; --hard would remove the changes from your files.',
+      },
+      {
+        text: 'git reset --hard HEAD~1, then rewrite the changes.',
+        correct: false,
+        explain: 'That throws the changes out of your files; you would have to recover them from the reflog.',
+      },
+      {
+        text: 'git revert HEAD, then commit twice.',
+        correct: false,
+        explain: 'Revert adds an opposite commit; for an unpushed commit, reset is simpler and leaves no trace.',
+      },
+    ],
+  },
+  {
+    id: 'reset-shared',
+    type: 'choice',
+    prompt:
+      'You reset main back two commits and force-push. A teammate who had pulled those commits runs git pull. What happens, and what should you have done?',
+    options: [
+      {
+        text: 'Their copy still has the two commits, so the pull brings them back as a merge or a confusing divergence; on a shared branch, git revert would have undone them while keeping every copy in agreement.',
+        correct: true,
+        explain: 'Reset rewrites history only in your copy; revert adds history that everyone receives.',
+      },
+      {
+        text: 'Their copy loses the two commits automatically.',
+        correct: false,
+        explain: 'Git never deletes commits from someone else’s repository; their branch still points at them.',
+      },
+      {
+        text: 'Nothing; force-push updates everyone’s repository.',
+        correct: false,
+        explain: 'Force-push only changes the remote branch; each clone keeps its own history until it fetches and reconciles.',
+      },
+    ],
+  },
+  {
+    id: 'what-cannot-return',
+    type: 'choice',
+    prompt:
+      'Which of these is truly unrecoverable with Git alone?',
+    options: [
+      {
+        text: 'An edit you never staged or committed, discarded with git restore or git reset --hard.',
+        correct: true,
+        explain: 'Git only stores what was added or committed. The reflog records commits, not unsaved file edits.',
+      },
+      {
+        text: 'A commit removed from the branch with git reset --hard HEAD~3 an hour ago.',
+        correct: false,
+        explain: 'The reflog still lists it; git reset --hard HEAD@{n} brings it back.',
+      },
+      {
+        text: 'The commits replaced by a rebase this morning.',
+        correct: false,
+        explain: 'The old commits remain in the object database and in the reflog until they expire.',
+      },
+    ],
+  },
 ];
 
 export const resetExercise: Exercise = {

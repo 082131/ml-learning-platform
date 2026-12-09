@@ -12,6 +12,17 @@ decide.
 That is a <Term id="merge-conflict">merge conflict</Term>. It is not an error and nothing is lost: the merge is
 paused, half done. You finish it by writing the file you want, or call it off with `--abort`.
 
+**Why we need this.** Conflicts are where many people's trust in Git breaks: a merge stops, a file fills with strange
+markers, and the safest-looking move is to delete one side and commit. That move silently throws away someone's work.
+Knowing exactly when Git asks, what the markers mean and which side is "ours" turns a conflict into a short, careful
+decision instead of a guess.
+
+**The chain of this lesson.** The previous lesson's three-way merge decides most regions automatically by comparing
+each side with the base. A conflict is the leftover case where both sides changed the same region differently, or
+changed regions that touch. Git then writes both versions into the file with markers, keeps the three versions in
+the index, and pauses. You resolve by writing the file you want, mark it resolved with `git add`, and finish the
+operation. The names "ours" and "theirs" depend on the operation, which matters most during a rebase.
+
 </Section>
 
 <Section kind="technical" title="How conflicts are found and shown">
@@ -30,6 +41,15 @@ and records three versions in the index (stages 1, 2, 3: base, ours, theirs). `g
 `UU` (both modified). The operation stays in progress until you `git add` every conflicted file and run
 `git commit` (for a merge) or `git rebase --continue` / `git cherry-pick --continue`.
 
+Why do *touching* changes conflict when no single line was changed twice? Because Git compares regions, not lines in
+isolation, and it cannot know whether two neighbouring edits depend on each other. If one branch changes
+`batch_size: 32` to 64 and the other changes the next line, `lr: 0.01`, to 0.02, the combined file might be exactly
+what both wanted, or a pair of settings nobody tested together. Git stops rather than assume they are independent.
+
+Why does `git add` mean "resolved" here? During a merge, the index holds three versions of each conflicted file
+instead of one. `git add` replaces all three with the single version in your working tree, which is how Git learns you
+have chosen. It does not check what you chose: a file still full of markers is accepted just the same.
+
 "Ours" and "theirs" depend on the operation:
 
 | Operation | `HEAD` / ours | theirs |
@@ -37,6 +57,16 @@ and records three versions in the index (stages 1, 2, 3: base, ours, theirs). `g
 | `git merge feature` on main | main | feature |
 | `git rebase main` on feature | main, plus your commits replayed so far | the commit of yours being replayed |
 | `git cherry-pick X` | the current branch | commit X |
+
+Why is rebase the other way round? A rebase starts by moving to the tip of `main` and then replays your commits one by
+one on top of it. So while it runs, HEAD is the new base, `main` plus the commits already replayed, and the commit
+being applied, yours, is the "other" side. "Ours" means "where HEAD is", and during a rebase HEAD is not on your
+branch. Running `git checkout --ours` there keeps `main`'s version and discards your change.
+
+Keep a *textual conflict* and a *semantic conflict* apart. A textual conflict is what Git reports: overlapping edits it
+cannot combine. A semantic conflict is two edits that combine cleanly as text but break the program together, such as
+one branch renaming `load_data` while the other adds a new call to `load_data`. Git cannot see the second kind at all;
+only tests catch it, which is why every resolved merge should be followed by a test run.
 
 </Section>
 
@@ -150,6 +180,15 @@ Notebooks deserve special tools:
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: a three-way merge decides every region that only one side changed, and stops only where both
+sides changed the same or touching lines, because no rule can know which edit is right. It then writes both versions
+into the file between markers, keeps base, ours and theirs in the index, and pauses the operation. You write the file
+you want, `git add` it to replace the three versions with one, and commit or continue; `--abort` undoes the attempt.
+"Ours" always means where HEAD is, which during a rebase is the branch you replay onto, not your own work. Since `git
+add` accepts anything and clean merges can still break code, finish by checking for markers and running the tests.
+
+In short:
+
 
 - Git conflicts when both sides changed the same or touching lines since the merge base. Everything else merges
   automatically.

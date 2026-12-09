@@ -15,6 +15,17 @@ the old pointer, and the tool fetches exactly that version.
 A model is only reproducible if four things are pinned together: the code, the data, the parameters and the
 environment. Git pins the code. This lesson shows how to pin the rest to the same commit.
 
+**Why we need this.** The previous lesson versioned the code people install. But a model's behaviour depends just as
+much on the data it was trained on and the weights that came out, and those are the files Git handles worst. Teams
+then either keep them out of version control entirely, and lose the ability to reproduce a model, or push them into
+Git and end up with a repository nobody can clone. Both failures are avoidable with the same idea Git uses inside.
+
+**The chain of this lesson.** We start from why big binaries break plain Git: history keeps every version, and every
+clone downloads all of it. The fix is to commit a small pointer, a hash and a size, and keep the bytes elsewhere,
+which is what Git LFS and DVC do in slightly different ways. With code, data and model all pinned by ids, a lineage
+record written at training time ties them together, and a registry stores it next to the model. We compare the
+options, see what each commits, and work out what a clone costs.
+
 </Section>
 
 <Section kind="technical" title="Git LFS, DVC and registries">
@@ -32,6 +43,18 @@ parameters, environment lock and metrics, written at training time and stored wi
 [Dataset and model versioning](#/learn/ml/practice/versioning) lesson covers tracking runs and registering models
 in depth; this lesson is about how those pieces hang off Git.
 
+Why does a pointer solve the clone problem? A pointer is about a hundred bytes, whatever the size of the file it names.
+History keeps every version of the pointer, which costs almost nothing, and the large files live in storage that
+serves them one at a time. Checking out a commit reads its pointer and downloads only that version of the file. It is
+the blob idea from the objects lesson one level up: name content by its hash, and anyone can fetch and verify exactly
+that content.
+
+Keep *Git LFS* and *DVC* apart by where they hook in. LFS works inside Git: `.gitattributes` patterns make `git add`
+store a pointer and `git push` upload the bytes to the Git host, so day-to-day commands do not change. DVC works beside
+Git: you run `dvc add` and `dvc push` yourself, the bytes go to storage you choose, and it adds pipelines, parameters
+and metrics on top. LFS is the lighter choice for model files on one host; DVC fits datasets in your own buckets and
+reproducible pipelines.
+
 </Section>
 
 <Section kind="visual" title="Try it: what a clone costs">
@@ -46,6 +69,11 @@ checkout downloads one version, while the server still stores them all.
 
 The model assumes each retraining changes every weight, which is typical: Git's delta compression cannot shrink
 them. Anything above 0.1 GB per file would be refused by GitHub in plain Git anyway.
+
+Work an example. A 0.5 GB model retrained for 20 releases puts $20 \times 0.5 = 10$ GB into plain Git history, and every
+new teammate's clone downloads all 10 GB, even to read one script. With LFS or DVC the clone downloads the pointers
+plus one 0.5 GB model, twenty times less; the server still stores all 10 GB, so old versions can be fetched when
+needed. The cost moves from every clone to one storage bill.
 
 </Section>
 
@@ -125,6 +153,15 @@ A lineage record to save next to every trained model, for example as an MLflow r
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: a model is reproducible only if code, data, parameters and environment are pinned together,
+but data and weights are exactly the large, ever-changing files that plain Git keeps in every clone forever. Git LFS
+and DVC commit a small pointer, a hash and a size, and keep the bytes in storage that serves one version at a time, so
+a clone downloads only what it checks out; LFS hooks into Git's own commands, DVC runs beside them and adds pipelines.
+A lineage record written at training time ties the commit id, data hash, parameters and environment lock to the
+model, and a registry stores it, so any deployed model can be traced back and rebuilt.
+
+In short:
+
 
 - Large, frequently changing binaries do not belong in plain Git history: every clone downloads every version.
 - Git LFS and DVC commit small pointer files (a hash and a size) and keep the bytes elsewhere; DVC adds pipelines

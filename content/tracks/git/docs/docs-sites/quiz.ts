@@ -47,6 +47,75 @@ export const questions: QuizQuestion[] = [
     items: ['Click "edit this page" on the docs site', 'Edit the Markdown and open a pull request', 'CI builds the docs with --strict', 'A reviewer approves and it merges', 'The deploy job publishes the site from main'],
     explain: 'Docs follow the same branch, review and CI path as code.',
   },
+  {
+    id: 'tutorial-vs-howto',
+    type: 'choice',
+    prompt:
+      'A page titled "Deploy your model" walks a first-time user through a provided example model, explaining each step and offering no options. Which Diataxis kind is it?',
+    options: [
+      {
+        text: 'A tutorial: the author picked the path and the example, and the goal is to learn, despite a title that sounds like a task.',
+        correct: true,
+        explain: 'Classify by the reader’s need, not the title. A how-to guide would assume basic knowledge and focus on the reader’s own setup.',
+      },
+      {
+        text: 'A how-to guide, because the title names a task.',
+        correct: false,
+        explain: 'How-to guides serve readers who already know the basics and have their own goal; this page teaches a newcomer.',
+      },
+      {
+        text: 'Reference, because it covers deployment.',
+        correct: false,
+        explain: 'Reference pages list facts for lookup; they do not walk through steps.',
+      },
+    ],
+  },
+  {
+    id: 'why-generate-reference',
+    type: 'choice',
+    prompt:
+      'Why is the API reference generated from docstrings while tutorials are written by hand?',
+    options: [
+      {
+        text: 'The reference must match the code exactly, so generating it in the same commit as code changes keeps it right; tutorials carry choices and reasons the code does not contain.',
+        correct: true,
+        explain: 'Generate what can drift from the code; write what only a person can decide.',
+      },
+      {
+        text: 'Generated pages look better.',
+        correct: false,
+        explain: 'Appearance is not the reason; accuracy is.',
+      },
+      {
+        text: 'Tutorials cannot be built by static site generators.',
+        correct: false,
+        explain: 'They are built from Markdown like any other page; they just cannot be generated from code.',
+      },
+    ],
+  },
+  {
+    id: 'supersede-adr',
+    type: 'choice',
+    prompt:
+      'ADR 7 chose CSV exports for training data. The team now moves to Parquet. What should happen to ADR 7?',
+    options: [
+      {
+        text: 'Leave its content as it was, mark it superseded, and write a new ADR explaining the move and linking back, so both decisions and their reasons stay readable.',
+        correct: true,
+        explain: 'An ADR records the reasoning at the time; rewriting it erases why the original choice made sense.',
+      },
+      {
+        text: 'Edit ADR 7 to say Parquet, so it is current.',
+        correct: false,
+        explain: 'That loses the history of why CSV was chosen and what changed.',
+      },
+      {
+        text: 'Delete ADR 7, since it is obsolete.',
+        correct: false,
+        explain: 'Superseded ADRs stay, so the design can be followed as a chain of decisions.',
+      },
+    ],
+  },
 ];
 
 export const linkExercise: Exercise = {

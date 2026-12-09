@@ -47,6 +47,63 @@ export const questions: QuizQuestion[] = [
     items: ['Check out the repository', 'Set up Python (with the pip cache)', 'Install dependencies', 'Lint', 'Run the tests and the smoke run'],
     explain: 'Each step needs the one before. Cheap checks (lint) come before slow ones.',
   },
+  {
+    id: 'matrix-trace',
+    type: 'numeric',
+    prompt:
+      'A matrix has python: [3.11, 3.12] and os: [ubuntu, windows, macos], excludes {os: macos, python: 3.11}, and includes {python: 3.13, os: ubuntu}. How many jobs run?',
+    answer: 6,
+    tolerance: 0,
+    hint: 'Cross product first, then exclude, then check whether the include fits any existing job.',
+    explain:
+      '2 × 3 = 6; the exclude removes 1, leaving 5; the include’s python 3.13 contradicts every job, so it is added as a new job: 6.',
+  },
+  {
+    id: 'fork-no-secrets',
+    type: 'choice',
+    prompt:
+      'Why does GitHub withhold repository secrets from workflows triggered by pull requests from forks?',
+    options: [
+      {
+        text: 'The workflow runs the PR’s code, which a stranger wrote; with secrets available, one added step could print or send them anywhere.',
+        correct: true,
+        explain: 'Untrusted changes can be tested, but must not be able to read credentials.',
+      },
+      {
+        text: 'Forks run on slower runners that cannot decrypt secrets.',
+        correct: false,
+        explain: 'The runners are the same; the restriction is about trust in the code being run.',
+      },
+      {
+        text: 'Secrets are only for scheduled workflows.',
+        correct: false,
+        explain: 'Secrets are available to any trusted workflow, including pushes and PRs from branches in the repository.',
+      },
+    ],
+  },
+  {
+    id: 'cache-key-hash',
+    type: 'choice',
+    prompt:
+      'A workflow caches pip downloads with the key "pip-cache" (fixed). A teammate upgrades numpy in requirements.txt and CI passes with the old version. What went wrong?',
+    options: [
+      {
+        text: 'The fixed key restored the old cache whatever the requirements said; keying on a hash of requirements.txt changes the key when versions change.',
+        correct: true,
+        explain: 'A cache key should change exactly when the cached content should change, which is what hashing the lock file achieves.',
+      },
+      {
+        text: 'GitHub caches are read-only after the first run.',
+        correct: false,
+        explain: 'Caches are saved under keys; a new key creates a new cache.',
+      },
+      {
+        text: 'pip ignores requirements.txt in CI.',
+        correct: false,
+        explain: 'pip reads it; the cache supplied stale packages because its key never changed.',
+      },
+    ],
+  },
 ];
 
 export const matrixExercise: Exercise = {

@@ -14,6 +14,17 @@ when you break something, the second when you add something, the third when you 
 Git supplies the mechanics: a <Term id="git-tag">tag</Term> pins a version name to the exact commit it was built
 from, and a <Term id="changelog">changelog</Term> tells people what changed in words.
 
+**Why we need this.** Until now, commits and branches served the people working on the code. Once others use what you
+build, they need a different kind of name: one that says not just "which snapshot" but "is it safe for me to move to
+it?". A commit id cannot say that; a version number can, if it follows rules. Without such rules every upgrade is a
+gamble, and teams either stop upgrading or get broken by changes they did not expect.
+
+**The chain of this lesson.** We start with what each part of a SemVer number promises, and the rules for
+pre-releases and ordering. Conventional Commits then put that promise into each commit message, so a tool can read
+the history since the last release and compute the next version. A release ties the version to an exact commit with
+an annotated tag, explains it in a changelog, and publishes the built files. On the other side, version ranges let
+users accept updates automatically, which works only because publishers keep the promise.
+
 </Section>
 
 <Section kind="technical" title="SemVer, Conventional Commits, tags and releases">
@@ -30,10 +41,21 @@ from, and a <Term id="changelog">changelog</Term> tells people what changed in w
 Rules worth knowing: `0.y.z` promises nothing (initial development); a pre-release such as `2.0.0-rc.1` sorts
 **before** `2.0.0`; build metadata is ignored for ordering; a released version's contents must never change.
 
+Why compare versions part by part and not as text? As text, `1.10.0` sorts before `1.9.0`, because the character `1`
+comes before `9`. SemVer compares MAJOR, then MINOR, then PATCH as numbers, so 10 beats 9 and `1.10.0` is newer.
+Pre-releases are compared the same way, identifier by identifier: `rc.2` before `rc.10`, and any pre-release before
+the plain release of the same numbers, because a release candidate is a preview of that release.
+
 <Term id="conventional-commits">Conventional Commits</Term> puts the bump into each commit message:
 `feat: ...` (minor), `fix: ...` (patch), `feat!: ...` or a `BREAKING CHANGE:` footer (major), and types like
 `docs`, `test`, `chore`, `refactor` that do not release on their own. Tools such as semantic-release and
 release-please read them to compute the next version and write the changelog.
+
+Work an example. The last release is 1.4.2, and since then three commits merged: `fix: handle empty batch`,
+`docs: clarify config`, `feat: add focal loss`. The tool classifies them as patch, no release, minor, and takes the
+highest bump: minor, so the next version is 1.5.0, with PATCH reset to 0. If a fourth commit said
+`feat!: rename predict() to infer()`, the highest bump would be major and the version 2.0.0. One message carries the
+decision, so the version can never forget a breaking change that was announced in the commit.
 
 A <Term id="release">release</Term> combines three things:
 
@@ -43,6 +65,15 @@ A <Term id="release">release</Term> combines three things:
 
 On the consumer side, version **ranges** rely on the promise: npm's `^1.2.3` accepts anything below 2.0.0, `~1.2.3`
 anything below 1.3.0; Python's `~=2.2` accepts `>=2.2, ==2.*`.
+
+Keep the *publisher's promise* and the *consumer's range* apart; each only works with the other. The publisher
+promises that nothing breaks within a major version. The consumer's `^1.2.3` says "give me any update within major 1",
+trusting that promise. If a publisher removes a function in 1.6.0, every project with `^1.2.3` picks up the break on
+its next install, which is why the rule "breaking changes only in a new major" matters so much more than it seems.
+
+Keep a *lightweight* tag and an *annotated* tag apart as well. A lightweight tag is only a name for a commit, like a
+branch that never moves. An annotated tag is an object of its own, with a tagger, a date and a message, so it records
+who released what and when. Releases use annotated tags, because that record is the point.
 
 </Section>
 
@@ -153,6 +184,15 @@ Constraints on your own dependencies:
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: once others depend on your code, they need to know whether an update is safe, and a SemVer
+number answers that by promise: MAJOR for breaking changes, MINOR for compatible additions, PATCH for fixes, compared
+part by part as numbers with pre-releases before their release. Conventional Commits record the bump in each message,
+so tools can take the highest bump since the last release and write the changelog. A release pins the version to an
+exact commit with an annotated tag, explains it, and publishes the files, and its contents never change. Consumers'
+ranges like `^` and `~=` accept updates automatically, which is safe only because publishers keep the promise.
+
+In short:
+
 
 - SemVer: MAJOR for breaking changes, MINOR for compatible features, PATCH for fixes; 0.y.z promises nothing;
   pre-releases sort before their release.

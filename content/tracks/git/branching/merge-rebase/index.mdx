@@ -16,6 +16,17 @@ are new commits with new ids.
 Both give the same files at the end. They differ in the history they leave, and in whether they rewrite commits
 other people may already have.
 
+**Why we need this.** Branches are only useful if their work can come back together. Every team has to choose how,
+and the choice shapes what `git log` looks like for years: a faithful but tangled record, or a clean line that hides
+how the work happened. Choosing badly, or rebasing at the wrong moment, can also rewrite commits a colleague has
+already built on, which is the most common way teams lose an afternoon to Git.
+
+**The chain of this lesson.** Every way of joining two branches starts from their merge base, the newest commit they
+share. If one branch has not moved since then, Git can just slide its label forward. Otherwise a three-way merge
+compares both sides with the base, region by region, and records the result in a commit with two parents. Rebase
+takes the other route: it replays your commits on top of the new base, which gives them new ids. Squash and
+cherry-pick copy changes without copying history. The chain ends with when rewriting is safe and when it is not.
+
 </Section>
 
 <Section kind="technical" title="Merge base, three-way merge, rebase">
@@ -29,10 +40,27 @@ Every integration starts from the <Term id="merge-base">merge base</Term>: the n
   differently on both, it is a conflict (next lesson). The result becomes a
   <Term id="merge-commit">merge commit</Term> with two parents.
 
+Why compare with the base and not just the two tips? Two versions alone cannot tell you who changed what. If `main`
+says `epochs: 20` and `feature` says `epochs: 10`, either side might have changed it. The base settles it: if the base
+also said `epochs: 10`, only `main` changed it, so the merge takes 20 without asking. Only if the base said something
+else, say `epochs: 5`, did both sides change it differently, and that is a real conflict. The third version is what
+turns most "differences" into automatic decisions.
+
 A <Term id="rebase">rebase</Term> of `feature` onto `main` takes the commits in `main..feature`, and re-applies each
 one's change on top of `main`, oldest first. Each re-applied commit keeps its message and author, but has a new
 parent and committer date, so it has a new id. The branch name moves to the last new commit. The old commits stay
 in the object database, reachable only from the reflog.
+
+Why must the replayed commits get new ids? The objects lesson showed that a commit's id covers its parent's id and its
+dates. A replayed commit has a new parent (the tip of `main`) and a new committer date, so it is a different object,
+even with the same message and the same change. That is exactly why rebasing a shared branch causes trouble: a
+colleague who built on the old commits now has commits that no longer exist on the branch, and Git sees the new ones
+as unrelated copies.
+
+Keep *merge* and *rebase* apart by what they preserve. A merge preserves the commits and adds one that joins them:
+true history, no rewriting, a fork in the graph. A rebase preserves the changes and rewrites the commits around them:
+a straight line, new ids, and a history that never shows the work ran in parallel. Both produce the same files; they
+differ in what the log says happened.
 
 Two more tools copy changes rather than history:
 
@@ -43,6 +71,11 @@ Two more tools copy changes rather than history:
 
 GitHub's merge button offers the same three choices: **Create a merge commit** (`--no-ff`), **Squash and merge**,
 and **Rebase and merge**.
+
+Keep *squash* and *cherry-pick* apart from merge and rebase: neither moves a branch's history anywhere. Squash takes all
+of a branch's changes and makes one new ordinary commit with one parent, so `main` never learns the branch existed.
+Cherry-pick takes one commit's change and copies it, with a new id, so the same fix can exist on two branches as two
+commits. Both are about carrying changes, not about recording where they came from.
 
 </Section>
 
@@ -138,6 +171,15 @@ All the ways to integrate, side by side:
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: diverged branches come together from their merge base, the newest commit they share. If the
+current branch is that base, Git fast-forwards its label; otherwise a three-way merge uses the base to decide, region
+by region, which side changed what, and records a merge commit with two parents, keeping history as it happened.
+Rebase instead replays your commits onto the new base; since each commit's id covers its parent and date, they become
+new commits, which gives a straight line but breaks anyone who built on the old ones. Squash and cherry-pick copy
+changes without history. So rewrite only commits nobody else has, and pick one convention per repository.
+
+In short:
+
 
 - The merge base is the newest commit two branches share. If it equals the current branch, merging fast-forwards.
 - A merge commit has two parents and keeps history as it happened. Rebase replays commits onto a new base, giving

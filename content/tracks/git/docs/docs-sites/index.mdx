@@ -7,6 +7,12 @@ Once a project outgrows its README, documentation tends to become one long page 
 list every option and explain the design at the same time. Beginners drown in detail and experts cannot find the
 fact they need.
 
+Keep a *tutorial* and a *how-to guide* apart, because they are the pair people mix up most. A tutorial is a lesson:
+the author chooses the path, the example and the data, and the reader's goal is to learn, so every step is explained
+and nothing optional appears. A how-to guide is a recipe for someone who already knows the basics and has a specific
+goal, such as training on a GPU: it skips the teaching and gets to the steps, and it may assume the reader's own
+setup. "Train your first churn model" teaches; "How to train on a GPU" gets a job done.
+
 The <Term id="diataxis">Diataxis</Term> framework fixes this by noticing that readers come with one of four needs:
 
 | The reader wants to | They need a | Example |
@@ -19,6 +25,18 @@ The <Term id="diataxis">Diataxis</Term> framework fixes this by noticing that re
 Write each page for one need, and link between them. And treat the pages like code: Markdown in the repository,
 changed in pull requests, built and checked by CI, published automatically. That practice is called
 <Term id="docs-as-code">docs as code</Term>.
+
+**Why we need this.** The previous lesson covered the documentation every repository needs. A project that others
+depend on grows beyond that: dozens of pages, an API reference, design decisions someone will question a year later.
+Without a structure, those pages pile into one long scroll that serves no reader well; without automation, they go
+stale the first time someone changes the code and forgets the docs. A docs site that is organised by reader need and
+built like code solves both.
+
+**The chain of this lesson.** We start from the reader: four needs (learn, do, look up, understand) call for four kinds
+of page, and keeping them separate is what makes each one short and findable. A static site generator turns those
+pages, kept as Markdown in the repository, into a website, and generates the reference part from the docstrings of
+the previous lesson. CI builds the site strictly on every pull request and publishes it from `main`, the same flow as
+code. Decisions that shaped the design get their own permanent record, the ADR.
 
 </Section>
 
@@ -37,6 +55,12 @@ navigation and search. For Python projects the two common choices:
 The <Term id="api-reference">API reference</Term> is generated from docstrings, so it is versioned and reviewed
 with the code. Hand-written pages carry the tutorials, guides and explanations.
 
+Why generate the reference instead of writing it? Because the reference must match the code exactly, parameter by
+parameter, and that is the part people forget to update by hand. Generated from docstrings, a renamed parameter
+changes the reference in the same commit that renames it, and the docstring linter from the previous lesson catches
+the docstring itself. Tutorials and explanations cannot be generated, because they carry choices and reasons the code
+does not contain.
+
 Docs as code in practice:
 
 - `docs/` lives in the main repository; a docs change and the code change it describes share a pull request.
@@ -47,6 +71,11 @@ Docs as code in practice:
 An <Term id="adr">architecture decision record</Term> (ADR) is a short, numbered page per significant decision:
 context, decision, consequences, status. ADRs are never rewritten; a new ADR supersedes an old one, so the reasoning
 behind the current design stays readable.
+
+Why never rewrite an ADR? Its value is the reasoning at the time: what was known, what was considered, why the choice
+was made. If ADR 7 chose Parquet over CSV for training data and a year later the team moves to Delta tables, editing
+ADR 7 would erase why Parquet once made sense. Writing ADR 15, which supersedes ADR 7, keeps both, so a newcomer can
+follow the design as a chain of decisions instead of wondering why things are the way they are.
 
 </Section>
 
@@ -148,6 +177,16 @@ An architecture decision record:
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: once documentation grows past a README, it must be organised by what the reader needs.
+Diataxis separates tutorials for learning, how-to guides for tasks, reference for lookup and explanation for
+understanding, so each page does one job. A static site generator turns those Markdown pages into a site and
+generates the reference from docstrings, so the part that must match the code always does. Treated as code, the docs
+change in the same pull requests, are built strictly in CI so broken links fail, and are published from `main`.
+ADRs keep the reasoning behind significant decisions, superseded rather than rewritten, so the history of the design
+stays readable.
+
+In short:
+
 
 - Diataxis: tutorials (learn), how-to guides (do), reference (look up), explanation (understand); one need per page.
 - MkDocs or Sphinx turn `docs/` into a site; mkdocstrings or autodoc generate the API reference from docstrings.

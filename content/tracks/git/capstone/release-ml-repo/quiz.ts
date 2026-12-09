@@ -47,6 +47,75 @@ export const questions: QuizQuestion[] = [
     items: ['Branch from main and commit the feature with tests and docs', 'Rebase on origin/main and push the branch', 'Open the PR; CI and review', 'Squash-merge into main', 'Tag the release commit and publish the GitHub release'],
     explain: 'Branch, prepare, review, integrate, release.',
   },
+  {
+    id: 'tag-after-squash',
+    type: 'choice',
+    prompt:
+      'The feature PR is merged with "Squash and merge". A teammate tags v1.1.0 on the last commit of the feature branch. What is wrong?',
+    options: [
+      {
+        text: 'With a squash merge, the feature commits never reach main; the tag names code that was never released, tested together with main or reviewed as merged. The tag belongs on the squash commit in main.',
+        correct: true,
+        explain: 'A release tag must name exactly the commit users get, which is the merged commit on main.',
+      },
+      {
+        text: 'Nothing; the feature branch contains the same code.',
+        correct: false,
+        explain: 'It lacks anything merged into main since the branch started, and its commits are not in main’s history.',
+      },
+      {
+        text: 'Tags cannot point at commits on feature branches.',
+        correct: false,
+        explain: 'Tags can point at any commit; the problem is that this commit is not the release.',
+      },
+    ],
+  },
+  {
+    id: 'rebase-before-review',
+    type: 'choice',
+    prompt:
+      'Why does the routine rebase the feature branch on origin/main before opening the PR, even though GitHub could merge it anyway?',
+    options: [
+      {
+        text: 'So the reviewer and CI see the feature combined with the latest main, which is the code that will land; otherwise green checks describe a combination that never ships.',
+        correct: true,
+        explain: 'The same reasoning as the "require branches to be up to date" rule: test what will be merged.',
+      },
+      {
+        text: 'Because GitHub refuses PRs from branches that are behind.',
+        correct: false,
+        explain: 'GitHub accepts them unless a protection rule requires branches to be up to date.',
+      },
+      {
+        text: 'To keep the original commit ids.',
+        correct: false,
+        explain: 'A rebase gives the commits new ids; that is fine because nobody else has built on them yet.',
+      },
+    ],
+  },
+  {
+    id: 'version-from-commits',
+    type: 'choice',
+    prompt:
+      'Since v1.0.0 the commits are "feat: add evaluate_by_segment", "docs: document evaluation" and "fix: handle empty segments". Which version and why?',
+    options: [
+      {
+        text: '1.1.0: the highest bump is minor (one feat, no breaking change), so MINOR goes up and PATCH resets to 0.',
+        correct: true,
+        explain: 'The fix alone would give 1.0.1 and docs alone no release; the feat decides.',
+      },
+      {
+        text: '1.0.1, because there is a fix.',
+        correct: false,
+        explain: 'A feat outranks a fix, so the release is a minor one.',
+      },
+      {
+        text: '2.0.0, because a new function changes the API.',
+        correct: false,
+        explain: 'Adding a function is backward-compatible; only breaking changes bump MAJOR.',
+      },
+    ],
+  },
 ];
 
 export const changelogExercise: Exercise = {

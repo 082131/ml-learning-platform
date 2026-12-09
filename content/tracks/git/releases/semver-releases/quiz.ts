@@ -47,6 +47,75 @@ export const questions: QuizQuestion[] = [
     hint: '^1.2.3 means >=1.2.3 and <2.0.0.',
     explain: '1.2.9, 1.3.0 and 1.9.0. 1.2.2 is below the lower bound and 2.0.0 is the next major.',
   },
+  {
+    id: 'highest-bump',
+    type: 'choice',
+    prompt:
+      'The last release is 3.2.5. Since then: "fix: correct NaN handling", "chore: update CI", "feat: add calibration plot", "fix: typo in log". What is the next version?',
+    options: [
+      {
+        text: '3.3.0: the highest bump among the commits is minor (one feat), and PATCH resets to 0.',
+        correct: true,
+        explain: 'Release tools take the single highest bump, not one bump per commit.',
+      },
+      {
+        text: '3.3.2: one minor bump plus two patch bumps.',
+        correct: false,
+        explain: 'Bumps do not add up; the highest one decides, and lower parts reset.',
+      },
+      {
+        text: '3.2.7: two fixes, so PATCH goes up by two.',
+        correct: false,
+        explain: 'The feat commit makes this a minor release, and versions are not incremented per commit.',
+      },
+    ],
+  },
+  {
+    id: 'text-sort',
+    type: 'choice',
+    prompt:
+      'A script picks the "latest" model package by sorting version strings alphabetically and taking the last one. Given 1.9.0 and 1.10.0, which does it pick, and why is that wrong?',
+    options: [
+      {
+        text: '1.9.0, because as text "9" sorts after "1"; SemVer compares each part as a number, so 1.10.0 is newer.',
+        correct: true,
+        explain: 'Version precedence is numeric, part by part. Use a SemVer-aware sort key.',
+      },
+      {
+        text: '1.10.0, because longer strings sort last.',
+        correct: false,
+        explain: 'Alphabetical sorting compares character by character, not by length.',
+      },
+      {
+        text: 'Either one at random.',
+        correct: false,
+        explain: 'Alphabetical sorting is deterministic; it is simply the wrong order for versions.',
+      },
+    ],
+  },
+  {
+    id: 'promise-and-range',
+    type: 'choice',
+    prompt:
+      'Your project depends on mylib ^1.2.3. The maintainers remove a function in mylib 1.6.0. What happens, and whose rule was broken?',
+    options: [
+      {
+        text: 'Your next install picks up 1.6.0 and breaks; the maintainers broke the SemVer promise, since removing API requires a new major version.',
+        correct: true,
+        explain: 'Ranges only work because publishers keep breaking changes for major versions.',
+      },
+      {
+        text: 'Nothing; ^1.2.3 only accepts patch updates.',
+        correct: false,
+        explain: '^1.2.3 accepts any version below 2.0.0, including minor updates like 1.6.0.',
+      },
+      {
+        text: 'Your project was wrong to use a range; ranges never accept minor versions.',
+        correct: false,
+        explain: 'Caret ranges accept minor updates by design; the problem is the incompatible change.',
+      },
+    ],
+  },
 ];
 
 export const nextVersionExercise: Exercise = {

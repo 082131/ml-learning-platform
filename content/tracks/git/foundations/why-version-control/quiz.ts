@@ -50,6 +50,75 @@ export const questions: QuizQuestion[] = [
     items: ['Edit files in the working tree', 'Check what changed with git status', 'Stage the changes you want with git add', 'Record them with git commit -m "..."', 'Read the result with git log --oneline'],
     explain: 'Changes flow working tree → staging area → repository; status and log let you check each step.',
   },
+  {
+    id: 'mm-commit',
+    type: 'choice',
+    prompt:
+      'You change a learning rate in train.py, run git add train.py, then add a debug print to train.py and run git commit -m "Lower learning rate". What does the commit contain?',
+    options: [
+      {
+        text: 'The learning-rate change only; the debug print stays in the working tree, and status shows train.py as " M".',
+        correct: true,
+        explain: 'A commit saves the staging area. The second edit was never staged, so it is not part of the snapshot.',
+      },
+      {
+        text: 'Both changes, because the commit saves the current file.',
+        correct: false,
+        explain: 'git commit without -a saves exactly what was staged, not the file as it is on disk.',
+      },
+      {
+        text: 'Nothing, because the file changed after staging.',
+        correct: false,
+        explain: 'Git commits the staged version without complaint; the later change simply remains unstaged.',
+      },
+    ],
+  },
+  {
+    id: 'ignore-too-late',
+    type: 'choice',
+    prompt:
+      'A teammate committed data/train.csv last week. Today they add data/ to .gitignore and keep editing the file. What does Git do?',
+    options: [
+      {
+        text: 'It keeps tracking the file, because .gitignore only affects untracked files; even after git rm --cached, last week’s commit still contains it.',
+        correct: true,
+        explain: 'Ignoring prevents files from entering history; it cannot remove what is already there.',
+      },
+      {
+        text: 'It stops tracking the file and removes it from history.',
+        correct: false,
+        explain: '.gitignore never rewrites history and does not untrack files that are already tracked.',
+      },
+      {
+        text: 'It deletes the file from the working tree.',
+        correct: false,
+        explain: 'Ignoring never deletes files on disk.',
+      },
+    ],
+  },
+  {
+    id: 'why-staging',
+    type: 'choice',
+    prompt:
+      'Your working tree has a bug fix in train.py and an unfinished rewrite of README.md. Why is the staging area useful here?',
+    options: [
+      {
+        text: 'You can stage and commit only the bug fix, so the commit holds one logical change that can be reviewed or reverted on its own.',
+        correct: true,
+        explain: 'Staging separates "what I changed" from "what belongs in this snapshot".',
+      },
+      {
+        text: 'It backs up the README rewrite so it cannot be lost.',
+        correct: false,
+        explain: 'The staging area is not a backup; only commits are saved in history.',
+      },
+      {
+        text: 'It is required to see the changes with git status.',
+        correct: false,
+        explain: 'git status shows unstaged changes too, with the right-hand letter.',
+      },
+    ],
+  },
 ];
 
 export const statusExercise: Exercise = {

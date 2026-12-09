@@ -15,6 +15,17 @@ lesson covers the documentation every project needs, from the outside in:
 - <Term id="doctest">doctests</Term>, examples that are also tests, so they stay true;
 - the <Term id="model-card">model card</Term>, which says what a model is for and where it fails.
 
+**Why we need this.** A repository with a clean history, protected branches and tagged releases can still be unusable
+if nobody can tell what it does or how to call it. Documentation that lives elsewhere, in a wiki or someone's head,
+drifts from the code within weeks, and wrong documentation is worse than none because people trust it. Keeping
+documentation in the repository makes it subject to the same review, versioning and CI as the code.
+
+**The chain of this lesson.** We go from the outside in, following how a newcomer meets a project. The README is the
+first page and answers questions in a fixed order. Docstrings are what a caller sees in the editor for each function,
+written in a structured style that tools can read. Doctests turn the examples in those docstrings into tests, so the
+examples cannot silently go wrong. For models, the model card documents what the code cannot: intended use, data,
+results by segment and limits.
+
 </Section>
 
 <Section kind="technical" title="READMEs, docstrings, doctests and model cards">
@@ -36,12 +47,28 @@ Sphinx (napoleon) and mkdocstrings:
 
 With type hints in the signature, many teams leave types out of the docstring so they cannot disagree.
 
+Keep a *comment* and a *docstring* apart: they have different readers. A comment is for someone reading the
+implementation and explains *why* the code does something non-obvious ("clip at 1e-7 because log(0) is undefined").
+A docstring is for someone *calling* the function and never reading its body: what to pass, what comes back, what can
+go wrong. A comment that explains how to call a function is in the wrong place, because callers never see it.
+
 **A doctest** is an example written as an interactive session (`>>> call`, then the expected output). The `doctest`
 module, or `pytest --doctest-modules`, runs it and compares the printed output exactly. An example that is also a
 test cannot go stale silently.
 
+Why does that matter so much? Examples are the part of documentation people copy, and the part most likely to break
+when code changes, because nothing checks them. Suppose `normalize([1, 2, 3])` used to return `[0.0, 0.5, 1.0]` and
+a refactor makes it return a NumPy array. The docstring still shows a list, users copy it and get confused, and no test
+fails. As a doctest, the same example fails in CI the moment the output changes, so either the code or the docs gets
+fixed in the same PR.
+
 **A model card** (Mitchell et al., 2019) documents a trained model: intended and out-of-scope uses, training data,
 evaluation overall and by segment, limitations, and lineage. Hugging Face shows it as the model's README.
+
+Why "by segment"? An overall score can hide the cases that matter. A churn model with 0.91 AUC overall might score
+0.70 on customers who joined in the last month, exactly the group the business most wants to keep. A model card that
+reports that number tells a future user where the model should not be trusted, which no amount of reading the
+training code would reveal.
 
 </Section>
 
@@ -143,6 +170,15 @@ Checking documentation in CI, like any other code quality rule:
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: documentation that lives apart from the code drifts and misleads, so it belongs in the
+repository, changed in the same pull request and versioned by the same tags. A README answers a newcomer's questions
+in order, from what the project is to how to contribute. Docstrings speak to callers, in a structured style that tools
+and editors can read, while comments speak to people reading the implementation. Doctests make examples executable,
+so a change that breaks an example fails CI instead of misleading users. A model card adds what code cannot say:
+intended use, data, results by segment, limits and lineage.
+
+In short:
+
 
 - Keep documentation in the repository and change it in the same PR as the code; Git then versions it.
 - A README answers, in order: what, why, install, use, results, contribute, license.

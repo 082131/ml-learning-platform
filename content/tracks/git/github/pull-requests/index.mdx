@@ -12,6 +12,17 @@ The PR is where a team's quality bar lives. It catches bugs, but just as often i
 learns the code, and the author learns the team's standards. For ML work it is also where someone asks the
 questions a diff cannot answer: did the validation metric move, is there leakage, what does this cost to serve?
 
+**Why we need this.** The remotes lesson showed how copies exchange commits, but nothing so far stops a broken or
+unreviewed change from landing on `main`. On a team that is how a typo in a config takes down a training run, or a
+change only one person understands becomes a dependency for everyone. A pull request puts a checkpoint between "I
+pushed a branch" and "it is on `main`", and protection rules make that checkpoint impossible to skip by accident.
+
+**The chain of this lesson.** A pull request shows what a merge would bring in: the commits in `base..head`, the
+range from the branching lessons. Reviewers comment, approve or request changes, and CI reports checks on the latest
+commit. Branch protection then turns the team's rules into conditions on the merge button, from approvals to an
+up-to-date branch. CODEOWNERS decides whose approval each file needs, and the merge method decides what history
+`main` gets. The chain ends with what makes a PR easy to review.
+
 </Section>
 
 <Section kind="technical" title="Pull requests, protection rules and code owners">
@@ -33,9 +44,26 @@ the process. Common rules for `main`:
 | Require linear history | (allows only squash or rebase merging) |
 | Block force pushes and deletions | (on by default for protected branches) |
 
+Why require the branch to be up to date when its own checks already passed? CI tested the head branch as it was,
+not the result of merging it. Suppose `main` gained a commit renaming a function after you branched, and your branch
+adds a call to the old name. Your branch's tests pass, `main`'s tests pass, and the merge is broken: the semantic
+conflict from the conflicts lesson. Requiring the branch to contain the latest `main` means CI has tested the code
+that will actually land.
+
+Keep *approval* and *status checks* apart: they answer different questions. Checks answer "does it work as far as
+the tests can tell?", automatically and on every push. Approval answers "does a person who knows this code agree it
+should go in?", which covers what tests cannot: design, readability, whether the metric change is believable. A
+protected branch usually needs both.
+
 <Term id="codeowners">CODEOWNERS</Term> (in `.github/`, the root or `docs/`) maps path patterns to people or teams.
 GitHub requests a review from the owners of each changed file. The **last** matching line wins, so the file goes
 from general to specific.
+
+Work the rule through. If CODEOWNERS has `* @ml-team` on line 1, `/data/ @data-team` on line 2 and `/data/raw/
+@privacy` on line 3, then `data/raw/customers.csv` matches all three lines, and the last match, `@privacy`, owns it.
+`data/clean/train.parquet` matches lines 1 and 2, so `@data-team` owns it. `train.py` matches only line 1. Put the
+broad catch-all first and the narrow exceptions after it; written the other way round, the catch-all would win
+everywhere.
 
 The merge button offers merge commit, squash and merge, and rebase and merge (previous lesson). Teams choose a
 <Term id="workflow-strategy">workflow</Term> around this: most use short-lived feature branches merged into `main`
@@ -144,6 +172,15 @@ A PR template sets expectations for every PR, including the numbers a model chan
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: nothing in plain Git stops a broken or unreviewed change from reaching `main`, so teams put a
+pull request in between. It shows the commits in `base..head`, collects reviews and CI checks, and updates with every
+push. Branch protection turns the team's rules into conditions on the merge button: approvals from people, passing
+checks from CI, and an up-to-date branch so CI tested the code that will actually land. CODEOWNERS routes each file
+to the right reviewers, with the last matching line winning, and the merge method decides what `main`'s history looks
+like. Small, well-described PRs are what make all of this fast enough to use every day.
+
+In short:
+
 
 - A pull request is GitHub's page for merging a head branch into a base branch, with diff, reviews and checks.
 - Branch protection turns the team's rules (approvals, code owners, CI, up-to-date, resolved threads) into a merge

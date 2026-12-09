@@ -47,6 +47,63 @@ export const questions: QuizQuestion[] = [
     items: ['dvc add data/customers.parquet', 'git add data/customers.parquet.dvc data/.gitignore', 'git commit -m "Track the March snapshot"', 'dvc push', 'git push'],
     explain: 'DVC hashes and caches the file, Git records the pointer, then both stores are pushed. Pushing the code without dvc push leaves teammates with a pointer to data they cannot fetch.',
   },
+  {
+    id: 'clone-cost',
+    type: 'numeric',
+    prompt:
+      'A 0.8 GB model file is committed to plain Git for 15 releases, each retraining changing every weight. About how many GB does a fresh clone download for that file’s history?',
+    answer: 12,
+    tolerance: 0.01,
+    hint: 'Plain Git keeps every version in history, and delta compression cannot shrink fully changed weights.',
+    explain:
+      '15 × 0.8 = 12 GB. With LFS or DVC the clone downloads the pointers plus one 0.8 GB version; the server still stores all 12 GB.',
+  },
+  {
+    id: 'pointer-why',
+    type: 'choice',
+    prompt:
+      'Why can checking out a commit from six months ago with Git LFS give you exactly the model file from that time?',
+    options: [
+      {
+        text: 'That commit contains the pointer from back then, a sha256 and a size, and LFS downloads the content with exactly that hash and checks it.',
+        correct: true,
+        explain: 'Naming content by its hash makes the pointer an exact, verifiable reference, the same idea as Git’s own blobs.',
+      },
+      {
+        text: 'LFS keeps the latest model and recomputes old weights from it.',
+        correct: false,
+        explain: 'Weights cannot be recomputed; LFS stores every version and fetches the one the pointer names.',
+      },
+      {
+        text: 'Git stores the model inside the commit; LFS only compresses it.',
+        correct: false,
+        explain: 'With LFS, Git stores only the small pointer; the bytes live in LFS storage.',
+      },
+    ],
+  },
+  {
+    id: 'lineage-what',
+    type: 'choice',
+    prompt:
+      'A deployed model behaves oddly and you need to rebuild it exactly. Which record makes that possible?',
+    options: [
+      {
+        text: 'A lineage record written at training time: commit id, data hash, parameters, environment lock and metrics, stored with the model.',
+        correct: true,
+        explain: 'Each part pins one input. Missing any one (say the data hash) means the rebuild may differ.',
+      },
+      {
+        text: 'The model file’s name, such as model_final_v3.pkl.',
+        correct: false,
+        explain: 'A name says nothing reliable about the code, data or environment that produced it.',
+      },
+      {
+        text: 'The latest commit on main.',
+        correct: false,
+        explain: 'main has moved on since training; you need the exact commit the run used.',
+      },
+    ],
+  },
 ];
 
 export const pointerExercise: Exercise = {

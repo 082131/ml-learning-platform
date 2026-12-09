@@ -47,6 +47,63 @@ export const questions: QuizQuestion[] = [
     items: ['git switch -c try-dropout', 'Edit and commit on the branch', 'git switch main', 'git merge try-dropout (if it worked)', 'git branch -d try-dropout'],
     explain: 'Branch, commit, return, integrate, then delete the name: the commits stay in main’s history.',
   },
+  {
+    id: 'ahead-behind-trace',
+    type: 'numeric',
+    prompt:
+      'main has commits A ← B ← C ← F. feature branched from B and has D ← E. On feature, git status reports "ahead X, behind Y". What is Y?',
+    answer: 2,
+    tolerance: 0,
+    hint: 'Behind counts the commits in feature..main: reachable from main but not from feature.',
+    explain:
+      'Reachable from main: A, B, C, F. Reachable from feature: A, B, D, E. main has C and F that feature lacks, so behind 2 (and ahead 2: D and E).',
+  },
+  {
+    id: 'detached-lost',
+    type: 'choice',
+    prompt:
+      'You check out tag v1.0, commit a quick fix, then run git switch main. The fix no longer appears in git log --all. Why?',
+    options: [
+      {
+        text: 'On a detached HEAD no branch moved, so once HEAD left that commit nothing names it; log starts from names and cannot reach it. git reflog still can.',
+        correct: true,
+        explain: 'Commits are found by following parents back from refs. An unnamed commit is invisible, and is eventually garbage-collected.',
+      },
+      {
+        text: 'Commits on tags are discarded immediately.',
+        correct: false,
+        explain: 'The commit was written normally; it is only unreachable from any branch or tag.',
+      },
+      {
+        text: 'The commit moved the tag v1.0 forward.',
+        correct: false,
+        explain: 'Tags never move when you commit; that is part of what makes them reliable release markers.',
+      },
+    ],
+  },
+  {
+    id: 'switch-refuses',
+    type: 'choice',
+    prompt:
+      'You have uncommitted edits to config.yaml. git switch experiment works when config.yaml is the same on both branches, but refuses when it differs. Why?',
+    options: [
+      {
+        text: 'If the switch leaves config.yaml alone, your edits can come along; if it must replace the file with the other branch’s version, your edits would be lost, so Git stops.',
+        correct: true,
+        explain: 'Git only refuses when carrying your changes over would mean overwriting them.',
+      },
+      {
+        text: 'Git always refuses to switch with uncommitted changes.',
+        correct: false,
+        explain: 'It carries uncommitted changes over whenever they do not clash with files the switch changes.',
+      },
+      {
+        text: 'Branches cannot have different versions of config files.',
+        correct: false,
+        explain: 'Any file can differ between branches; that is exactly the clash Git protects you from.',
+      },
+    ],
+  },
 ];
 
 export const aheadExercise: Exercise = {

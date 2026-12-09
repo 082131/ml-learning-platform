@@ -47,6 +47,75 @@ export const questions: QuizQuestion[] = [
     items: ['A blob for each file’s content (already written by git add)', 'A tree for each subfolder', 'The root tree, which lists the subfolder trees', 'The commit, which names the root tree and its parent'],
     explain: 'Each object contains the ids of the objects below it, so ids are computed from the leaves up.',
   },
+  {
+    id: 'rename-cost',
+    type: 'choice',
+    prompt:
+      'You rename data_prep.py to prepare.py without changing its content and commit. Which new objects does Git write?',
+    options: [
+      {
+        text: 'A new tree (the folder’s entry list changed) and a new commit, but no new blob, because the content and so its id are unchanged.',
+        correct: true,
+        explain: 'Names live in trees, not blobs. The same bytes always give the same blob id.',
+      },
+      {
+        text: 'A new blob for prepare.py and a new commit.',
+        correct: false,
+        explain: 'The blob’s id depends only on the bytes, which did not change.',
+      },
+      {
+        text: 'Nothing, because the content is the same.',
+        correct: false,
+        explain: 'The folder now lists a different name, so its tree changes, and a commit records the new snapshot.',
+      },
+    ],
+  },
+  {
+    id: 'same-files-different-id',
+    type: 'choice',
+    prompt:
+      'Two developers make the exact same edit to the same starting commit and commit it a minute apart. Which ids match?',
+    options: [
+      {
+        text: 'The blobs and trees match, because they depend only on file contents; the commit ids differ, because each commit includes its author and timestamps.',
+        correct: true,
+        explain: 'A commit’s content is more than its files. Identical snapshots can still be different commits.',
+      },
+      {
+        text: 'Everything matches, since the changes are identical.',
+        correct: false,
+        explain: 'Author names and times are part of the commit object, so the commit ids differ.',
+      },
+      {
+        text: 'Nothing matches, since every object includes a timestamp.',
+        correct: false,
+        explain: 'Only commits and annotated tags carry times; blobs and trees do not.',
+      },
+    ],
+  },
+  {
+    id: 'reword-old',
+    type: 'choice',
+    prompt:
+      'You fix a typo in the message of the third-newest commit on a branch. How many commit ids change?',
+    options: [
+      {
+        text: 'Three: that commit gets a new id, and the two commits after it store their parent’s id, so they get new ids too.',
+        correct: true,
+        explain: 'Each commit’s content includes its parent’s id, so a change ripples forward to the newest commit.',
+      },
+      {
+        text: 'One: only the commit whose message changed.',
+        correct: false,
+        explain: 'Its children quote its old id as their parent, so they must change too.',
+      },
+      {
+        text: 'None: messages are not part of the id.',
+        correct: false,
+        explain: 'The message is part of the commit’s content, which is what the id hashes.',
+      },
+    ],
+  },
 ];
 
 export const objectExercise: Exercise = {

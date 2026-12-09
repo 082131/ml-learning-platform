@@ -47,6 +47,75 @@ export const questions: QuizQuestion[] = [
     items: ['git push is rejected (fetch first)', 'git fetch', 'git log --oneline main..origin/main to see their commits', 'git rebase origin/main (fix conflicts, run tests)', 'git push'],
     explain: 'Fetch and read before integrating; then the push is a fast-forward.',
   },
+  {
+    id: 'stale-up-to-date',
+    type: 'choice',
+    prompt:
+      'A teammate pushed to main 30 minutes ago. You have not run any network command since this morning. git status says "Your branch is up to date with origin/main". Why?',
+    options: [
+      {
+        text: 'status compares main with origin/main, your copy’s record from the last fetch; nothing has updated that record, so it does not know about the new commit.',
+        correct: true,
+        explain: 'Git never polls GitHub. Run git fetch, and status will show "behind 1".',
+      },
+      {
+        text: 'The teammate’s push failed.',
+        correct: false,
+        explain: 'Your status cannot tell you that; it does not contact GitHub at all.',
+      },
+      {
+        text: 'git status contacts GitHub but caches the answer for an hour.',
+        correct: false,
+        explain: 'git status works entirely offline from your local refs.',
+      },
+    ],
+  },
+  {
+    id: 'why-rejected',
+    type: 'choice',
+    prompt:
+      'Your push to main is rejected as "non-fast-forward". What does that mean about the two copies?',
+    options: [
+      {
+        text: 'The remote main has commits your branch does not contain, so moving it to your commit would drop them; you need to fetch and integrate first.',
+        correct: true,
+        explain: 'A push may only add commits. Integrating makes the remote’s commits part of your history, after which the push is a fast-forward.',
+      },
+      {
+        text: 'You do not have permission to push.',
+        correct: false,
+        explain: 'Permission problems give a different error; non-fast-forward is about history, not access.',
+      },
+      {
+        text: 'Your commit is too large.',
+        correct: false,
+        explain: 'Size limits produce their own error; this one says the remote moved.',
+      },
+    ],
+  },
+  {
+    id: 'lease-protects',
+    type: 'choice',
+    prompt:
+      'You rebased your pushed feature branch. Meanwhile a reviewer pushed a fix commit to it, which you have not fetched. Compare git push --force with --force-with-lease.',
+    options: [
+      {
+        text: '--force replaces the branch and silently drops the reviewer’s commit; --force-with-lease refuses, because the remote is no longer where your origin/feature says it was.',
+        correct: true,
+        explain: 'The lease checks that you only overwrite commits you have seen. Fetch, rebase the reviewer’s fix in, then push again.',
+      },
+      {
+        text: 'Both refuse, because the reviewer’s commit protects the branch.',
+        correct: false,
+        explain: 'Plain --force skips every check.',
+      },
+      {
+        text: 'Both succeed and merge the reviewer’s commit automatically.',
+        correct: false,
+        explain: 'Push never merges; it only moves the remote branch.',
+      },
+    ],
+  },
 ];
 
 export const pushExercise: Exercise = {

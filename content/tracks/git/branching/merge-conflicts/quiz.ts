@@ -47,6 +47,75 @@ export const questions: QuizQuestion[] = [
     items: ['git merge feature stops with CONFLICT', 'git status lists the unmerged files', 'Edit each file and remove the markers', 'Run the tests', 'git add the files, then git commit'],
     explain: 'Resolve, check that the result actually works, then mark resolved and commit.',
   },
+  {
+    id: 'ours-in-rebase-trap',
+    type: 'choice',
+    prompt:
+      'During git rebase main on your feature branch, a conflict appears in model.py and you run git checkout --ours model.py to "keep my version". What did you actually keep?',
+    options: [
+      {
+        text: 'main’s version (plus commits already replayed): during a rebase HEAD is on the new base, so "ours" is main and your commit is "theirs".',
+        correct: true,
+        explain: '"Ours" means where HEAD is. A rebase moves HEAD to main first and replays your commits as the other side.',
+      },
+      {
+        text: 'Your feature branch’s version, as the name suggests.',
+        correct: false,
+        explain: 'That is true for a merge on your branch, but a rebase reverses the roles.',
+      },
+      {
+        text: 'The merge base’s version.',
+        correct: false,
+        explain: 'The base is stage 1 in the index; --ours selects stage 2, which during a rebase is main’s side.',
+      },
+    ],
+  },
+  {
+    id: 'semantic-conflict',
+    type: 'choice',
+    prompt:
+      'Branch A renames load_data to load_dataset everywhere. Branch B adds a new file that calls load_data. Both merge into main without any conflict. What happens?',
+    options: [
+      {
+        text: 'The merged code calls a function that no longer exists: a semantic conflict, invisible to Git, caught only by running the tests.',
+        correct: true,
+        explain: 'Git compares text regions; edits in different files never overlap. Only executing the code reveals that they disagree.',
+      },
+      {
+        text: 'Git detects the rename and updates the new call automatically.',
+        correct: false,
+        explain: 'Git does not understand code; it only combines text.',
+      },
+      {
+        text: 'Git refuses the second merge because the name is missing.',
+        correct: false,
+        explain: 'Git has no idea a name is missing; the merge succeeds cleanly.',
+      },
+    ],
+  },
+  {
+    id: 'add-means-resolved',
+    type: 'choice',
+    prompt:
+      'Why does git add mark a conflicted file as resolved, and what does it not check?',
+    options: [
+      {
+        text: 'It replaces the three versions (base, ours, theirs) held in the index with your one working-tree version; it does not check whether that version still contains markers.',
+        correct: true,
+        explain: 'Search for <<<<<<< and run the tests before committing a merge.',
+      },
+      {
+        text: 'It runs the tests and only accepts the file if they pass.',
+        correct: false,
+        explain: 'git add never runs anything; it only records file contents in the index.',
+      },
+      {
+        text: 'It refuses files that contain conflict markers.',
+        correct: false,
+        explain: 'It accepts them without complaint, which is why leftover markers get committed.',
+      },
+    ],
+  },
 ];
 
 export const resolveExercise: Exercise = {
