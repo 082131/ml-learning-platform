@@ -13,6 +13,17 @@ A good ML CI pipeline is a small automated version of the whole project: check t
 train on a tiny sample, check the model is not nonsense, and package it. It must also be fast, because a pipeline
 that takes an hour gets skipped.
 
+**Why we need this.** The previous chapter made jobs safe to run unattended. CI moves the same idea earlier: instead
+of finding out at 03:00 that a change broke training, you find out on the pull request, before the change merges, on
+a machine that has nothing installed except what the repository says. It is the cheapest point to catch an ML bug,
+because nobody has built on top of the broken change yet and no bad model has reached users.
+
+**The chain of this lesson.** First we look at a workflow as a graph of jobs, because the graph decides what runs in
+parallel and how long the whole thing takes. Then come the rules that decide which jobs run when something fails,
+since a skipped job reports nothing and that silence can mislead. Next, the trigger level: path filters decide
+whether the workflow runs at all, with one trap for required checks. Last, what to actually test in an ML
+repository, and what to keep out of the pull request run so it stays fast.
+
 </Section>
 
 <Section kind="technical" title="Jobs, dependencies and what gets skipped">
@@ -21,6 +32,13 @@ A workflow is a graph of jobs. Jobs without <Term id="job-needs">`needs:`</Term>
 `needs:` waits for those jobs. Each job runs on a fresh machine, so files move between jobs only as uploaded
 artifacts.
 
+Why does the graph matter so much? Because it sets the waiting time. In the workflow below, lint takes 1 minute,
+unit-tests 3 and data-checks 2, all starting together; train-smoke (4 minutes) waits for unit-tests and data-checks,
+evaluate (2) waits for train-smoke, and build-image (3) waits for lint and evaluate. Run one after another, that is
+1 + 3 + 2 + 4 + 2 + 3 = 15 minutes. With the graph, train-smoke starts at minute 3 (when the slower of its two needs
+ends), evaluate ends at 9 and build-image at 12. The longest chain of `needs`, the *critical path*, sets the
+time; speeding up lint, which is not on it, saves nothing.
+
 **Which jobs run** follows three documented rules:
 
 1. A job's default condition is `success()`: every job it needs succeeded.
@@ -28,9 +46,24 @@ artifacts.
    job's `if:` uses a status function such as `always()` or `failure()`.
 3. An `if:` without a status function (say, "only on pushes to main") gets `success()` added implicitly.
 
+Why skip instead of running anyway? A job that needs another usually needs its output: there is no point evaluating
+a model that was never trained. Skipping saves minutes and avoids confusing second failures that hide the first one.
+The exception is a job whose purpose is to report what happened, such as a summary to the team channel; that job uses
+`always()` so it runs even when everything above it failed or was skipped.
+
+Keep *failed* and *skipped* apart. A failed job ran and found a problem; it shows a red cross and its log tells you
+why. A skipped job never ran, so it found nothing, good or bad. When `data-checks` fails, `evaluate` is skipped: that
+does not mean the model passed or failed its bar, only that nobody looked. Read the first failure in the graph, not the
+skips below it.
+
 **Whether the workflow runs at all** is decided by its triggers. A <Term id="path-filter">path filter</Term>
 (`paths-ignore: ["docs/**", "**.md"]`) skips docs-only changes. The trap: a workflow that does not run reports no
 <Term id="status-check">status check</Term>, so if that check is required, the pull request waits forever.
+
+Why is that worse than a job-level skip? A skipped job still reports a result ("skipped"), which branch protection
+treats as passing. A workflow that never started reports nothing at all, and a required check that never arrives
+shows as "expected, waiting for status" until someone overrides it. The practical fix is to keep path filters off the
+workflow that carries required checks, and skip work inside jobs instead.
 
 **What to test in ML CI.** The ML Test Score rubric from Google lists tests for data, model and infrastructure. In CI,
 the cheap and valuable ones are:
@@ -45,6 +78,12 @@ the cheap and valuable ones are:
 
 Full training, hyperparameter search and the real release decision do not belong in the pull request workflow. They
 run in a scheduled or manually triggered pipeline (next lesson and the pipeline chapter).
+
+Keep *smoke training* and *real training* apart: they answer different questions. Smoke training on 2,000 rows asks
+"does the pipeline run end to end, and does the model learn anything at all?". A floor such as AUC 0.70 on the sample
+catches a model that learned nothing, for example because a join dropped the label signal. It does not tell you
+whether the change makes a better production model; that needs the full data and a comparison with the current model,
+which is the next lesson's release gate.
 
 </Section>
 
@@ -133,6 +172,15 @@ The kinds of tests the `unit-tests`, `data-checks` and `evaluate` jobs run, in p
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: ML code can pass every unit test and still break training, so CI runs a small version of
+the whole project on every pull request. The workflow is a graph of jobs: independent jobs run in parallel, and the
+longest chain of `needs` sets the wall-clock time (12 minutes instead of 15 in the example). When a job fails, every
+job that needs it is skipped, unless it uses `always()`, so read the first failure, not the skips. Path filters decide
+whether the workflow runs at all, and a workflow that never runs reports no required check. What runs is chosen to
+be fast and telling: lint, data contract, a smoke training run and a minimum bar, while full training and the release
+decision move to a separate pipeline.
+
+In short:
 
 - ML CI checks code, the data contract, a smoke training run and a minimum model bar, in minutes.
 - Jobs run in parallel unless they `need` each other; failures and skips cascade unless `always()`.
