@@ -10,6 +10,17 @@ documentation, and publish version 1.1.0 with a changelog and a tag.
 
 When you can do this without looking anything up, you can work in almost any team's repository.
 
+**Why we need this.** Each lesson isolated one tool, but in daily work they depend on each other: the commit messages
+decide the version, the rebase decides what CI tests, the protection rules decide when the merge button works, and
+the tag decides what "v1.1.0" means a year from now. Running the whole routine once, start to finish, is how those
+dependencies become habits instead of a checklist you have to look up.
+
+**The chain of this capstone.** You branch from `main` and commit with messages that say what kind of change each is.
+The feature, its docstring, doctest and the README change travel together, so the docs can never lag the code.
+Before review you rebase on the latest `origin/main`, so the checks run on the code that will land; the PR then needs
+passing required checks and an approval. After the merge, the commits since `v1.0.0` decide the next version, the
+changelog explains it to users, and an annotated tag on the merged commit makes the release permanent.
+
 </Section>
 
 <Section kind="technical" title="What you will do">
@@ -24,6 +35,17 @@ The repository starts at `v1.0.0` on GitHub, with `main` protected. The work, an
 | Push, open a PR, pass required checks and review | [Remotes](#/learn/git/github/remotes), [Pull requests](#/learn/git/github/pull-requests), [CI](#/learn/git/github/actions-ci) |
 | Choose the version, write the changelog, tag, release | [Semantic versioning](#/learn/git/releases/semver-releases) |
 | Record lineage for the trained model | [Versioning data and models](#/learn/git/releases/ml-versioning) |
+
+Why does the tag go on the merged commit in `main` and not on the feature branch? Users install what is on `main`,
+and the feature branch's last commit is not what `main` contains: after the merge (or a squash), `main` has a
+different commit with the teammate's work included. Tagging the merged commit means `v1.1.0` names exactly the code
+that was reviewed, tested together and released. With a squash merge the feature commits never reach `main` at all,
+so a tag on them would name code that was never released.
+
+Why is the version 1.1.0 and not 1.0.1 or 2.0.0? The commits since `v1.0.0` include a `feat:` (the new evaluation
+feature) and perhaps some `fix:` and `docs:` commits, but no breaking change. The highest bump is minor, so MINOR goes
+up and PATCH resets: 1.1.0. If the evaluation feature had renamed a public function, a `feat!:` would have made it
+2.0.0, and the changelog would need a migration note.
 
 </Section>
 
@@ -43,6 +65,11 @@ GitHub's "Create a merge commit" button; in your own repository you can squash i
 Things to check at the end: `git log --oneline --all` shows `main`, `origin/main` and the `v1.1.0` tag on the same
 merge commit, and the feature commits sit on top of Grace's commit because of the rebase. Try `git cat-file -p
 v1.1.0` to read the tag object.
+
+Why do the feature commits sit on top of Grace's commit? Because the guided path rebases the feature branch on
+`origin/main` before merging. The rebase replays your commits after hers, giving them new ids, so CI and the reviewer
+saw the feature with Grace's change already included. Without the rebase, the merge would still work, but the code that
+passed CI on your branch would not be the code that ended up on `main`.
 
 </Section>
 
@@ -111,6 +138,15 @@ The release:
 </Section>
 
 <Section kind="summary">
+The chain of this capstone: in a team, every tool of this track runs as one routine for every change. You branch and
+commit with Conventional Commits messages, keep the feature, its docstrings and the README in the same pull request,
+and rebase on the latest `main` so CI tests the code that will land. Protection rules make the merge wait for required
+checks and review. After the merge, the highest bump among the commits since the last release gives the version, the
+changelog explains it in users' words, and an annotated tag on the merged commit pins the release to exactly the code
+that was tested. With code, docs, data pointers and tags in Git, any release can be rebuilt and explained later.
+
+In short:
+
 
 - The team routine: branch, commit (Conventional Commits), document in the same PR, rebase, push, review with
   required CI, merge, release.
