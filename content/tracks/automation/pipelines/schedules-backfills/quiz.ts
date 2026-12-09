@@ -50,6 +50,63 @@ export const questions: QuizQuestion[] = [
       { text: 'The backfill refuses to start for tasks that call now()', correct: false, explain: 'Airflow cannot see what your code does inside a task.' },
     ],
   },
+  {
+    id: 'hourly-catchup',
+    type: 'numeric',
+    prompt:
+      'An hourly DAG uses the data-interval timetable, with start_date 2026-11-23 00:00 and catchup=True. You switch it on at 2026-11-23 14:30. How many runs does the scheduler create?',
+    answer: 14,
+    tolerance: 0,
+    hint: 'Count the hourly intervals that have fully ended by 14:30.',
+    explain:
+      'The complete intervals are 00:00–01:00 up to 13:00–14:00: 14 runs. The 14:00–15:00 interval is still open. (The trigger timetable would create 15, one per tick from 00:00 to 14:00.)',
+  },
+  {
+    id: 'logical-date-trap',
+    type: 'choice',
+    prompt:
+      'A daily task computes revenue for "the day of logical_date". The DAG uses Airflow 3’s default trigger timetable and runs at 00:00. What does the run on the morning of November 23 compute?',
+    options: [
+      {
+        text: 'November 23, which has only just begun, so the revenue is nearly zero; with the trigger timetable the logical date is the tick, not the finished day.',
+        correct: true,
+        explain: 'Under the data-interval timetable the same code would process November 22. Know which timetable you have.',
+      },
+      {
+        text: 'November 22, because the logical date is always the previous period.',
+        correct: false,
+        explain: 'That is the data-interval timetable; the trigger timetable uses the tick itself.',
+      },
+      {
+        text: 'Both days, because the interval covers them.',
+        correct: false,
+        explain: 'A trigger timetable run has a single instant as its interval.',
+      },
+    ],
+  },
+  {
+    id: 'catchup-vs-backfill',
+    type: 'choice',
+    prompt:
+      'A DAG has run every night for a month, all green. You discover a bug that made the last 7 days wrong and fix it. Will turning catchup on recompute those days?',
+    options: [
+      {
+        text: 'No: catchup only creates runs for periods that never ran. You need a backfill of those 7 days with reprocess behaviour "completed".',
+        correct: true,
+        explain: 'Catchup fills gaps; a backfill redoes a chosen window on purpose.',
+      },
+      {
+        text: 'Yes, catchup reruns every period since start_date.',
+        correct: false,
+        explain: 'It only creates runs that do not exist yet; existing successful runs are left alone.',
+      },
+      {
+        text: 'Yes, but only if max_active_runs is raised.',
+        correct: false,
+        explain: 'max_active_runs limits concurrency; it does not decide which periods are rerun.',
+      },
+    ],
+  },
 ];
 
 export const intervalExercise: Exercise = {
