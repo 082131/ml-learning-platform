@@ -12,6 +12,17 @@ with declared dependencies. You describe the pipeline as a <Term id="dag">DAG</T
 cycles: tasks, and which tasks must finish before which. The orchestrator starts each task as soon as its inputs are
 ready, retries failures, records every run, and lets you rerun one failed step instead of the whole night.
 
+**Why we need this.** Cron answers "when should this start?", but a pipeline's real question is "is the step before me
+finished, and did it succeed?". A guessed start time answers that question correctly on normal nights and wrongly on
+the night that matters, silently. An orchestrator answers it from facts, the recorded state of each upstream task, so
+a slow night is just a later night instead of a wrong one.
+
+**The chain of this lesson.** We start with the graph itself: which orders are valid, and why the longest chain of
+dependent tasks sets how long a run takes. Then we add limited workers, which stretch the run toward the total work.
+Next come retries, which absorb flaky failures but only safely for idempotent tasks. Then trigger rules decide what
+happens downstream of a failure, and the leaf rule decides whether the whole run is marked success or failed, which
+is where one innocent-looking setting can hide a failed training run.
+
 </Section>
 
 <Section kind="technical" title="Order, slots, retries and trigger rules">
@@ -21,18 +32,43 @@ workers, the run takes as long as the <Term id="critical-path">critical path</Te
 tasks. With fewer workers (an Airflow pool, a Kubernetes quota), tasks wait for a free slot and the run stretches
 toward the total work.
 
+Work through it with the nightly DAG from the explorer below. The longest chain is extract (4) → features (5) → train
+(8) → evaluate (3) → notify (1) = 21 minutes; validate, labels and report run alongside it on other workers. Adding up
+every task gives 4 + 2 + 5 + 3 + 8 + 3 + 2 + 1 = 28 minutes, which is what one worker needs, running tasks one at a
+time. So with 4 workers the run takes 21 minutes and with 1 worker 28: the critical path is the floor, the total work
+the ceiling, and the number of workers decides where between them you land.
+
+Why does the critical path matter in practice? It tells you where speed-ups count. Making labels twice as fast saves
+nothing, because train still waits for features. Making features 2 minutes faster saves 2 minutes on every run, until
+another chain becomes the longest.
+
 **Retries.** A task that fails is retried after `retry_delay`, up to `retries` times. Retries absorb transient
 failures (a flaky API, a pre-empted spot instance); they are only safe if the task is
 <Term id="idempotent">idempotent</Term>, because a retry reruns work that may have partly happened.
+
+Retries cost time on the critical path. A failed attempt of features still takes its full 5 minutes before it fails,
+then the task waits `retry_delay` (3 minutes) before trying again. If features succeeds on attempt 2, the run grows
+from 21 to 21 + 5 + 3 = 29 minutes; on attempt 3, to 37. That is the price of turning a transient failure into a late
+success instead of a failed night, and usually a good trade.
 
 **Trigger rules.** A <Term id="trigger-rule">trigger rule</Term> says when a task may start. The default,
 `all_success`, needs every upstream task to succeed; when one fails, downstream tasks become
 <Term id="upstream-failed">upstream_failed</Term> and never start. `all_done` starts once upstream tasks have finished
 in any state, which suits notifications and clean-up.
 
+Keep *failed* and *upstream_failed* apart. A failed task ran and raised an error: its log has the cause. An
+upstream_failed task never ran, because something it needed failed first; its log is empty. When features fails, train,
+evaluate and notify all show as upstream_failed. The fix is in features, not in the three tasks below it.
+
 **Run state.** Airflow decides a DAG run's state from its **leaf** tasks (those with no downstream): success if every
 leaf succeeded or was skipped, failed if any leaf failed or is upstream_failed. A leaf with `all_done` can therefore
 make a run look successful even though training failed.
+
+Why judge by leaves? The leaves are the end of every path through the graph, so if they succeeded the whole pipeline
+normally did too. The trap is that `all_done` breaks that assumption: an `all_done` notify task runs and succeeds
+precisely because training failed and someone should be told. If notify is the only leaf, its success becomes the
+run's success. The fix is to keep a leaf that reflects the real outcome, such as evaluate, or to have notify fail the
+run when its upstream tasks failed.
 
 **Tools at a glance.**
 
@@ -140,6 +176,15 @@ And the shape of the same pipeline in Prefect 3:
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: guessed cron times break on the night a step runs long, so an orchestrator replaces them with
+declared dependencies, a DAG. Any topological order is valid; with enough workers a run takes as long as the critical
+path (21 minutes in the example), and with fewer it stretches toward the total work (28 minutes on one worker).
+Retries turn transient failures into late successes, each adding the failed attempt plus the delay, and are safe only
+for idempotent tasks. Trigger rules decide what runs after a failure: with the default, downstream tasks become
+upstream_failed. Finally, the run's state comes from its leaves, so a leaf with `all_done` can report success over a
+failed training run.
+
+In short:
 
 - A DAG declares what must finish before what; the orchestrator schedules, retries and records.
 - Run time is bounded below by the critical path and above by the total work; worker slots decide where in between.
