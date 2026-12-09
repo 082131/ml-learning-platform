@@ -37,4 +37,61 @@ export const questions: QuizQuestion[] = [
     items: ['Train and evaluate in a pipeline', 'Register the model version', 'Convert and quantize to the runtime’s format', 'Package the server in a container', 'Deploy and scale on the cluster', 'Monitor, and roll back if needed'],
     explain: 'Each stage consumes the previous one’s artifact; skipping registration loses track of what is running.',
   },
+  {
+    id: 'fit-first',
+    type: 'choice',
+    prompt:
+      'A 70B model in BF16 needs about 141 GB and you have one 80 GB GPU. A colleague suggests adding Kubernetes replicas to handle it. Why does that not solve the problem?',
+    options: [
+      {
+        text: 'Replicas copy the whole model onto more machines; each copy still needs 141 GB, so none of them fits. The weights must get smaller (fewer bits) or be split across GPUs.',
+        correct: true,
+        explain: 'Scaling adds capacity for traffic, not memory per copy. The fit check comes before any scaling choice.',
+      },
+      {
+        text: 'Kubernetes cannot run GPU workloads.',
+        correct: false,
+        explain: 'It can; the problem is the size of each copy, not the platform.',
+      },
+      {
+        text: 'Replicas would work, but are too expensive.',
+        correct: false,
+        explain: 'They would not work at all: each replica still has to hold all 141 GB on one 80 GB GPU.',
+      },
+    ],
+  },
+  {
+    id: 'bpw-overhead',
+    type: 'numeric',
+    prompt:
+      'A 7-billion-parameter model is stored in a "4-bit" format whose block scales bring the average to 4.5 bits per weight. How many GB do the weights take? (two decimals, 1 GB = 10⁹ bytes)',
+    answer: 3.94,
+    tolerance: 0.01,
+    hint: 'parameters × bits per weight / 8.',
+    explain:
+      '7 × 10⁹ × 4.5 / 8 = 3.9375 × 10⁹ bytes ≈ 3.94 GB, against 3.5 GB if it were exactly 4 bits. The scales cost about 0.44 GB.',
+  },
+  {
+    id: 'roles',
+    type: 'choice',
+    prompt:
+      'You export a model to ONNX and plan to "serve it with ONNX Runtime". What is still missing to answer requests from other services?',
+    options: [
+      {
+        text: 'A server: ONNX Runtime is a runtime that executes the model, but something (Triton, or your own API) must accept network requests and pass them to it.',
+        correct: true,
+        explain: 'Format, runtime and server are separate roles. llama-server bundles runtime and server; ONNX Runtime does not.',
+      },
+      {
+        text: 'Nothing; ONNX Runtime listens on a port by default.',
+        correct: false,
+        explain: 'ONNX Runtime is a library called from your code; it does not open a network endpoint itself.',
+      },
+      {
+        text: 'A GGUF conversion, because runtimes only read GGUF.',
+        correct: false,
+        explain: 'ONNX Runtime reads ONNX; GGUF is for llama.cpp-family runtimes.',
+      },
+    ],
+  },
 ];

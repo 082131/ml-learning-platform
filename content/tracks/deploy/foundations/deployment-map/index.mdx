@@ -12,6 +12,17 @@ it, the file formats it is shipped in (ONNX, GGUF), how it is made smaller (quan
 (llama.cpp, Ollama, vLLM, Triton), and the platform that keeps it running for many users (Kubernetes, KServe).
 These are the tools you met at work, often all at once. This lesson puts each one on a single map.
 
+**Why we need this.** Deployment tools arrive in a tangle: a colleague mentions GGUF, a ticket asks for a KServe
+manifest, a README says "run it with Ollama". Each name makes sense only once you know which question it answers and
+what has to be decided before it. Without a map, it is easy to pick a tool for the wrong stage, such as reaching for
+Kubernetes to fix a model that simply does not fit in memory.
+
+**The chain of this lesson.** We follow the model artifact through six stages, from the pipeline that produces it to
+the operations that keep it running, and name the question each stage answers. The deployment target, where the model
+will run, decides most of the choices along the way, and the first decision it forces is whether the weights fit. That
+gives a single formula, parameters times bits per weight, which we work through for an 8-billion-parameter model.
+The planner then shows how a different target changes the whole stack.
+
 </Section>
 
 <Section kind="technical" title="Six stages and the tools at each">
@@ -38,8 +49,27 @@ $8.03 \times 10^9 \times 4.85 / 8 = 4.87$ GB in the common 4-bit GGUF type Q4_K_
 server; the second fits a laptop. LLMs need more memory on top of this for the KV cache, which grows with the
 conversation.
 
+What does the formula calculate, part by part? Each parameter is one number. Bits per weight says how many bits each
+number takes; dividing by 8 turns bits into bytes. Multiply by the number of parameters and you have the size of the
+weights file and, roughly, the memory needed just to hold them. Why 4.85 and not 4 for a "4-bit" type? Because
+quantized formats store extra numbers, such as a scale for each small block of weights, so the real average per weight
+is a little above the nominal bits. Those extra 0.85 bits are about 0.85 GB on an 8B model, enough to matter near a
+memory limit.
+
+Why is memory the first check rather than speed? Because the two fail differently. A model that is too slow still
+runs, and batching, a faster runtime or more replicas can fix it. A model that does not fit does not run at all, and
+no amount of scaling helps until the weights are smaller or the hardware is bigger. So the size decides which
+format, runtime and hardware are even possible, and the rest of the choices follow.
+
 A <Term id="model-server">model server</Term> is the long-running program that keeps the model loaded and
 answers requests; with LLMs it is often also the runtime (llama-server, vLLM).
+
+Keep the *format*, the *runtime* and the *server* apart, even when one tool covers more than one. The format is the
+file on disk (GGUF, ONNX, safetensors): what the weights and graph look like at rest. The runtime is the code that
+executes the model's math efficiently on given hardware (llama.cpp, ONNX Runtime). The server is the long-running
+process that accepts requests over a network and hands them to the runtime. llama-server bundles runtime and server;
+ONNX Runtime is only a runtime, so it needs a server such as Triton or your own API around it. Knowing which role a
+tool plays tells you what else you still need.
 
 <Callout kind="simplification">
   The planner below encodes common choices, not the only right ones. Many teams run vLLM on laptops with GPUs,
@@ -62,6 +92,12 @@ chosen for that combination, with the reason for each, and checks that the weigh
 Try the 70B chat model on a laptop: even at 4.85 bits per weight its weights are 42.77 GB, more than 16 GB.
 On one 80 GB GPU it needs 4-bit weights (37.48 GB) instead of BF16 (141 GB). The image classifier fits
 everywhere: the hard part there is batching and latency, not memory.
+
+Check the 70B numbers with the formula. 42.77 GB at 4.85 bits per weight means about $42.77 \times 10^9 \times 8 / 4.85
+\approx 70.5$ billion parameters. In BF16, 16 bits per weight, that is about 141 GB: almost twice an 80 GB GPU. At 4
+bits per weight exactly it would be about 35 GB, and the planner's AWQ 4-bit format, which averages 4.25 bits per
+weight with its scales, gives 37.48 GB, which fits with room left for the KV cache. The model did not change; the bits per
+weight did, and that moved it from impossible to possible on one GPU.
 
 </Section>
 
@@ -91,6 +127,15 @@ Each line is covered by a later lesson, where it is run or explained in full:
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: a trained model has to pass through six stages to serve users: a pipeline that produces and
+registers it, a format the runtime can read, a runtime that executes it fast, a package that carries it to the
+machine, a platform that scales it, and operations that keep it healthy. Where it runs decides most of the tools, and
+the first thing the target forces is the memory check, parameters times bits per weight divided by 8, because a model
+that does not fit cannot be rescued by scaling. Format, runtime and server are separate roles even when one tool fills
+several, and knowing which role a tool fills tells you what you still need.
+
+In short:
+
 
 - Shipping a model has six stages: pipeline, format, runtime, package, scale, operate.
 - The target decides most choices; the first check is memory: parameters × bits per weight / 8.
