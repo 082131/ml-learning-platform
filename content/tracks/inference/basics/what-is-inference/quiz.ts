@@ -95,6 +95,62 @@ export const questions: QuizQuestion[] = [
     ],
     explain: 'Preprocessing and postprocessing are part of the latency the user sees, and are often where bugs hide.',
   },
+  {
+    id: 'bytes-per-param',
+    type: 'numeric',
+    prompt:
+      'A model has 50 million parameters in float32. How many MB (10^6 bytes) do the weights, gradients and Adam state take together during training?',
+    answer: 800,
+    tolerance: 0,
+    hint: '4 bytes of weights + 4 of gradients + 8 of Adam state per parameter.',
+    explain: '16 bytes × 50,000,000 = 800 MB, before activations. Inference needs the 200 MB of weights only.',
+  },
+  {
+    id: 'why-activations',
+    type: 'choice',
+    prompt:
+      'Why can inference discard a layer’s input as soon as the next layer has used it, while training cannot?',
+    options: [
+      {
+        text: 'Training’s backward pass needs each layer’s forward values to compute its gradient; inference never goes backward',
+        correct: true,
+        explain: 'Kept activations are what the backward pass reads. Without a backward pass, they are just garbage after use.',
+      },
+      {
+        text: 'Inference uses smaller layers',
+        correct: false,
+        explain: 'The layers are identical. Only what has to be remembered differs.',
+      },
+      {
+        text: 'Training batches are always larger',
+        correct: false,
+        explain: 'Batch size scales activations in both, but only training must keep all of them at once.',
+      },
+    ],
+  },
+  {
+    id: 'latency-throughput',
+    type: 'choice',
+    prompt:
+      'A server starts waiting up to 10 ms to group requests into batches. GPU utilization doubles. What happens to the two goals?',
+    options: [
+      {
+        text: 'Throughput rises, and each request’s latency can grow by up to the 10 ms wait',
+        correct: true,
+        explain: 'Batching trades a little latency per request for more work per GPU pass. Whether that is acceptable depends on the mode.',
+      },
+      {
+        text: 'Both improve, because the GPU is busier',
+        correct: false,
+        explain: 'A busier GPU finishes more requests per second, but each request may wait in the queue first.',
+      },
+      {
+        text: 'Latency falls and throughput is unchanged',
+        correct: false,
+        explain: 'Waiting to form a batch can only add latency, never remove it.',
+      },
+    ],
+  },
 ];
 
 export const flopsExercise: Exercise = {
