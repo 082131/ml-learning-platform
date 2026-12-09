@@ -59,6 +59,29 @@ export const questions: QuizQuestion[] = [
     explain:
       'Writing down the open details first keeps you from silently filling them in with your own habits.',
   },
+  {
+    id: 'numbers-vs-conclusions',
+    type: 'choice',
+    prompt:
+      'Your reproduced MAE values differ from the original by about 0.05, while the seed-to-seed spread is about 0.2, and the ranking of components is the same. How do you report it?',
+    options: [
+      {
+        text: 'The numbers agree within the seed spread and the conclusions reproduce.',
+        correct: true,
+        explain: 'Differences smaller than the spread are not disagreements, and the conclusion (the ranking) was checked separately.',
+      },
+      {
+        text: 'The reproduction failed, because the numbers are not identical.',
+        correct: false,
+        explain: 'Identical numbers are only expected with identical generators and libraries. The yardstick is the spread.',
+      },
+      {
+        text: 'The conclusions cannot be checked unless the numbers match exactly.',
+        correct: false,
+        explain: 'Conclusions are checked on their own: here the ranking of components holds.',
+      },
+    ],
+  },
 ];
 
 export const pairedExercise: Exercise = {

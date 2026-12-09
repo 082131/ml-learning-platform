@@ -75,6 +75,28 @@ export const questions: QuizQuestion[] = [
     ],
     explain: 'The same discipline as an ablation: one change at a time from a matched baseline.',
   },
+  {
+    id: 'trains-fine-not-enough',
+    type: 'choice',
+    prompt: 'Your NumPy network’s loss falls steadily and reaches 95% accuracy. Why does the capstone still require a gradient check and an exact match with PyTorch?',
+    options: [
+      {
+        text: 'A backward pass with a wrong factor can still lower the loss, just less well; only a check against an independent answer exposes it.',
+        correct: true,
+        explain: 'Training that "works" is weak evidence of correct gradients. Exact agreement between independent implementations is strong evidence.',
+      },
+      {
+        text: 'Because 95% is too low for this dataset.',
+        correct: false,
+        explain: 'The point is not the accuracy level but whether the gradients are right.',
+      },
+      {
+        text: 'Because PyTorch is always more accurate than NumPy.',
+        correct: false,
+        explain: 'With the same weights, batches and dtype they compute the same numbers. That sameness is what makes the comparison a test.',
+      },
+    ],
+  },
 ];
 
 export const softmaxExercise: Exercise = {

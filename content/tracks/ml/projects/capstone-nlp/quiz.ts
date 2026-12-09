@@ -66,6 +66,28 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'which-search-fails',
+    type: 'choice',
+    prompt: 'Which query is most likely to be found by embedding search but missed by BM25?',
+    options: [
+      {
+        text: '"make sure a downloaded file was not tampered with" (the docs for hashlib never use those words)',
+        correct: true,
+        explain: 'BM25 needs shared words; embeddings can match meaning across different wording.',
+      },
+      {
+        text: '"hashlib sha256 hexdigest"',
+        correct: false,
+        explain: 'Exact rare words are BM25’s strength; this query is easy for keyword search.',
+      },
+      {
+        text: 'Both methods fail on the same queries.',
+        correct: false,
+        explain: 'Their failures are largely opposite, which is why fusion helps.',
+      },
+    ],
+  },
 ];
 
 export const metricsExercise: Exercise = {

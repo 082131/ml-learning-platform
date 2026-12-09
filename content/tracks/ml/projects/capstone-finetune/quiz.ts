@@ -73,6 +73,28 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'small-lr-why',
+    type: 'choice',
+    prompt: 'Why is fine-tuning done with a small learning rate (for example 2e-5) rather than a typical from-scratch value?',
+    options: [
+      {
+        text: 'Large steps would overwrite the general language knowledge in the pretrained weights, which is the reason to fine-tune at all.',
+        correct: true,
+        explain: 'The pretrained weights are already good; the task only needs small adjustments plus a new head.',
+      },
+      {
+        text: 'Because transformers cannot be trained with larger learning rates.',
+        correct: false,
+        explain: 'Pretraining itself uses larger rates. The small rate is about preserving what was learned.',
+      },
+      {
+        text: 'To make training finish faster.',
+        correct: false,
+        explain: 'Smaller steps do not speed training up; they protect the starting point.',
+      },
+    ],
+  },
 ];
 
 export const confidentErrorsExercise: Exercise = {
