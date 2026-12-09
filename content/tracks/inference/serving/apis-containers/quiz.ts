@@ -82,6 +82,64 @@ export const questions: QuizQuestion[] = [
     hint: 'The canary receives 200 × 0.05 requests per second.',
     explain: '10 requests per second, so 159.7 s, or 2.7 minutes. At 1% it would take 13.3 minutes.',
   },
+  {
+    id: 'one-probe',
+    type: 'choice',
+    prompt:
+      'A team uses one health endpoint for both liveness and readiness, and it returns "unhealthy" until the 3-minute model load finishes. The liveness probe allows 60 seconds. What happens?',
+    options: [
+      {
+        text: 'The orchestrator restarts the container after 60 seconds, the load starts over, and the replica never becomes ready.',
+        correct: true,
+        explain:
+          'Liveness answers "should this be restarted?". A slow load is not a broken process, which is why readiness is a separate check.',
+      },
+      {
+        text: 'Users get errors for 3 minutes, then everything works.',
+        correct: false,
+        explain: 'That is what happens if the check says healthy too early. Here it says unhealthy, so the replica gets restarted instead.',
+      },
+      {
+        text: 'Nothing goes wrong, because readiness and liveness mean the same thing.',
+        correct: false,
+        explain: 'They answer different questions: restart the process, or send it traffic. Merging them breaks one of the two.',
+      },
+    ],
+  },
+  {
+    id: 'canary-share',
+    type: 'choice',
+    prompt:
+      'With automatic, instant rollback, the experiment shows about 8 extra failures whatever the canary share. Why does the share stop mattering for harm?',
+    options: [
+      {
+        text: 'The test needs a fixed number of canary requests (1,597 here), so the failures while collecting evidence are fixed; only the failures during the rollback grow with the share, and an instant rollback removes them.',
+        correct: true,
+        explain: '1,597 × (1% − 0.5%) ≈ 8. A larger share collects those requests faster but not more of them.',
+      },
+      {
+        text: 'A larger share makes the new version less likely to fail.',
+        correct: false,
+        explain: 'The error rate is a property of the model version, not of how much traffic it gets.',
+      },
+      {
+        text: 'With automatic rollback the canary never receives traffic.',
+        correct: false,
+        explain: 'It receives its share until the alarm; the rollback only ends exposure once the evidence is in.',
+      },
+    ],
+  },
+  {
+    id: 'replicas-numeric',
+    type: 'numeric',
+    prompt:
+      'One replica saturates at 680 requests per second. You plan for 65% of that and add one spare replica. How many replicas do you need for a peak of 3,000 requests per second?',
+    answer: 8,
+    tolerance: 0,
+    hint: 'Usable rate per replica = 0.65 × 680. Round the division up, then add the spare.',
+    explain:
+      '0.65 × 680 = 442 per replica; 3,000 / 442 = 6.79, rounded up to 7; plus one spare = 8.',
+  },
 ];
 
 export const validateExercise: Exercise = {
