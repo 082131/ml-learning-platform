@@ -148,6 +148,63 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'same-d-two-p',
+    type: 'choice',
+    prompt:
+      'Two windows show the same KS statistic D = 0.1 against the baseline. With 200 values p ≈ 0.07; with 20,000 values p is about 10⁻⁸. What should you conclude?',
+    options: [
+      {
+        text: 'The shift is the same size in both; the large window only makes it certain that the small difference is real. Whether to act depends on D or PSI, not on the p-value.',
+        correct: true,
+        explain: 'The p-value answers "is there any difference?", which large samples nearly always say yes to. Effect sizes answer "how big?".',
+      },
+      {
+        text: 'The 20,000-value window has drifted much more.',
+        correct: false,
+        explain: 'D, the size of the gap, is identical. Only the confidence that it is not noise differs.',
+      },
+      {
+        text: 'The 200-value window has not drifted at all.',
+        correct: false,
+        explain: 'p ≈ 0.07 means a gap this size is not rare under noise with so few values; it does not prove there is no shift.',
+      },
+    ],
+  },
+  {
+    id: 'concept-quiet',
+    type: 'choice',
+    prompt:
+      'Fraudsters change tactics: transactions that look exactly like last month’s normal ones are now often fraud. What do the drift monitors on input features show?',
+    options: [
+      {
+        text: 'Nothing unusual: the inputs’ distribution has not moved, only the right answer for them (concept drift), which only labeled performance reveals.',
+        correct: true,
+        explain: 'Data checks compare P(x). Concept drift changes P(y | x), so it needs outcomes to detect.',
+      },
+      {
+        text: 'A high PSI on every feature.',
+        correct: false,
+        explain: 'PSI compares input distributions, which in this scenario are unchanged.',
+      },
+      {
+        text: 'A schema failure.',
+        correct: false,
+        explain: 'Types, ranges and categories are all as before; nothing is broken in the data itself.',
+      },
+    ],
+  },
+  {
+    id: 'psi-term',
+    type: 'numeric',
+    prompt:
+      'In one PSI bin the baseline share is 0.10 and the serving share is 0.20. How much does this bin add to PSI? (three decimals)',
+    answer: 0.069,
+    tolerance: 0.001,
+    hint: 'Term = (a − e) · ln(a / e).',
+    explain:
+      '(0.20 − 0.10) · ln 2 = 0.10 · 0.693 ≈ 0.069. One bin doubling already contributes most of the 0.1 "investigate" level.',
+  },
 ];
 
 export const ksExercise: Exercise = {

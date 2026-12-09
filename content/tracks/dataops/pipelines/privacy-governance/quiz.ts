@@ -137,6 +137,75 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'k-vs-l',
+    type: 'choice',
+    prompt:
+      'A released table is 5-anonymous, but in one group all five rows have the same salary band. An attacker knows a colleague’s quasi-identifiers. What can they learn?',
+    options: [
+      {
+        text: 'The colleague’s salary band: they cannot tell which of the five rows is theirs, but all five share it (l = 1).',
+        correct: true,
+        explain: 'k bounds how well the row can be found; l bounds what the group reveals. This table fails the second.',
+      },
+      {
+        text: 'Nothing, because k = 5 guarantees privacy.',
+        correct: false,
+        explain: 'k-anonymity only stops singling out a row; a uniform group still leaks its sensitive value.',
+      },
+      {
+        text: 'The colleague’s exact row, because 5 rows are few.',
+        correct: false,
+        explain: 'With k = 5 the attacker is left with five equally likely rows; the leak comes from their shared value.',
+      },
+    ],
+  },
+  {
+    id: 'pseudo-vs-anon',
+    type: 'choice',
+    prompt:
+      'A team replaces every email with HMAC_K(email), keeps K in a secrets manager, and calls the training set anonymous. What is wrong with that label?',
+    options: [
+      {
+        text: 'It is pseudonymized, not anonymous: the key holder can link tokens back to people, and the remaining quasi-identifiers may still single people out.',
+        correct: true,
+        explain: 'Pseudonymized data is still personal data. Anonymity also requires that combinations of fields do not identify anyone.',
+      },
+      {
+        text: 'Nothing; a keyed hash makes data anonymous by definition.',
+        correct: false,
+        explain: 'A keyed hash hides the identifier from outsiders, but a way back exists and other fields still identify people.',
+      },
+      {
+        text: 'HMAC is reversible, so the emails can be read from the tokens.',
+        correct: false,
+        explain: 'HMAC cannot be inverted; the risk is recomputation by whoever holds the key, and identification through other fields.',
+      },
+    ],
+  },
+  {
+    id: 'erasure-snapshots',
+    type: 'choice',
+    prompt:
+      'A customer asks to be deleted. The team deletes their rows from the main table the same day. Why might their data still be readable a month later?',
+    options: [
+      {
+        text: 'Older snapshots, branches and exports still reference files containing the rows until retention expires them or they are rewritten; erasure has to reach every copy.',
+        correct: true,
+        explain: 'Versioning keeps old files on purpose. The deletion process must list every copy and the retention policy must bound how long old versions live.',
+      },
+      {
+        text: 'Deleting rows from a table never removes them from the files.',
+        correct: false,
+        explain: 'The current version no longer lists them; the risk is the older versions that still do.',
+      },
+      {
+        text: 'Deleted rows are automatically moved to a backup table.',
+        correct: false,
+        explain: 'No backup table is created; old snapshots and copies are the issue.',
+      },
+    ],
+  },
 ];
 
 export const kExercise: Exercise = {

@@ -156,6 +156,63 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'add-rule-math',
+    type: 'numeric',
+    prompt:
+      'Your labeling functions label 40 tickets with 36 correct. A new function adds 10 tickets that nothing labeled before, 5 of them correct. What is the accuracy on all labeled tickets afterwards? (two decimals)',
+    answer: 0.82,
+    tolerance: 0.01,
+    hint: 'Add the correct counts and the labeled counts separately, then divide.',
+    explain:
+      '(36 + 5) / (40 + 10) = 41 / 50 = 0.82, down from 0.90. The new function adds coverage at 50% accuracy, below what you had, so it lowers overall quality.',
+  },
+  {
+    id: 'weak-vs-active',
+    type: 'choice',
+    prompt:
+      'Which pairing describes how weak supervision and active learning save labeling time?',
+    options: [
+      {
+        text: 'Weak supervision labels many examples with no person per example, accepting noise; active learning still uses a person per label but chooses the examples that teach the model most.',
+        correct: true,
+        explain: 'One trades quality for quantity, the other keeps quality and spends it carefully. They combine well.',
+      },
+      {
+        text: 'Both pick the most uncertain examples for a person to label.',
+        correct: false,
+        explain: 'That describes uncertainty sampling, one form of active learning. Labeling functions vote without any human in the loop.',
+      },
+      {
+        text: 'Weak supervision needs a trained model first; active learning does not.',
+        correct: false,
+        explain: 'It is the other way round: active learning needs a model to score uncertainty, while labeling functions are just rules.',
+      },
+    ],
+  },
+  {
+    id: 'halvings',
+    type: 'choice',
+    prompt:
+      'Among 1,000 items on a score from 0 to 1 with an unknown threshold, uncertainty sampling labels 8 items and random sampling labels 8. Why does uncertainty sampling locate the threshold so much more precisely?',
+    options: [
+      {
+        text: 'Each label is chosen at the current best guess, so it rules out half of the remaining interval; 8 halvings leave about 1,000 / 2⁸ ≈ 4 items, while random labels mostly land far from the boundary.',
+        correct: true,
+        explain: 'It is binary search. Random labels say little about where the boundary is once a few have landed on each side.',
+      },
+      {
+        text: 'Uncertainty sampling gets more accurate labels from the annotator.',
+        correct: false,
+        explain: 'The labels are equally accurate here (noise-free); what differs is which items are labeled.',
+      },
+      {
+        text: 'Uncertainty sampling labels more items in total.',
+        correct: false,
+        explain: 'Both use the same budget of 8 labels.',
+      },
+    ],
+  },
 ];
 
 export const weakLabelExercise: Exercise = {

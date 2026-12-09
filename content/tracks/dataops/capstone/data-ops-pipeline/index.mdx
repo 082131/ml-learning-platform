@@ -13,6 +13,18 @@ of labels is published only if the annotators can be trusted, agree with each ot
 baseline, every published training set has an ID that names exactly its rows, and a person who asks to be deleted
 disappears from every version that is still kept.
 
+**Why we need this.** Each technique in the track works when someone runs it carefully once. The trouble starts in
+week 12, when the person who set it up is on holiday, a new annotator joins, and an upstream table changes its units.
+A pipeline with gates turns each lesson's check into something that runs every time, stops on its own, and says why.
+Building it end to end also shows how the checks depend on each other: a label audit is only as good as the snapshot
+it ran on, and an erasure is only complete if it reaches every version.
+
+**The chain of this capstone.** Raw labels come in and meet the annotator gates first: gold questions decide who is
+trusted, agreement checks that the trusted people apply the same rule. The weak labels and the label audit fill gaps
+and catch errors. Validation compares the batch with the baseline before anything is published. Publishing creates a
+content-addressed version, which is what retraining starts from and what erasure must rewrite. The datasheet and
+runbook record why each step exists, so the next person can run it.
+
 </Section>
 
 <Section kind="technical" title="What you will build">
@@ -43,6 +55,12 @@ Data Engineering track:
 4. **Documented.** The datasheet and runbook answer what a newcomer would otherwise ask you: where the data came from,
    who labeled it how, what each gate means and what to do when it fires.
 
+Why must these be *proved* rather than claimed? Each property fails silently. A gate that was skipped once leaves no
+trace in the published data; a version ID computed from a file's timestamp instead of its content changes on every
+rebuild without anyone noticing; an erasure that missed one old snapshot looks complete from the main table. A test
+that rebuilds a version and compares IDs, or searches every kept version for a deleted token, turns each property into
+something that fails loudly.
+
 </Section>
 
 <Section kind="code" title="The reference pipeline">
@@ -64,6 +82,13 @@ What the four lines show:
 - **The erasure request** removes the 3 rows of one person from week 2, and the version ID changes with them.
 - **Week 3** has two labeling sessions with a different careless annotator in each. Ana is caught by the gold
   questions; ben passes them by luck, and the agreement gate stops the batch instead.
+
+How likely was ben's luck? With two yes-or-no gold questions, an annotator guessing at random passes both with
+probability $0.5 \cdot 0.5 = 0.25$, one time in four. That is why the gates are layered. Gold questions check each
+person against known answers, but with few of them they are a coarse filter. Agreement checks people against each
+other on every item, so a guesser who slipped past gold still drags kappa down. With 10 gold questions a guesser
+would pass all of them with probability $0.5^{10} \approx 0.001$, so the cheapest fix for week 3 is more gold, and the
+agreement gate stays as the second line.
 
 <Callout kind="simplification">
   The reference pipeline has two gold questions, one numeric feature, a hash in place of a versioned table and a set in
@@ -126,6 +151,16 @@ Tick each milestone when it is done; your progress is saved in this browser.
 </Section>
 
 <Section kind="summary">
+The chain of this capstone: the track's techniques only protect a model if they run every time without anyone
+remembering to, so they become gates in one pipeline. Gold questions decide which annotators are trusted, agreement
+checks that they apply one rule, and weak labels and audits fill gaps and catch errors. Validation against the
+baseline stops broken or drifted batches. What passes is published as a content-addressed version that each model
+records, so training is reproducible, and that erasure must rewrite, so deletion is complete. Each property is proved
+by a test, because each one fails silently otherwise, and gates are layered because any single one, like two gold
+questions, lets some problems through.
+
+In short:
+
 
 - A labeled dataset is published through gates: trusted annotators, agreement, label audits, schema and drift.
 - Every published set gets a content-derived version ID, stored with each model trained on it.

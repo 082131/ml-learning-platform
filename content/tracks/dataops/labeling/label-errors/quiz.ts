@@ -131,6 +131,63 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'in-sample-silence',
+    type: 'choice',
+    prompt:
+      'You train a flexible model on all the data, then flag examples whose label gets a probability below 0.5 from that same model. Almost nothing is flagged. Why?',
+    options: [
+      {
+        text: 'The model memorized the training labels, wrong ones included, so it agrees with them; only predictions on examples it did not train on can contradict a label.',
+        correct: true,
+        explain: 'Out-of-fold predictions remove the memorization, which is what makes a contradiction meaningful.',
+      },
+      {
+        text: 'The dataset has no label errors.',
+        correct: false,
+        explain: 'Real datasets almost always have some; the in-sample model simply cannot reveal them.',
+      },
+      {
+        text: 'A cut-off of 0.5 is too high.',
+        correct: false,
+        explain: 'Lowering the cut-off flags even fewer items. The problem is where the probabilities come from, not the cut-off.',
+      },
+    ],
+  },
+  {
+    id: 'threshold-meaning',
+    type: 'choice',
+    prompt:
+      'With t_cat = 0.719 and t_dog = 0.499, a photo labeled dog gets P(dog) = 0.45 and is not flagged, while a photo labeled cat gets P(cat) = 0.48 and is flagged. Why the different treatment?',
+    options: [
+      {
+        text: 'Each is compared with what is normal for its class: 0.45 is typical for a labeled dog, but 0.48 is far below the 0.719 a labeled cat usually gets, and its P(dog) = 0.52 reaches the dog threshold.',
+        correct: true,
+        explain: 'Per-class thresholds adapt the alarm to each class’s usual confidence instead of applying one cut-off to all.',
+      },
+      {
+        text: 'Cats are more likely to be mislabeled than dogs.',
+        correct: false,
+        explain: 'The thresholds describe the model’s confidence per class, not how often each class is mislabeled.',
+      },
+      {
+        text: 'The dog photo has a higher probability than the cat photo.',
+        correct: false,
+        explain: '0.45 is lower than 0.48; the decision depends on each class’s threshold, not on comparing raw probabilities across classes.',
+      },
+    ],
+  },
+  {
+    id: 'precision-calc-le',
+    type: 'numeric',
+    prompt:
+      'A label audit flags 25 items. An expert confirms 20 are wrong, and the dataset turns out to hold 40 wrong labels in total. What is the audit’s recall? (two decimals)',
+    answer: 0.5,
+    tolerance: 0.001,
+    hint: 'Recall is the share of all real errors that were flagged.',
+    explain:
+      'Recall = 20 / 40 = 0.50. Precision is 20 / 25 = 0.80: most flags are worth reviewing, but half the errors remain.',
+  },
 ];
 
 export const thresholdExercise: Exercise = {

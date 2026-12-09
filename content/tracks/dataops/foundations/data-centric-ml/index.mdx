@@ -14,6 +14,17 @@ data passes through, from collection to monitoring, is run on purpose, measured 
 This lesson makes the case with a measurement. You will train the same simple model on data with more or fewer wrong
 labels, and more or fewer examples, and see which fix actually moves the score.
 
+**Why we need this.** Model work is visible and satisfying; data work is tedious and easy to skip. But the two are not
+equally effective. If a fifth of the labels are wrong, no architecture can learn the true rule from them, and a team
+can spend months tuning a model whose ceiling was set by the data. Knowing how to tell "the model is the limit" from
+"the data is the limit" decides where the next week of work should go.
+
+**The chain of this lesson.** We first lay out the stages data passes through, so you can see where problems enter.
+Then we take one of them, wrong labels, and measure its effect with a model simple enough to reason about: 1-nearest
+neighbour copies the label of the closest example, so every wrong label becomes a wrong prediction nearby. Scoring all
+fixes on the same clean test set lets us compare "more data", "cleaner labels" and "a different model" fairly. The
+chain ends with a cheap way to find wrong labels without knowing the truth.
+
 </Section>
 
 <Section kind="technical" title="The data lifecycle, label noise and a fair comparison">
@@ -42,6 +53,17 @@ memorizes its training data reproduces those errors.
 closest training examples. With $k = 1$ it copies the label of the single nearest one, so each wrong label creates a
 small region of wrong predictions around it. That makes it a sharp instrument for seeing what noise does.
 
+Why can more data not fix this? Think about what 1-NN does with a huge training set. The nearest neighbour of a test
+point is then almost on top of it, so it has the same *true* label. But its *recorded* label is wrong with probability
+$p$, and 1-NN copies the recorded label. So with unlimited data, 1-NN's accuracy approaches $1 - p$: 0.70 at 30% noise,
+0.80 at 20%. Extra examples only bring the nearest neighbour closer; they cannot make its label more likely to be right.
+That is the ceiling you will see in the experiment.
+
+Why does a larger $k$ help? With 15 neighbours, a prediction is wrong only if at least 8 of them carry wrong labels.
+If each is wrong with probability 0.3, independently, that happens only about 5% of the time. Voting turns many noisy
+labels into one fairly reliable one, which is why 15-NN lifts the default cell from 0.603 to 0.855. It does not remove
+the noise; it averages it away, and it blurs the true boundary a little in exchange.
+
 **The data.** Points $(x, y)$ are spread uniformly over the unit square. The true class is 1 inside a circle of radius
 0.3 around the centre:
 
@@ -52,6 +74,12 @@ $$
 **A fair comparison.** Every model is scored on the same 400 test points with correct labels. A clean test set
 measures how well the model learned the true rule. With noisy test labels, a perfect model would be marked wrong
 whenever the test label is wrong, and the differences between fixes would blur.
+
+Keep the *training labels* and the *test labels* apart, because noise does different damage in each. Wrong training
+labels change what the model learns: they lower its real quality. Wrong test labels change how you measure it: they
+make a good model look worse and, worse, can make a model that copies annotator mistakes look better than one that
+learned the true rule. Cleaning training labels improves the model; cleaning test labels improves your ability to
+see whether anything improved.
 
 **Three fixes, one table.** The experiment computes accuracy for 5 training sizes × 5 noise levels at once, for the
 chosen $k$. From any cell, moving right is "collect more data", moving up is "clean the labels", and changing $k$ is
@@ -98,6 +126,11 @@ The audit flags 76 of 400 examples (19%), and 73 of those are really wrong. Corr
 0.630 to 0.848, more than quadrupling the data did. It also misses 61 wrong labels, so almost half the errors stay:
 at 30% noise, a wrong label often sits next to other wrong labels, and the neighbours' vote is not decisive. The [label errors lesson](#/learn/dataops/labeling/label-errors) does better with a
 model's predicted probabilities.
+
+Read those numbers as two separate questions. *Precision*: of the 76 flagged examples, 73 were really wrong, about
+96%, so a reviewer's time is well spent. *Recall*: of the roughly 134 wrong labels in the data (73 found plus 61
+missed), the audit found 73, about 54%. A useful audit needs high precision first, because every false flag costs a
+person's time; recall can then be raised by better methods or a second pass.
 
 <Callout kind="simplification">
   Real label noise is rarely symmetric. Annotators confuse specific classes (a "fox" labeled "dog", a "refund
@@ -167,6 +200,16 @@ model's predicted probabilities.
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: when a model underperforms, the data is often the limit, not the model. Data passes through
+a lifecycle (collect, label, validate, version, retrain, govern), and each stage can add problems. Wrong labels are
+the clearest case: 1-nearest neighbour copies the label of the closest example, so with noise $p$ its accuracy cannot
+pass about $1 - p$ however much data you add. Scoring every fix on the same clean test set shows that cleaning labels
+moves the score far more than collecting more noisy data, and that a model that votes over more neighbours softens
+the noise without removing it. Since you never know which labels are wrong, a cheap audit flags examples whose
+neighbours disagree, with high precision, for a person to review.
+
+In short:
+
 
 - ML data operations runs every stage of the data lifecycle (collect, label, validate, version, retrain, govern) on
   purpose and repeatably.

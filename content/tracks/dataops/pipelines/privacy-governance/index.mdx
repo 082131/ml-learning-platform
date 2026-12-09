@@ -12,6 +12,18 @@ reduce what it reveals about individuals, and can we delete a person's data ever
 versions. This lesson measures re-identification risk on a small table, shows how to pseudonymize identifiers
 correctly, and connects deletion to the dataset versioning of the previous lessons.
 
+**Why we need this.** Every technique in this track spreads data around: annotators read it, labeling functions scan
+it, snapshots keep old copies, pipelines export training sets. Each copy is another place personal data can leak from
+and another place a deletion request must reach. Privacy is therefore not a separate legal step at the end; it is a
+property the pipeline must have from the first ingestion, and it has to be measured, not assumed.
+
+**The chain of this lesson.** We first sort a table's fields by what they reveal: fields that name a person, fields
+that identify only in combination, and the sensitive facts we must protect. Names and emails are replaced with
+pseudonyms, and we see why the pseudonym must use a secret key. Combinations of ordinary fields are the harder
+problem, so we measure them: k-anonymity counts how many people share each combination, and l-diversity checks whether
+those people still share the secret. Around the table, governance records why the data may be used and makes sure
+deletion reaches every copy.
+
 </Section>
 
 <Section kind="technical" title="Identifiers, pseudonyms, k-anonymity and governance">
@@ -29,10 +41,27 @@ for the same person in every table (so joins still work) and cannot be computed 
 be computed by anyone, so a list of candidate emails reveals who is in the data. Pseudonymized data is still personal
 data under the GDPR, because the key holder can re-identify it.
 
+Why is a plain hash so weak? A hash function is public and deterministic: anyone can compute
+$\text{SHA-256}(\text{"ben@example.com"})$ and compare it with the export. The space of plausible emails for a given
+company's customers is small enough to try, so hashing only hides people nobody thought to guess. A keyed hash adds a
+secret to the computation, so without $K$ the attacker cannot produce a single matching token, however good their
+guess list.
+
+Keep *pseudonymization* and *anonymization* apart. Pseudonymization replaces identifiers but keeps a way back (the
+key), so the data still counts as personal and all the rules still apply. Anonymization removes any reasonable way to
+identify a person, including through combinations of the remaining fields, which is what k-anonymity and l-diversity
+try to measure. Most ML training data is pseudonymized, not anonymous.
+
 **k-anonymity.** Group the rows by their (generalized) quasi-identifiers. A table is
 <Term id="k-anonymity">k-anonymous</Term> if every group has at least $k$ rows: someone who knows a person's
 quasi-identifiers can narrow them down only to $k$ rows. You raise $k$ by generalizing (age 58 → 50–59, postcode
 10407 → 104\*\*) or suppressing fields.
+
+Why do three ordinary fields identify people? Each field splits the population a little: sex into 2 groups, age into
+about 80, a five-digit postcode into thousands of small areas. Together they multiply: $2 \cdot 80 \cdot$ (thousands of
+postcodes) gives hundreds of thousands of combinations, more than enough for most people to be alone in theirs.
+Generalizing reverses the multiplication: 10-year age bands cut 80 values to about 8, and three postcode digits merge
+dozens of areas into one, so each combination holds more people.
 
 **l-diversity.** If every row in a group shares one sensitive value, the group reveals it whatever $k$ is.
 <Term id="l-diversity">l-diversity</Term> requires at least $l$ distinct sensitive values in every group.
@@ -40,6 +69,11 @@ quasi-identifiers can narrow them down only to $k$ rows. You raise $k$ by genera
 Both are measures on a released table, not guarantees against every attack: an attacker with extra knowledge can
 still learn something. Stronger, mathematical guarantees come from differential privacy, which adds calibrated noise
 to statistics or training (for example DP-SGD).
+
+Keep *k* and *l* apart: they protect against different leaks. $k$ answers "can the attacker find the person's row?";
+with $k = 4$ they can only narrow it to four rows. $l$ answers "does finding the group already reveal the secret?";
+if all four rows share one diagnosis, the attacker learns it without knowing which row is the person's. A table needs
+both, and the experiment shows a case where $k$ is fine and $l$ is not.
 
 **Governance around the data.** Beyond the table itself:
 
@@ -70,6 +104,11 @@ The attacker knows that Lena is 58, lives in postcode 10407 and is female. Thing
   fifties in district 104 have diabetes (l = 1).
 - **20-year bands, postcode removed, sex removed:** k = 4 and l = 3. Lena hides among 8 rows with 4 diagnoses, but the
   table has lost almost everything a model could use about location.
+
+Read the steps as a trade-off. Each generalization raises $k$ by merging groups, and each one throws away detail a
+model might have used. Going from 3 postcode digits to none bought l = 3 but erased location entirely. This is why
+privacy work starts with minimization (do not collect what the model does not need) and why, for statistics and model
+training at scale, differential privacy is often a better trade than ever coarser generalization.
 
 </Section>
 
@@ -163,6 +202,16 @@ data.
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: training data about people stays personal after names are removed, because ordinary fields
+identify people in combination. Direct identifiers are replaced with keyed-hash pseudonyms, which keep joins working
+and cannot be recomputed without the key, unlike plain hashes anyone can match against a guess list. For
+combinations of fields, k-anonymity measures how many rows each combination hides among, and l-diversity checks that
+a group does not share its secret; raising either means generalizing and losing detail a model could use. Around the
+table, governance records the purpose and the datasheet, limits access, and turns erasure into a pipeline that
+reaches snapshots, branches and exports, the very copies the versioning lesson made cheap to keep.
+
+In short:
+
 
 - Quasi-identifiers in combination identify people; dropping names is not anonymization.
 - k-anonymity bounds how far an attacker can narrow down a row; l-diversity stops a group from revealing its sensitive

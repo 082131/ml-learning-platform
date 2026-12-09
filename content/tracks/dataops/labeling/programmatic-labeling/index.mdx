@@ -12,6 +12,18 @@ accept that the result is noisy. Active learning handles the other end: when a p
 the tickets where a human answer teaches it the most. Together they make expert time go much further than labeling
 a random pile.
 
+**Why we need this.** The previous lesson showed how to make hand labels trustworthy: guidelines, overlap, gold
+questions, adjudication. All of that makes each label more expensive. For most real projects there are far more
+examples than anyone can label that carefully, so the question becomes how to get the most useful labels per hour of
+expert time. Weak supervision and active learning are the two main answers, and they attack the problem from
+opposite ends.
+
+**The chain of this lesson.** We first write what the team already knows as labeling functions, each voting or
+abstaining, and measure each one on a small gold set: how much it covers and how often it is right. The votes are
+combined into one weak label per example, and a classifier trained on those labels reaches examples no rule covers.
+Then we turn to the examples the rules cannot handle and let a model choose which of them a person should label,
+picking the ones it is least sure about. We compare that with random choice, label for label.
+
 </Section>
 
 <Section kind="technical" title="Labeling functions, coverage and uncertainty">
@@ -27,16 +39,33 @@ not apply. Applying $m$ functions to $n$ examples gives an $n \times m$ **label 
 - Conflict: the share where another function votes differently.
 - Accuracy: of its votes on gold examples, the share that are right.
 
+Why measure coverage and accuracy together? Because each alone is easy to game. A function that votes "refund" on
+every ticket has 100% coverage and the accuracy of the class balance. A function that votes only on tickets containing
+"please refund my order #" may be 100% accurate and cover almost nothing. Take refund_word in the experiment: it votes
+on 6 of the 16 tickets (coverage $6/16 \approx 0.38$) and gets 4 of them right (accuracy 0.67). A good function sits
+high on both, and adding a function is worth it only if the coverage it adds is more accurate than what you have.
+
 **Combining votes.** The simplest combiner is a majority vote over the non-abstaining functions; a tie or no vote
 leaves the example unlabeled. A **label model** (as in Snorkel) goes further: it estimates each function's accuracy
 from the pattern of agreements and conflicts and outputs a probability per label. Either way, the weak labels then
 train an ordinary classifier, which can generalize to examples no rule covers.
+
+Why does a classifier trained on rule-made labels go beyond the rules? The rules look at a few keywords; the
+classifier looks at every word and learns which ones tend to appear alongside the rules' "yes" votes. A ticket saying
+"I want the money for my order returned" triggers no keyword rule, but it shares many words with tickets the rules
+labeled "yes", so the classifier can still recognise it. The rules supply the labels; the classifier supplies the
+generalization.
 
 **Active learning.** <Term id="active-learning">Active learning</Term> is a loop: train on the labels you have, score
 the unlabeled pool, ask a person to label the most useful examples, retrain. The most common strategy is
 <Term id="uncertainty-sampling">uncertainty sampling</Term>: pick the examples whose predicted probability is closest
 to 0.5, where the model is least sure. In one dimension this is binary search for the decision boundary: each label
 halves the interval where the boundary can be.
+
+Keep *weak supervision* and *active learning* apart, because they save labeling time in opposite ways. Weak supervision
+produces many cheap, noisy labels with no human per example: it trades quality for quantity. Active learning still
+uses a human for every label, but chooses which examples get one: it keeps the quality and spends it where it teaches
+the most. They fit together: rules label the easy, common cases, and people label the hard ones the model picks.
 
 **Other ways to save labeling time.** Model-assisted pre-labeling (annotators correct a model's guess instead of
 starting from scratch), and managed "automated labeling" services that label confident items with a model and send
@@ -61,6 +90,10 @@ Things to try:
   do I get my money back?". With money_back voting "yes", that ticket ties and drops out.
 - **Add cancel.** 12 tickets, but accuracy drops to 0.83: its only new ticket is "Cancel my subscription please",
   which it gets wrong. More coverage is not always better.
+
+Work the last step through. Before cancel, 11 tickets were labeled at 0.91, so 10 were right. Cancel adds one ticket
+and gets it wrong: 10 right of 12, $10/12 \approx 0.83$. One extra wrong label cost 8 points of accuracy because the
+labeled set is small; on a real dataset the same rule might add thousands of wrong labels at once.
 
 </Section>
 
@@ -153,6 +186,16 @@ $2^{10}$, so 8 halvings narrow it to a handful of items.
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: careful hand labels are expensive, so we need more labels per hour of expert time. Weak
+supervision writes the team's knowledge as labeling functions that vote or abstain; each is judged on coverage and
+accuracy together, because a broad rule can add labels and lower quality at the same time. The votes are combined,
+by majority or by a label model that weighs each function, and a classifier trained on the weak labels generalizes
+past the keywords. For what the rules cannot label, active learning asks a person about the examples the model is
+least sure of, which in one dimension halves the uncertainty with each label and beats random sampling by a wide
+margin. Rules give quantity, people give quality where it matters, and a gold set measures the cost of both.
+
+In short:
+
 
 - Labeling functions encode heuristics; each votes or abstains, and the votes form a label matrix.
 - Judge every function on coverage and accuracy together; a broad rule can add coverage and lower accuracy, as cancel
