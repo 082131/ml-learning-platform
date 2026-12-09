@@ -15,7 +15,9 @@ export type TrackId =
   | 'finetune'
   | 'nlp'
   | 'cloud'
-  | 'rl';
+  | 'rl'
+  // ML system design track (T.19).
+  | 'sysdesign';
 export type Level = 'beginner' | 'intermediate' | 'advanced';
 export type LessonStatus = 'written' | 'outline';
 
