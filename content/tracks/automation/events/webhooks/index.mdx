@@ -12,6 +12,18 @@ A <Term id="webhook">webhook</Term> turns it around: the service sends an HTTP r
 happens. That URL is public, though, so anyone can call it; the sender may retry and deliver the same event twice;
 and it will give up if you are slow. A good receiver handles all three.
 
+**Why we need this.** Compare the cost of the two approaches. Polling an API every 5 minutes is 12 calls an hour,
+2,016 calls a week, to notice an event that happens perhaps three times a week, and each one is still noticed 2.5
+minutes late on average. A webhook makes three calls that week, each within seconds of the event. That saving is
+real, but it comes with a public endpoint that strangers can call and a sender that repeats itself, so the receiver
+has to be built with the same care as the retry logic earlier in this track.
+
+**The chain of this lesson.** We start with trust: a signature lets the receiver check that a request really came
+from the sender and was not changed. Then time: the sender only waits a few seconds, so the receiver must answer
+quickly and do the real work later. Then repeats: delivery is "at least once", so the receiver must recognise an event
+it has already handled. Last, we place webhooks among the other triggers (schedules, polling, CI events, no-code
+tools), since each fits a different kind of work.
+
 </Section>
 
 <Section kind="technical" title="Verify, deduplicate, answer fast">
@@ -22,14 +34,35 @@ secret. Recompute it over the exact bytes you received, before any JSON parsing,
 `hmac.compare_digest`. A mismatch means the request did not come from the secret holder, or was changed: answer 401
 and do nothing.
 
+Why the raw body, byte for byte? An HMAC is a fingerprint of exact bytes, mixed with the secret. Parsing the JSON and
+writing it back out gives the same data but often different bytes, for example `{"a": 1}` instead of `{"a":1}`, and a
+single different byte gives a completely different fingerprint. The sender signed the bytes it sent, so the receiver
+must check those same bytes. Why `compare_digest` and not `==`? A plain comparison can stop at the first differing
+character, and that tiny timing difference can, over many attempts, leak how much of a guess was right.
+
 **Answer fast; work later.** Senders wait only briefly. GitHub records a delivery as failed if your server takes more
 than 10 seconds, and does not redeliver failed deliveries automatically (you can redeliver deliveries from the past 3
 days by hand or through the API). Stripe retries failed deliveries for days. So the handler should validate, put the
 event on a <Term id="message-queue">message queue</Term>, and return `202 Accepted`; a worker does the slow work.
 
+Follow what happens without the queue. The handler starts a 25-second retraining job before answering. The sender
+waits 10 seconds, records a timeout and, if it retries, sends the event again, while the first job is still running.
+Every retry starts another job. With a queue, the handler only checks the signature and writes one message, which
+takes milliseconds, then answers 202; the sender is satisfied and never retries, and the worker takes its time.
+
 **Deduplicate.** Delivery is <Term id="at-least-once-delivery">at least once</Term>: retries, redeliveries and your
 own timeouts produce repeats. Record each event or delivery id when you accept it, atomically, and skip ids you have
 seen. The work itself should also be <Term id="idempotent">idempotent</Term> where possible.
+
+Keep *verification* and *deduplication* apart: they stop different problems. Verification answers "did this come from
+the real sender, unchanged?" and rejects strangers and tampering. Deduplication answers "have I already handled this
+event?" and rejects repeats. A genuine redelivery passes verification perfectly, because it is a real, signed request;
+only the id check stops it from starting a second job. A receiver needs both.
+
+Why does "at least once" exist at all? Because the sender cannot know whether you handled an event if your answer
+got lost. Its only safe choice is to send again, which means repeats are part of the contract, not a rare bug. The
+opposite failure also exists: a receiver that was down when the sender gave up never sees the event, which is why the
+practice list ends with a scheduled reconciliation sweep.
 
 **Events, schedules and workflow tools.**
 
@@ -150,6 +183,14 @@ A receiver that verifies, deduplicates, enqueues and answers within the limit:
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: polling wastes calls and reacts late, so for rare or urgent events the service tells you
+through a webhook. Because the URL is public, the receiver first verifies an HMAC-SHA256 signature over the raw body,
+which proves the request came from the secret holder unchanged. Because the sender waits only a few seconds, the
+receiver answers fast and puts the work on a queue; doing the work first leads to timeouts, retries and duplicate jobs.
+Because delivery is at least once, the receiver records each event id and skips repeats, which a valid signature alone
+cannot do. And because events can also be lost, a scheduled sweep reconciles what should have arrived.
+
+In short:
 
 - Webhooks push events to you; use them for rare or urgent triggers, schedules for time-based work.
 - Verify HMAC-SHA256 over the raw body with compare_digest; reject anything else.
