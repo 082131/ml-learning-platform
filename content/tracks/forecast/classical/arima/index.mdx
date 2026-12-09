@@ -1,0 +1,227 @@
+import { ar1Py, armaDef, sarimaAir, sarimaBakery, yourArma } from './code';
+import { ar1Exercise, questions } from './quiz';
+
+<Section kind="intuition" title="Echoes of the past: of where you were, and of surprises">
+
+Imagine a thermostat-controlled room. If it is 3 degrees too warm now, it will probably still be a bit too warm in ten
+minutes, but less so: the heating pulls it back toward the set point. Each moment **remembers part of where it was**.
+That is an autoregressive pattern.
+
+Now imagine a shop where an unexpected bus of tourists arrives. Sales jump today, and tomorrow they are a little high
+too (some tourists come back), but by the day after the effect is gone. Here what is remembered is **the surprise**,
+and only for a short while. That is a moving-average pattern.
+
+ARIMA models describe a series entirely by these two kinds of memory, after differencing it until it is stationary
+(lesson 3). Where exponential smoothing thinks in terms of level, trend and season, ARIMA thinks in terms of
+correlations: how much of yesterday's position, and how much of yesterday's surprise, carries into today. The ACF and
+PACF from lesson 3 are the tools for reading which memory a series has.
+
+</Section>
+
+<Section kind="technical" title="AR, MA, differencing, and the seasonal version">
+
+### The big picture
+
+Make the series stationary by differencing (that is the **I**, "integrated", with orders d and D) → model what remains
+with **AR** terms (memory of past values) and **MA** terms (memory of past shocks) → read their orders from the ACF and
+PACF, or let software compare candidates by AIC → check that the residuals look like white noise → forecast, then undo
+the differencing.
+
+### AR: memory of past values
+
+An <Term id="autoregressive-model">autoregressive model</Term> of order 1, AR(1), says today's deviation from the mean
+is a fraction φ of yesterday's, plus a new random shock $\varepsilon_t$:
+
+$$
+y_t - \mu = \varphi\,(y_{t-1} - \mu) + \varepsilon_t
+$$
+
+With φ = 0.7 and mean 50, a value of 60 (deviation 10) is expected to be followed by 57, then 54.9, then 53.4: the
+deviation shrinks by 30% each step. So φ is "how much of the current situation survives one step".
+
+- $|\varphi| < 1$: deviations fade, the series keeps returning to μ, and it is stationary.
+- $\varphi = 1$: nothing fades. This is the <Term id="random-walk">random walk</Term> of lesson 3, with no mean to
+  return to.
+- φ negative: the series overshoots back and forth, a high value tending to be followed by a low one.
+
+**Its fingerprint:** the ACF fades geometrically (φ, φ², φ³, … in theory: 0.7, 0.49, 0.34), because today is linked to
+two days ago through yesterday. The PACF, which removes those indirect links, has one bar at lag 1 and then nothing.
+An AR(p) model uses p past values, and its PACF cuts off after lag p.
+
+### MA: memory of past shocks
+
+A <Term id="moving-average-model">moving-average model</Term> of order 1, MA(1), carries over part of yesterday's
+**shock**, not yesterday's value:
+
+$$
+y_t = \mu + \varepsilon_t + \theta\, \varepsilon_{t-1}
+$$
+
+A surprise affects today and, scaled by θ, tomorrow, and then it is gone. (The name is historical: this has nothing to
+do with the moving-average smoother of lesson 2.) **Its fingerprint is the reverse of AR's:** the ACF cuts off after
+lag 1 (theory: θ / (1 + θ²) at lag 1, zero after), while the PACF fades. An MA(q) model's ACF cuts off after lag q.
+
+| | ACF | PACF |
+| --- | --- | --- |
+| AR(p) | fades gradually | cuts off after lag p |
+| MA(q) | cuts off after lag q | fades gradually |
+| ARMA(p, q) | fades | fades |
+
+### I: differencing, the d in ARIMA
+
+<Term id="arima">ARIMA(p, d, q)</Term> differences the series d times first, then fits ARMA(p, q) to the differences.
+d = 1 turns a trending series into changes; d = 0 means the series was already stationary. To forecast, the model
+predicts the differences and adds them back up.
+
+### Forecasts and their uncertainty
+
+For AR(1), the forecast h steps ahead is $\mu + \varphi^h (y_T - \mu)$: it slides from the last value back toward
+the mean. Its uncertainty grows as shocks accumulate, but old shocks fade too, so the forecast variance is
+$\sigma^2 (1 + \varphi^2 + \varphi^4 + \dots)$, which levels off at $\sigma^2 / (1 - \varphi^2)$. With σ = 2 and φ = 0.7
+the 95% half-width starts at ±3.92 one step ahead and levels off at about ±5.5. For a random walk (φ = 1) every
+shock stays forever, the variance is $h\sigma^2$, and the range keeps widening like $\sqrt h$: long-range forecasts of
+a wandering series are honest only if they admit huge uncertainty.
+
+### Seasonal ARIMA
+
+Daily bakery sales need terms at lag 7 as well. **SARIMA**(p, d, q)(P, D, Q)ₘ adds seasonal AR, differencing and MA
+terms at multiples of the season length m. Lesson 3 already found the right differencing: one seasonal difference
+(D = 1, m = 7) made the series stationary but left an echo of −0.46 at lag 7. A **seasonal MA(1)** term, Q = 1, models
+exactly that echo: it carries part of last week's shock into the same weekday this week.
+
+So a natural candidate is SARIMA(0,0,0)(0,1,1)₇ with a constant (after the lag-7 difference, steady growth becomes a
+constant weekly increase). Fitting it and two slightly larger models with statsmodels:
+
+| Model | <Term id="aic">AIC</Term> | Test MAE |
+| --- | --- | --- |
+| SARIMA(0,0,0)(0,1,1)₇ + constant | **749.2** | 6.39 |
+| SARIMA(1,0,0)(0,1,1)₇ + constant | 750.8 | 6.41 |
+| SARIMA(0,0,1)(0,1,1)₇ + constant | 750.9 | 6.41 |
+
+AIC (lower is better) charges about 2 points per extra parameter. The extra AR or MA term did not improve the fit
+enough to pay for itself, so AIC prefers the simplest model, and the test period agrees. Its test MAE, 6.39, is
+exactly that of the Holt–Winters model statsmodels fitted in lesson 6. That is not a coincidence: additive
+Holt–Winters with fixed patterns and this SARIMA describe nearly the same structure in two languages.
+
+A rule when comparing: AIC only compares models fitted to the **same** data, so fix d and D first (from tests and
+plots), then compare p, q, P, Q. Automatic procedures such as auto-ARIMA (Hyndman and Khandakar, 2008) do exactly
+that.
+
+### The airline model
+
+The most famous SARIMA is Box and Jenkins' "airline model", SARIMA(0,1,1)(0,1,1)₁₂ on the **log** of the airline
+data: one ordinary and one seasonal difference, one MA term of each kind. Fitted on 1949–1959 it forecasts 1960 with a
+MAPE of 2.9%, a hard benchmark for monthly seasonal data to this day.
+
+### Checking the model
+
+After fitting, the residuals (one-step errors) should look like white noise: no bars outside the band in their ACF and
+a large Ljung–Box p-value. Structure left in the residuals is predictability the model has missed.
+
+</Section>
+
+<Section kind="visual" title="Try it: memory of values, memory of shocks">
+
+A simulated series with mean 50 and shocks of standard deviation 2. Set φ and θ, then compare the sample ACF (bars)
+with theory (rings) and look at the PACF. The forecast is the AR part from the last value, with a 95% range.
+
+<Experiment def={armaDef} title="ARMA explorer">
+  <FcArma />
+  <Readout title="ARMA" />
+</Experiment>
+
+Things to try:
+
+- **φ 0.7, θ 0 (AR(1)).** The ACF fades (sample 0.67, 0.40, 0.17; theory 0.70, 0.49, 0.34) and the PACF has a single
+  bar at lag 1. The forecast slides back to 50; the range levels off at ±5.5.
+- **φ 0, θ 0.8 (MA(1)).** The ACF has one big bar (0.51, theory 0.49) and then stops; the PACF alternates and fades.
+- **φ −0.6.** The series zigzags and the ACF alternates in sign.
+- **φ 1 (random walk).** The ACF barely fades (0.98, 0.97, …), the series wanders far from 50, and the range keeps
+  widening.
+- **φ 0, θ 0 (white noise).** Everything inside the band, apart from the odd bar by chance.
+
+Sample bars never match theory exactly: 200 values is a modest sample, which is why identification from plots is a
+starting point, confirmed by AIC and residual checks.
+
+</Section>
+
+<Section kind="code" title="AR(1) by hand, then SARIMA with statsmodels">
+
+Simulate an AR(1), estimate φ, and forecast with an interval, in plain Python:
+
+<PythonRunner example={ar1Py} title="ar1.py" />
+
+SARIMA candidates for the bakery, compared by AIC and on the test weeks (recorded output, statsmodels 0.15.0):
+
+<Code example={sarimaBakery} title="sarima_bakery.py" />
+
+The airline model (recorded output):
+
+<Code example={sarimaAir} title="airline_model.py" />
+
+The explorer's process as a model:
+
+<Experiment def={armaDef} title="your settings as code" controls={false}>
+  <Code example={yourArma} title="settings.py" />
+</Experiment>
+
+</Section>
+
+<Section kind="mistakes" title="ARIMA mistakes">
+
+<CommonMistake
+  title="Fitting ARMA to a non-stationary series"
+  wrong={'SARIMAX(sales, order=(2, 0, 2)).fit()'}
+  error="(no error, or a convergence warning) AR coefficients near 1 and poor forecasts"
+  cause="The trend and weekly pattern break stationarity; the AR terms try to imitate them."
+  fix="Difference first (d, D), checked with the ACF and ADF/KPSS, then choose p and q."
+/>
+
+<CommonMistake
+  title="Comparing AIC across different differencing"
+  wrong="ARIMA(1,1,1) has AIC 740 and ARIMA(1,0,1) has 760, so d = 1 is better."
+  error="(misconception) the two likelihoods are for different series: the data and its differences"
+  cause="AIC is only comparable between models fitted to the same data."
+  fix="Choose d and D from tests and plots; compare across d with a backtest."
+/>
+
+<CommonMistake
+  title="Forgetting the log for growing swings"
+  wrong={'SARIMAX(air, order=(0,1,1), seasonal_order=(0,1,1,12))'}
+  error="(no error) the residuals fan out, and forecasts under-predict the peaks of later years"
+  cause="ARIMA is additive; the airline's swings grow with its level."
+  fix="Model np.log(air) and transform the forecast back with np.exp."
+/>
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={ar1Exercise}>
+  Estimate an AR(1) model and forecast with it.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain of this lesson: ARIMA describes a stationary series by two kinds of memory. **AR** terms carry over part of
+past **values** (φ: how much of the current deviation survives a step), so forecasts slide back to the mean and the ACF
+fades while the PACF cuts off. **MA** terms carry over part of past **shocks** for a fixed number of steps, so the ACF
+cuts off while the PACF fades. **Differencing** (d, and D at the season) first makes the series stationary. The
+**seasonal** version adds the same terms at lag m: for the bakery, a lag-7 difference plus a seasonal MA(1) for the
+echo it leaves, chosen by **AIC**, gives a test MAE of 6.39, the same as the fitted Holt–Winters model. Interval width
+depends on memory: it levels off when shocks fade and keeps growing for a random walk.
+
+Exponential smoothing and ARIMA model one series at a time from its own past. The next chapter treats forecasting as
+ordinary supervised learning, which opens the door to extra features and to models trained across many series.
+
+Next: [Lag features](#/learn/forecast/ml/lag-features).
+
+</Section>

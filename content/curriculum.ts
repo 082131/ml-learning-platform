@@ -1125,8 +1125,8 @@ export const tracks: Track[] = [
         title: 'Classical models',
         level: 'intermediate',
         lessons: [
-          { id: 'forecast/classical/exponential-smoothing', status: 'outline' },
-          { id: 'forecast/classical/arima', status: 'outline' },
+          { id: 'forecast/classical/exponential-smoothing', status: 'written' },
+          { id: 'forecast/classical/arima', status: 'written' },
         ],
       },
       {
