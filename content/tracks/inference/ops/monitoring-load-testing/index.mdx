@@ -12,6 +12,17 @@ Both need the same discipline as the profiling lesson: measure what users experi
 not averages), and decide in advance what "too bad" means, so that an alert means "act now" and not "something
 twitched".
 
+**Why we need this.** Every earlier lesson ended at launch. After launch, the conditions that the benchmarks fixed
+start to change: traffic, inputs, neighbors, model versions. Without monitoring, the first sign of trouble is a user
+complaint; with bad monitoring, the team gets paged so often for harmless blips that they stop reading the pages, and
+then misses the real incident. Good monitoring is about choosing what to measure and when to wake someone up.
+
+**The chain of this lesson.** First we find the service's limits before users do, with an open-loop load test that
+raises the rate until served throughput stops keeping up. Then we pick the signals that show, in production, how
+close the service is to those limits and whether users are hurting: the four golden signals. To decide when a signal
+is bad enough to act, we write down an objective, turn it into an error budget, and alert on how fast that budget is
+being spent. When an alert fires, we debug from the symptom down to the cause.
+
 </Section>
 
 <Section kind="technical" title="Load tests, golden signals and SLOs">
@@ -21,6 +32,11 @@ schedule, not after the previous reply) and raise the rate step by step. Record 
 percentiles and errors at each step. The <Term id="saturation-point">saturation point</Term> is where served
 throughput stops following the offered rate: beyond it a queue builds, latency climbs until requests time out, and
 errors appear. Run soak tests too (hours at expected load) to find leaks.
+
+Why raise the rate step by step instead of just blasting the service? Because the question is not "does it break" but
+"where does it bend". Each step shows whether served throughput still equals the offered rate and how the tail
+latency moves. The step where they part ways is the number you plan capacity around, and the steps just below it
+tell you how much warning you get before the cliff.
 
 **What to monitor.** The four golden signals, per model version:
 
@@ -40,6 +56,19 @@ example "99.9% of requests succeed within 300 ms over 30 days". Its complement i
 spent: at burn rate 1 the budget lasts exactly 30 days, at 14.4 it lasts 50 hours. Alerting on burn rate over two
 windows, a long one so the alert means something and a short one so it stops once the problem is fixed, pages for
 incidents that threaten the objective and stays quiet for blips.
+
+What does the burn rate calculate? It is the current error rate divided by the error rate the budget allows. With a
+99.9% objective the budget allows 0.1% errors, so a 5% error rate is a burn rate of $5 / 0.1 = 50$: the budget is
+being spent 50 times faster than planned. At that pace the 30-day budget lasts $720 / 50 = 14.4$ hours. And how much
+of the budget does an incident use? Burn rate times its duration, divided by the window: a 30-minute incident at burn
+rate 50 uses $50 \cdot 30 / 43{,}200 \approx 3.5\%$ of a 30-day month (43,200 minutes). The same arithmetic shows
+why a quiet problem matters: 0.8% errors is a burn rate of 8, and ten hours of it use
+$8 \cdot 600 / 43{,}200 \approx 11.1\%$, three times as much as the loud outage.
+
+Keep a *threshold* alert and a *burn-rate* alert apart. A threshold alert asks "is the error rate high right now?"
+and fires on every spike, harmful or not. A burn-rate alert asks "at this pace, are we going to break our promise to
+users?" and so weighs how bad the errors are and how long they last. That is why the experiment shows the threshold
+paging for a 2-minute spike that used under 1% of the budget, and staying silent through ten hours that used 11%.
 
 **Debugging a slowdown.** Start from the symptom on the dashboard (which percentile, since when, which version,
 which replicas), then narrow down with <Term id="distributed-trace">traces</Term>: one slow request broken into
@@ -84,6 +113,12 @@ under 30 ms. At 500 the p99 jumps to between 261 ms and 1.2 s in two runs: the s
 queues form. At 600 it is past saturation. Requests arrive faster than they finish, the queue grows for the whole
 ten seconds, and most requests end up more than 2 seconds late (59% and 95% in the two runs). Throughput does not
 degrade gently; latency explodes.
+
+Why the cliff instead of a slope? Below saturation, each request finds the server free or nearly so, and its latency
+is about its own service time. Past saturation, more requests arrive each second than leave, so the queue grows by
+the difference every second: at 600 offered against about 500 served, roughly 100 more requests wait each second, and
+after ten seconds the last ones have a thousand requests ahead of them. Latency is no longer set by the model but by
+how long the overload has lasted.
 
 The saturation point here, about 500 requests per second, is lower than the 680 the serving lesson reached with
 16 threads, because this generator runs on the same four cores and needs more CPU per request. Load generators
@@ -176,6 +211,16 @@ Things to try:
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: a service that passed its tests still meets new conditions after launch, so you need to
+know its limits in advance and see trouble before users report it. An open-loop load test with rising rates finds
+the saturation point, beyond which a queue grows every second and latency explodes rather than degrading gently. In
+production, the four golden signals per model version show how users are served and how close the service is to
+that limit. An objective turns "too bad" into a number: its error budget, and the burn rate that says how fast the
+budget is going. Alerting on burn rate over a long and a short window pages for incidents that threaten the promise
+and ignores blips, and when a page comes, you debug from the symptom down through traces to the cause.
+
+In short:
+
 
 - Load test open-loop with rising rates; the saturation point is where served throughput stops following the
   offered rate and latency climbs.
