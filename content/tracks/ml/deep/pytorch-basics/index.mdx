@@ -15,6 +15,16 @@ and the update. <Term id="pytorch">PyTorch</Term> keeps the same structure but t
 
 What stays yours: choosing the layers, writing `forward`, and the five-line training step.
 
+Why hand the work over at all, after learning to do it by hand? Because the hand-written backward pass does not scale.
+Every new kind of layer needs its own derivative worked out and coded, every shape has to be tracked, and a single
+dropped factor gives wrong gradients with no error message (the backpropagation lesson needed a gradient check to catch
+that). A framework writes the backward pass for you from the forward pass you already wrote, correctly, for any
+combination of layers. Learning it by hand first is what lets you trust it, and debug it, now.
+
+The chain of this lesson: layers become objects that own their parameters → a model is a module made of layers → while
+the forward pass runs, autograd records what happened → `backward()` replays that record in reverse to fill every
+gradient → an optimizer applies the update. The five-line training step is those ideas in order.
+
 </Section>
 
 <Section kind="technical" title="Modules, layers, autograd and the training step">
@@ -50,6 +60,13 @@ layer can separate.
 into `p.grad` for every parameter $p$, with the same shape as $p$. *Adds*: gradients accumulate until you clear
 them, which is why each step starts with `optimizer.zero_grad()`.
 
+Why would PyTorch add instead of overwrite? Because adding is sometimes exactly what you want. If a batch of 64 examples
+does not fit in memory, you can run four batches of 16, call `backward()` after each, and let the gradients pile up in
+`.grad` before one `optimizer.step()`; scaled correctly, that matches the gradient of the full batch of 64 (this is
+called gradient accumulation). The price of that flexibility is that in the normal case you must clear the gradients
+yourself. Forget, and every step uses the sum of all previous gradients, so the steps grow and point in stale
+directions.
+
 **The training step** maps one-to-one onto the loop you already know:
 
 | PyTorch                     | What it does                                   | In the training-loop lesson           |
@@ -62,6 +79,12 @@ them, which is why each step starts with `optimizer.zero_grad()`.
 
 **`torch.no_grad()`** switches recording off. Use it to evaluate (no backward pass will follow, so recording
 would only cost memory) and to edit parameters directly, as the code below does to set fixed starting weights.
+
+Keep the two "modes" apart. Recording (the default) is for **training**: it keeps every intermediate value so the
+backward pass can use it, which is the memory cost the backpropagation lesson described. `no_grad` is for **using** the
+model: the numbers it produces are identical, it just skips the bookkeeping. Forgetting `no_grad` during evaluation gives
+correct predictions and wastes memory; editing parameters without it makes autograd record the edit as part of the
+model, which is a real bug.
 
 <Callout kind="simplification">
   Real PyTorch code feeds batches from a `DataLoader`, moves the model and data to a GPU with `.to(device)`,
@@ -176,6 +199,15 @@ every shape in a new model.
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: hand-written backward passes do not scale and fail silently, so PyTorch keeps the same
+training loop and automates the bookkeeping. `nn.Linear` owns its weight (stored as out by in) and bias; a model is an
+`nn.Module` built from layers, with the computation in `forward`. Autograd records the forward pass, and `backward()`
+replays it in reverse to fill each parameter's `.grad`, adding rather than overwriting, which enables gradient
+accumulation but means you clear gradients every step. The optimizer then updates every parameter. Recording is for
+training; `no_grad` is for evaluation and direct edits.
+
+In short:
 
 - `nn.Linear(in, out)` stores `weight` as (out, in) and computes `x @ weight.T + bias`.
 - A model subclasses `nn.Module`: layers in `__init__` (after `super().__init__()`), computation in `forward`.

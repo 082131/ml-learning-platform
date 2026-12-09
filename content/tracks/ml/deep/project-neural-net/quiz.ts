@@ -95,6 +95,38 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'tumour-baseline',
+    type: 'numeric',
+    prompt: 'The dataset has 357 benign and 212 malignant samples. What accuracy (in %, one decimal) does a model get by always answering "benign"?',
+    answer: 62.7,
+    tolerance: 0.1,
+    hint: 'It is right on every benign sample and wrong on every malignant one.',
+    explain: '357 / 569 ≈ 62.7%, while catching zero malignant cases. That is why accuracy must be read next to the baseline and the confusion matrix.',
+  },
+  {
+    id: 'asymmetric-errors',
+    type: 'choice',
+    prompt:
+      'Two models both reach 96% test accuracy. Model A’s errors are mostly benign samples called malignant; model B’s are mostly malignant samples called benign. Which is preferable for screening, and what does that say about accuracy?',
+    options: [
+      {
+        text: 'A, because a false alarm leads to more tests while a missed cancer can be fatal; equal accuracy hides very different consequences.',
+        correct: true,
+        explain: 'Accuracy counts every error the same. When errors have different costs, the confusion matrix (and metrics like recall on the malignant class) decide.',
+      },
+      {
+        text: 'They are equally good, because their accuracy is the same.',
+        correct: false,
+        explain: 'The same number of errors can mean very different harm depending on which errors they are.',
+      },
+      {
+        text: 'B, because calling fewer samples malignant saves money.',
+        correct: false,
+        explain: 'Missing malignant tumours is the most costly error in screening.',
+      },
+    ],
+  },
 ];
 
 export const standardizeExercise: Exercise = {

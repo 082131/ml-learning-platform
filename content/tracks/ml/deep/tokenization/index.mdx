@@ -18,6 +18,17 @@ spelled out from smaller pieces that are in the vocabulary.
 starts from single characters and keeps gluing together the pair of neighbours that occurs most often. After a few
 merges, "est" is one token, because it shows up in both "newest" and "widest".
 
+Why does the choice of pieces matter so much? Because it fixes two costs that pull in opposite directions. Every token in
+the vocabulary needs its own row of learned numbers in the model (the next lesson's embeddings), so a huge vocabulary
+means a huge, slow first layer, and rare tokens that are seen too seldom to learn well. Every token in a sentence costs
+one step of work in the model, and models can only look at a limited number of tokens at once, so tiny pieces make
+sentences long, slow and expensive. Subword tokens are the compromise: common words cost one token, rare words cost a
+few, and nothing is ever impossible to write.
+
+The chain of this lesson: count which neighbouring pieces appear together most → glue the most frequent pair into a new
+token → count again, because the new token creates new pairs → and to encode new text, replay the glue steps in the order
+they were learned.
+
 </Section>
 
 <Section kind="technical" title="The BPE training loop and the encoder">
@@ -40,6 +51,10 @@ implementation keeps the one it counted first, (e, s). Every `e s` becomes `es`,
 **Merge 2** counts again over the new symbols. (es, t) occurs in `newest` and `widest`: $6 + 3 = 9$, the highest,
 so `est` (ID 12) is born from a token learned one step earlier. That is why counting is redone after every merge.
 
+Why weight a pair by how often its word occurs? Because the goal is to make the **text** short, not the list of distinct
+words. `newest` appears 6 times, so merging one of its pairs saves 6 tokens across the corpus; a pair in a word that
+appears once saves only 1. Frequency-weighted counting makes each merge the one that shortens the corpus the most.
+
 **Encoding** a new text replays the learned merges, in training order, on each word. For `lowest` with the first
 four merges (e+s, es+t, l+o, lo+w):
 
@@ -50,6 +65,11 @@ $$
 `lowest` never appeared in the corpus, yet it becomes two known tokens. A character that is not in the base
 vocabulary, such as `!`, has no token at all; this toy tokenizer replaces it with `[UNK]`, and the information is
 lost.
+
+Why replay the merges **in training order** rather than looking for the longest known piece? Because later merges are
+built out of earlier ones: `est` can only appear after `es` has been formed. Replaying in order reproduces exactly the
+pieces that training created, so the same word is always cut the same way, which the model depends on, since it learned
+from text cut that way.
 
 **Sizes.** The vocabulary has $1 + (\text{base characters}) + (\text{merges that made a new token})$ entries:
 $1 + 10 + 10 = 21$ after 10 merges. The output of encoding is a list of integers of length
@@ -189,6 +209,16 @@ tokenizer on real sentences; this lesson builds the BPE algorithm itself.
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: models only take numbers, so a tokenizer cuts text into tokens and replaces each with its ID
+in a fixed vocabulary. Whole words leave gaps and characters make sequences long, so subword tokens balance vocabulary
+size against sequence length. BPE builds them by counting neighbouring pairs, weighted by word frequency so each merge
+shortens the text the most, gluing the winner, and counting again because new tokens create new pairs. Encoding replays
+the merges in the order they were learned, so unseen words still split into known pieces and the same word always splits
+the same way. The toy version loses spaces and needs `[UNK]`; byte-level BPE and SentencePiece keep spaces and can
+encode anything.
+
+In short:
 
 - A tokenizer turns text into token IDs: positions in a fixed vocabulary. Models only see these integers.
 - BPE training counts adjacent pairs (weighted by word frequency), merges the most frequent one, and repeats.

@@ -16,6 +16,16 @@ one affected it.
 This lesson does it by hand on the smallest network that still has a hidden layer: 2 inputs, 2 hidden units, 1
 output.
 
+How big is the saving? Nudging costs two forward passes per weight (nudge up, nudge down). A modest network with one
+million weights would need two million forward passes for a single training step. Backpropagation needs one forward
+pass and one backward pass, which costs about the same as one or two more forward passes, and it gives every one of the
+million gradients at once. Without that, training any real network would be impossible.
+
+This lesson connects two earlier ideas. The math chapter's chain rule said "multiply the local rates along the path
+from the loss back to a weight". The forward-propagation lesson built the path: matrix products, biases and
+activations, layer by layer. Backpropagation is simply the chain rule walked along that path in reverse, with each
+layer reusing the gradient handed back by the layer after it.
+
 </Section>
 
 <Section kind="technical" title="The chain rule, layer by layer">
@@ -49,7 +59,13 @@ $$
 $$
 
 For example $\partial L / \partial W_1[0][0] = 0.5 \cdot (-0.0984) = -0.0492$. Notice the pattern: a weight's
-gradient is (the input it multiplies) × (the gradient at the unit it feeds). In matrix form, for a batch:
+gradient is (the input it multiplies) × (the gradient at the unit it feeds).
+
+Read that pattern as plain language about blame. A weight gets blamed in proportion to how much **its own input**
+contributed (if the input was 0, the weight had no effect on this example and gets no blame at all) and how much
+**the unit it feeds** mattered to the error. That is also why the forward values must be kept in memory: the backward
+pass needs $x$, $a_1$ and $\hat y$ to compute these products, which is a big part of why training uses much more memory
+than prediction. In matrix form, for a batch:
 
 | Gradient | NumPy | Shape (batch $N$) |
 | --- | --- | --- |
@@ -59,6 +75,12 @@ gradient is (the input it multiplies) × (the gradient at the unit it feeds). In
 | $\partial L/\partial A_\text{prev}$ (passed on) | `dZ @ W.T` | same as $A_\text{prev}$: $(N, \text{in})$ |
 
 A gradient always has the shape of the thing it is the gradient of. That is the quickest check on backprop code.
+
+**Why deep networks can stop learning.** Look at what happens to the gradient as it travels back: at every layer it is
+multiplied by the activation's slope. Sigmoid's slope is at most 0.25, so after passing through 10 sigmoid layers the
+gradient is multiplied by at most $0.25^{10} \approx 0.000001$. The early layers then get almost no signal and barely
+change. This is the **vanishing gradient** problem, and it is the deeper reason ReLU (slope 1 for positive inputs)
+became the default for hidden layers: it lets the gradient pass back without shrinking at every step.
 
 **Checking it.** A <Term id="gradient-check">gradient check</Term> estimates each gradient without backprop, with
 a central <Term id="finite-difference">finite difference</Term>: nudge one parameter by $\pm\varepsilon$ and rerun
@@ -188,6 +210,16 @@ Things to try:
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: training needs a gradient for every weight, and nudging each weight separately would cost two
+forward passes per weight, so backpropagation walks the forward computation in reverse and gets them all in one sweep.
+Each step multiplies the gradient arriving from the right by one local derivative, which is the chain rule along the
+network's path. A weight's gradient is its input times the gradient at the unit it feeds, so weights whose inputs were
+zero get no blame, and the stored forward values are needed for the backward pass. Every gradient has the shape of its
+parameter, a gradient check confirms the code, and repeated multiplication by small slopes explains why deep sigmoid
+networks stall and why ReLU helps. One update then moves every parameter a small step against its gradient.
+
+In short:
 
 - Backpropagation applies the chain rule from the loss backwards: each gradient is the next one times a local
   derivative.

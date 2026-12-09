@@ -92,6 +92,50 @@ export const questions: QuizQuestion[] = [
     explain:
       'Clear old gradients, forward, loss, backward to fill .grad, then update. zero_grad can also come right after step; it must not sit between backward and step.',
   },
+  {
+    id: 'forgot-zero-grad',
+    type: 'choice',
+    prompt: 'You remove optimizer.zero_grad() from the training step. What does the second step use as its gradient?',
+    options: [
+      {
+        text: 'The sum of the first and second steps’ gradients, because backward() adds into .grad; steps then grow and point in stale directions.',
+        correct: true,
+        explain: 'Accumulation is deliberate (it enables gradient accumulation over small batches), so clearing in the normal loop is your job.',
+      },
+      {
+        text: 'Only the second step’s gradient, because backward() overwrites .grad.',
+        correct: false,
+        explain: 'backward() adds to whatever is already in .grad.',
+      },
+      {
+        text: 'Nothing: PyTorch raises an error when gradients are not cleared.',
+        correct: false,
+        explain: 'No error appears. Training just behaves strangely, which makes the bug hard to spot.',
+      },
+    ],
+  },
+  {
+    id: 'why-framework',
+    type: 'choice',
+    prompt: 'You can already write forward and backward passes by hand. What is the main thing autograd gives you?',
+    options: [
+      {
+        text: 'Correct gradients for any combination of layers, derived automatically from the forward pass, so adding a layer never means deriving and coding a new backward pass.',
+        correct: true,
+        explain: 'Hand-written backward passes need new derivations per layer and can be silently wrong. Autograd records the forward pass and applies the chain rule for you.',
+      },
+      {
+        text: 'Better gradients than the chain rule gives.',
+        correct: false,
+        explain: 'Autograd applies the same chain rule; the gradients are the same numbers your hand-written code should produce.',
+      },
+      {
+        text: 'It removes the need for a loss function.',
+        correct: false,
+        explain: 'You still define the loss; autograd differentiates it.',
+      },
+    ],
+  },
 ];
 
 export const transposeExercise: Exercise = {

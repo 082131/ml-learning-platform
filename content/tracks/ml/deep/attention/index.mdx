@@ -18,6 +18,21 @@ The match between token $i$'s query and token $j$'s key is their <Term id="dot-p
 when they point the same way. A <Term id="softmax">softmax</Term> turns each token's row of matches into weights
 that are positive and add up to 1, and the token's output is the weighted average of all the values.
 
+Why is this needed? An embedding gives each token one fixed vector, whatever sentence it is in. But "bank" in "the
+river bank flooded" and in "the bank raised its rates" means two different things, and the clue ("river", "rates")
+can be anywhere in the sentence, near or far. Attention lets each token pull in information from exactly the tokens
+that disambiguate it, at any distance, with weights that are computed fresh for every sentence. After an attention
+layer, "bank" next to "river" carries a different vector than "bank" next to "rates".
+
+A library search is a useful picture for the three roles. Your **query** is what you type into the catalogue. Each
+book's **key** is its catalogue entry, written to be matched against searches. Its **value** is the book's actual
+content, which is what you take home. Matching queries against keys decides which books to take; the values are what
+you actually read. Separating the three lets a token look for one thing while offering something else.
+
+The chain of this lesson: project each token into a query, a key and a value → score every query against every key
+with dot products → turn each row of scores into weights with softmax → mix the values with those weights → and, for
+models that generate text, hide the future with a mask.
+
 </Section>
 
 <Section kind="technical" title="softmax(Q Kᵀ / √d_k) V, with every shape">
@@ -46,6 +61,14 @@ $$
 $$
 
 Subtracting the maximum $m$ changes nothing mathematically but keeps $e^{z}$ from overflowing.
+
+Why softmax, rather than using the raw scores as weights? Raw dot products can be negative and can be any size, so
+"mixing" with them could flip values around or blow them up. Softmax makes every weight positive (exponentials are
+never negative) and makes each row add up to 1 (dividing by the total), so the output is always a genuine weighted
+**average** of the values, staying in the same range as the values themselves. The exponential also exaggerates
+differences: a score 1 higher gets about 2.7 times the weight, so clear matches win clearly. And because only
+differences between scores matter (that is why subtracting $m$ is allowed), adding the same number to every score in a
+row changes nothing.
 
 **Worked example, row 0 ("the").** With the lesson's matrices, $q_0 = (2, -1)$ and the keys are
 $(1, 2), (2, 2), (2, 1), (1, 3)$.
@@ -86,6 +109,11 @@ $i$. Encoders (BERT-style) use no mask; decoders (GPT-style) use the causal one.
 </Callout>
 
 </Section>
+
+**What it costs.** The score matrix has one entry for every pair of tokens: $\text{seq} \times \text{seq}$. Doubling
+the sequence length quadruples the number of scores. A 1,000-token text needs a million scores per head per layer; a
+100,000-token text needs ten billion. This is the cost behind the tokenization lesson's concern about long sequences,
+and the reason long-context models need tricks like FlashAttention and the KV cache.
 
 <Section kind="visual" title="Attention weights, row by row">
 
@@ -188,6 +216,16 @@ options).
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: a fixed embedding cannot tell "river bank" from "bank account", so attention lets each token
+mix in information from the tokens that matter to it, at any distance. Each token is projected into a query (what it
+looks for), a key (what it offers) and a value (what it hands over). Every query is scored against every key with a dot
+product, scaled by $\sqrt{d_k}$ so the softmax does not saturate, and a row-wise softmax turns the scores into positive
+weights that sum to 1, so the output is a weighted average of the values. A causal mask hides later tokens from models
+that generate text. Because there is one score per pair of tokens, the cost grows with the square of the sequence
+length.
+
+In short:
 
 - $Q = XW_q$, $K = XW_k$, $V = XW_v$: $(\text{seq}, d_\text{model}) \rightarrow (\text{seq}, d_k)$.
 - Scores $QK^\top/\sqrt{d_k}$ have shape $(\text{seq}, \text{seq})$: one per (query, key) pair.

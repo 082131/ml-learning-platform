@@ -17,6 +17,17 @@ and passes it through the sigmoid function. A <Term id="neural-network">neural n
 wired in layers, each one feeding the next. This lesson is about one neuron, and about the activation function,
 the small step that makes stacking neurons worthwhile.
 
+Why move on from logistic regression and trees at all? Both models depend on the features you hand them. Logistic
+regression can only draw a straight boundary through the features it is given; if the useful signal is a
+combination nobody thought to compute (say, "bill length relative to body size"), it cannot invent it. A neural
+network can. Its first layer of neurons computes new numbers from the raw inputs, and later layers use those new
+numbers as their inputs. In effect, the network **learns its own features** during training. That ability is why
+neural networks handle images, sound and text, where nobody could write the useful features down by hand.
+
+The chain of this lesson: one neuron is a weighted sum plus a bias (logistic regression's score) → an activation
+function turns that score into the neuron's output → and the activation's being **non-linear** is what lets layers of
+neurons do more than one neuron could, which the last part proves with numbers.
+
 </Section>
 
 <Section kind="technical" title="z = w · x + b, then a = f(z)">
@@ -38,6 +49,11 @@ $$
 z = 0.5 \cdot 1 + (-1) \cdot 2 + 0.5 = 0.5 - 2 + 0.5 = -1
 $$
 
+Why have a bias at all? Without it, an input of all zeros would always give $z = 0$, so every neuron would be forced to
+sit exactly at its midpoint there. The bias shifts that point: it sets how much evidence the neuron needs before it
+responds, like the smoke alarm's sensitivity setting. Weights decide **which** inputs matter and in which direction;
+the bias decides **how easily** the neuron fires.
+
 **Three activation functions.** Each takes $z$ and returns $a$. The slope $f'(z)$ matters later: training
 computes a <Term id="gradient">gradient</Term> for every weight, and that gradient is multiplied by $f'(z)$, so where an activation is flat, learning is slow.
 
@@ -52,6 +68,12 @@ Sigmoid and tanh **saturate**: for large $|z|$ they flatten out and their slope 
 for hidden layers. Its slope is exactly 0 for negative $z$, so a ReLU neuron whose $z$ is negative for every input
 stops learning (a "dead" neuron).
 
+Why choose one over another? The output range tells you where each belongs. Sigmoid's $(0, 1)$ reads as a probability,
+so it is the natural last step for a yes-or-no answer. Tanh's $(-1, 1)$ is centered on 0, which keeps the inputs to the
+next layer balanced around 0 and made it the older default for hidden layers. ReLU is the cheapest to compute and keeps
+a slope of 1 for every positive $z$, so the learning signal passes through undiminished, which matters a lot once there
+are many layers (the backpropagation lesson shows why).
+
 **Why the activation is needed.** Take two layers with no activation. Layer 1 maps $x$ to $h = xW_1 + b_1$ and
 layer 2 maps $h$ to $y = hW_2 + b_2$. Substituting:
 
@@ -62,6 +84,12 @@ $$
 That is a single linear layer with weights $W$ and bias $c$. However many linear layers you stack, the result is
 one linear map, so depth adds nothing. Put a non-linear $f$ between them, $y = f(xW_1 + b_1)W_2 + b_2$, and the
 substitution no longer works: the network can bend its output. The experiment section shows this with numbers.
+
+A puzzle many learners hit here: ReLU is made of two straight pieces, so how can it be "non-linear"? Linear means one
+straight line everywhere; ReLU has a corner at 0, and that corner is enough. Add up several ReLU neurons with different
+weights and biases, and each contributes a corner at a different place, so the sum is a line that bends several times.
+With enough neurons, those bends can trace any smooth curve closely. A purely linear function can never bend, however
+many you add together.
 
 <Callout kind="simplification">
   "Neuron" is a loose analogy to brain cells; an artificial neuron is just the formula above. Real networks do not
@@ -190,6 +218,15 @@ The same check in NumPy, with the starting input:
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: models that rely on hand-made features hit a limit, and neural networks get past it by
+learning new features in each layer. The unit is the neuron: a weighted sum of its inputs plus a bias (weights choose
+what matters, the bias sets how easily it responds), passed through an activation. Sigmoid fits probabilities, tanh is
+centered on 0, and ReLU keeps the learning signal intact for positive inputs, while saturating activations flatten out
+and slow learning. The activation must be non-linear, because stacked linear layers collapse into one linear layer;
+even ReLU's single corner is enough, since many corners added together can bend into any shape.
+
+In short:
 
 - A neuron computes $z = w \cdot x + b$ and outputs $a = f(z)$. Weights and bias are its learned parameters.
 - Sigmoid squashes to $(0, 1)$, tanh to $(-1, 1)$, and ReLU keeps positive values and zeroes negative ones.

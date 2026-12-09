@@ -109,6 +109,59 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'unused-row-gradient',
+    type: 'choice',
+    prompt: 'A training batch contains the tokens cat, sat and mat, but not banana. What gradient does banana’s row of the embedding table receive from this batch?',
+    options: [
+      {
+        text: 'Zero: the lookup equals one-hot × E, and banana’s row is multiplied by 0 for every token in the batch, so it had no effect on the loss.',
+        correct: true,
+        explain: 'Like a weight whose input is 0, an unused row gets no blame. Rows only learn from batches where their token appears.',
+      },
+      {
+        text: 'The same gradient as every other row.',
+        correct: false,
+        explain: 'Rows that were not looked up did not influence the prediction, so the chain rule gives them nothing.',
+      },
+      {
+        text: 'A random gradient, to keep it from going stale.',
+        correct: false,
+        explain: 'Backpropagation never adds random gradients. Unused rows simply stay where they are.',
+      },
+    ],
+  },
+  {
+    id: 'table-params',
+    type: 'numeric',
+    prompt: 'A model has a vocabulary of 32,000 tokens and embeddings of 512 numbers. How many parameters does its embedding table hold?',
+    answer: 16384000,
+    tolerance: 0,
+    hint: 'The table has shape (V, d).',
+    explain: '32,000 · 512 = 16,384,000. This is one reason vocabulary size is a trade-off: every extra token adds a full row of d learned numbers.',
+  },
+  {
+    id: 'why-similar-vectors',
+    type: 'choice',
+    prompt: 'Nobody labels "cat" and "kitten" as similar, yet after training their embeddings point in similar directions. Why?',
+    options: [
+      {
+        text: 'They appear in similar contexts, so the model needs them to lead to similar predictions, and gradient descent nudges both vectors the same way.',
+        correct: true,
+        explain: 'Similar usage gives similar gradients, which give similar vectors. Meaning in embeddings comes from patterns of use in the training text.',
+      },
+      {
+        text: 'Their token IDs are next to each other.',
+        correct: false,
+        explain: 'IDs are arbitrary labels; neighbouring IDs say nothing about meaning.',
+      },
+      {
+        text: 'Because they share letters.',
+        correct: false,
+        explain: 'The embedding table never sees letters, only IDs. "cat" and "car" share letters but are used very differently.',
+      },
+    ],
+  },
 ];
 
 export const cosineExercise: Exercise = {

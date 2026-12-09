@@ -17,6 +17,24 @@ its input, you can stack 12, 48 or 96 of them.
 The shape of the data is the thread through all of it: a batch of $B$ sequences of $T$ tokens, each a vector of
 $d_\text{model}$ numbers, a <Term id="tensor">tensor</Term> of shape $(B, T, d_\text{model})$.
 
+Why two different halves in each block? They divide the work. **Attention** is the only place where tokens exchange
+information: it moves facts **between** positions ("this 'bank' is near 'river'"). The **feed-forward network** never
+looks at other tokens; it transforms each token's vector **on its own**, which is where most of the model's stored
+knowledge and per-token reasoning happens (it also holds about two thirds of a block's parameters). Alternating the two
+lets the model repeatedly gather context, then think about it, then gather more.
+
+And why does stacking need plumbing at all? The backpropagation lesson showed the problem: the gradient is multiplied by
+something at every layer on its way back, and over many layers it can vanish. A residual connection writes each block as
+$x + f(x)$: the block only computes a **correction** to add to what is already there. On the way back, the gradient of
+$x + f(x)$ with respect to $x$ is $1 + f'(x)$; the "1" gives the gradient a direct path through every block, however
+small $f'$ becomes. LayerNorm solves a related problem on the way forward: after dozens of additions the vectors could
+drift to huge or tiny sizes, and rescaling each token's vector keeps every block working with numbers of a familiar
+size.
+
+The chain of this lesson: embed tokens and add positions → each block: normalize, attend (mix across tokens), add back;
+normalize, feed-forward (process each token), add back → repeat the block many times, which works because shapes never
+change and residuals keep the gradient alive → count the parameters to see where the model's size comes from.
+
 </Section>
 
 <Section kind="technical" title="Shapes and parameters, stage by stage">
@@ -42,6 +60,11 @@ $d_\text{model} = 64$ and $h = 4$:
 
 Splitting and merging only rearrange numbers; the heads use slices of the same full-width matrices. Each head can
 learn a different kind of match (one may follow the previous word, another the subject of the sentence).
+
+Why not one big head? A single softmax row tends to concentrate its weight on a few tokens, so one head usually captures
+one kind of relationship per token. A word often needs several at once: its subject, the previous word, a matching
+bracket. Several smaller heads can each specialize, for the same number of parameters, because they share the same
+full-width projection matrices.
 
 **The block (pre-LN, as in GPT-2).**
 
@@ -192,6 +215,16 @@ When you read a model card, the configuration lists exactly the sizes in this le
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: a transformer embeds tokens, adds positions (attention alone ignores order), and then repeats
+one block many times. Each block lets tokens exchange information with multi-head attention, where several heads track
+different relationships in slices of the same matrices, and then processes each token on its own with a feed-forward
+network that holds most of the parameters. Residual connections make every block a correction added to its input, giving
+the gradient a direct path back through the stack, and LayerNorm keeps vector sizes steady; because the shape
+$(B, T, d_\text{model})$ never changes, blocks stack freely. Counting matrices gives 7.1 million parameters per GPT-2
+block and 124 million in total. A causal mask makes a decoder that generates; no mask makes an encoder that reads.
+
+In short:
 
 - A block keeps the shape $(B, T, d_\text{model})$: $x + \text{MHA}(\text{LN}(x))$, then $x + \text{FFN}(\text{LN}(x))$.
 - Heads split $d_\text{model}$ into $h$ slices: $(B, h, T, d_\text{model}/h)$, with scores $(B, h, T, T)$.
