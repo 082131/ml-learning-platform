@@ -98,6 +98,62 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'median-no-partial',
+    type: 'choice',
+    prompt:
+      'Why can Spark use partial aggregation for SUM but not for an exact MEDIAN per customer?',
+    options: [
+      {
+        text: 'A sum of per-task sums equals the total sum, but a median of per-task medians is generally not the overall median',
+        correct: true,
+        explain: 'Partial aggregation needs an operation that combines from pieces. An exact median needs all values in one place.',
+      },
+      {
+        text: 'Medians are not supported in Spark',
+        correct: false,
+        explain: 'Spark computes medians and percentiles; it just cannot shrink the shuffle the same way for an exact one.',
+      },
+      {
+        text: 'SUM does not need a shuffle at all',
+        correct: false,
+        explain: 'A grouped sum still shuffles, but only the subtotals, not every record.',
+      },
+    ],
+  },
+  {
+    id: 'salting-why',
+    type: 'choice',
+    prompt:
+      'Customer C1 has 14 of 24 orders. Raising shuffle partitions from 4 to 400 does not help, but salting C1’s key with 0–9 does. Why?',
+    options: [
+      {
+        text: 'Every record with one key hashes to one partition; salting creates 10 different keys, so C1’s orders can spread over many tasks',
+        correct: true,
+        explain: 'More partitions only spread different keys. Salting changes the key itself, then a small second step adds the pieces.',
+      },
+      {
+        text: 'Salting compresses C1’s records',
+        correct: false,
+        explain: 'Salting does not shrink data; it splits one hot key into several so the work spreads.',
+      },
+      {
+        text: 'Spark ignores partition counts above 200',
+        correct: false,
+        explain: 'It uses the number you set. The issue is that one key can only go to one partition.',
+      },
+    ],
+  },
+  {
+    id: 'subtotals-moved',
+    type: 'numeric',
+    prompt:
+      'Orders are spread over 5 input partitions, and every partition contains orders from all 8 customers. With partial aggregation, how many subtotals does a group-by-customer sum shuffle?',
+    answer: 40,
+    tolerance: 0,
+    hint: 'Each input task sends one subtotal per customer it saw.',
+    explain: '5 partitions × 8 customers = 40 subtotals, however many orders there are in total.',
+  },
 ];
 
 export const partitionExercise: Exercise = {

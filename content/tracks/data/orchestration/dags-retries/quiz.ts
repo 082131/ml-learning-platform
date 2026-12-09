@@ -83,6 +83,62 @@ export const questions: QuizQuestion[] = [
     hint: 'The backfill appends 12 and 28 again.',
     explain: '75 + 12 + 28 = 115 before, plus 12 + 28 = 155. The overwrite version still gives 115.',
   },
+  {
+    id: 'slow-extract-end',
+    type: 'numeric',
+    prompt:
+      'Using the lesson’s DAG, extract_orders takes 5 minutes instead of 2 and nothing fails. At which minute does notify finish?',
+    answer: 14,
+    tolerance: 0,
+    hint: 'validate waits for the slower extract, then follow the chain.',
+    explain: 'validate 5–6, transform 6–9, load 9–11, report 11–12 and features 11–13, notify 13–14. Everything shifts by 3.',
+  },
+  {
+    id: 'cheapest-speedup',
+    type: 'choice',
+    prompt:
+      'You can make one task 1 minute faster. Which change shortens the lesson’s normal run (ending at minute 11)?',
+    options: [
+      {
+        text: 'transform (3 → 2 minutes)',
+        correct: true,
+        explain: 'transform sits on the longest chain (extract_orders, validate, transform, load, features, notify), so every later task starts a minute earlier: end at 10.',
+      },
+      {
+        text: 'extract_customers (1 → 0 minutes)',
+        correct: false,
+        explain: 'validate already waits for the slower extract_orders, so finishing customers earlier changes nothing.',
+      },
+      {
+        text: 'report (1 → 0 minutes)',
+        correct: false,
+        explain: 'notify waits for features too, which ends at 10, so the run still ends at 11.',
+      },
+    ],
+  },
+  {
+    id: 'retry-vs-backfill',
+    type: 'choice',
+    prompt:
+      'A transform bug wrote wrong values for the last 5 days. You fix the code. What do retries and backfills each contribute?',
+    options: [
+      {
+        text: 'Retries cannot help (the old runs succeeded); a backfill reruns those 5 logical dates, and idempotent tasks replace the wrong output',
+        correct: true,
+        explain: 'Retries only repeat failed attempts within a run. Correcting past data is exactly what backfills are for.',
+      },
+      {
+        text: 'Raising retries will rerun the 5 days automatically',
+        correct: false,
+        explain: 'The runs did not fail, so there is nothing to retry. The wrong values were written successfully.',
+      },
+      {
+        text: 'Backfill is unsafe; delete the tables and run today’s job once',
+        correct: false,
+        explain: 'Today’s run processes only today’s logical date. Backfilling idempotent tasks is the safe way to fix past days.',
+      },
+    ],
+  },
 ];
 
 export const blockedExercise: Exercise = {

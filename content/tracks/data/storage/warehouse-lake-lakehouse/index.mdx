@@ -18,6 +18,17 @@ A <Term id="lakehouse">lakehouse</Term> keeps the boxes in the cheap storage uni
 exactly which boxes make up the collection today, and what it looked like yesterday. That catalog is a
 <Term id="table-format">table format</Term>.
 
+**Why we need this.** Where the data lives decides three things every later step feels: how fast a query runs, what
+it costs, and whether you can trust what you read (is this the full table, or half of a write that crashed?). Picking
+the wrong home leads either to large bills for data nobody queries, or to a cheap bucket of files where two jobs
+overwrite each other and nobody can say what the table held last Tuesday.
+
+**The chain of this lesson.** We start with the three options and what each one guarantees, because the guarantees
+are what you are really choosing. Then we look at the two ideas that make all three fast, columnar files and
+partitioned folders, and measure them in bytes read for one query. The chain ends with the table format, the piece
+that turns a lake's loose files into a lakehouse table with commits and history, so you get the lake's low cost with
+the warehouse's guarantees.
+
 </Section>
 
 <Section kind="technical" title="What each one stores, enforces and charges for">
@@ -31,6 +42,12 @@ exactly which boxes make up the collection today, and what it looked like yester
 | Typical cost | storage plus compute, priced by the vendor | cheapest storage; you run the compute | cheap storage; you run more of the platform |
 | Examples | BigQuery, Snowflake, Redshift | an S3 or GCS bucket of Parquet | Delta Lake, Apache Iceberg, Apache Hudi |
 
+Keep *storage* and *guarantees* apart when reading this table. A lake and a lakehouse can hold exactly the same
+Parquet files in the same bucket; the only difference is the log next to them, which records which files make up the
+table and refuses a write that breaks the schema. Why does that matter? Without the log, a job that crashes halfway
+through writing leaves some new files next to the old ones, and a reader sees a mixture. With the log, the new files
+only count once a single commit says so, so readers see either the old table or the new one, never half of each.
+
 All three get their speed from the same two ideas.
 
 **Columnar storage.** <Term id="columnar-storage">Columnar</Term> formats store each column's values together. A
@@ -38,9 +55,19 @@ query that needs `country` and `amount` reads only those two columns and skips t
 events has 60,000 rows and 7 columns; one of them, a random 40-character `payload`, is 2.6 MB of the 3.3 MB
 Parquet file, and a revenue query never touches it.
 
+Why does skipping columns help so much? Wide tables are usually dominated by a few large columns (free text, JSON
+payloads) that most analytical queries never use. In row-oriented storage those bytes sit between the values you
+want, so they must be read and skipped one row at a time. In columnar storage they sit in their own block, and a
+reader that does not need them never loads it.
+
 **Partitioning.** <Term id="file-partitioning">Partitioning</Term> stores files in folders named by a column's
 value, such as `events/day=2026-10-24/part-0.parquet`. A filter on that column is answered from the folder names
 before any file is opened: that is partition pruning. A query over the last 7 days opens 7 of 30 files.
+
+Keep the two ideas apart: columnar storage skips *columns* inside a file; partitioning skips *whole files* based on a
+column's value. They multiply. In the table below, Parquet alone cuts CSV's 4.69 MB to 0.23 MB by reading 3 columns,
+and partitioning roughly halves that again by opening 7 of 30 days. Why is the second saving smaller than 7/30? Each
+small file carries its own footer and compresses a little less, so the fixed costs do not shrink with the data.
 
 For the default query (the last 7 days, `country` and `amount`) the three layouts read:
 
@@ -164,6 +191,15 @@ Many companies run a combination: raw files in a lake, curated tables in a lakeh
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: data needs a home that queries can trust and afford. A warehouse enforces schemas and runs
+SQL fast on storage it owns; a lake keeps open files in cheap storage with no guarantees; a lakehouse keeps the lake's
+files and adds a table log that provides commits, schemas and history. All three are fast for the same two reasons:
+columnar files let a query read only the columns it names, and partitioned folders let a filter on the partition
+column skip whole files, which only pays off when queries actually filter on it. The table format then makes those
+files behave like a real table, with atomic writes and time travel to any past version.
+
+In short:
 
 - Warehouses enforce schemas and run SQL fast on their own storage; lakes keep open files in cheap storage with no
   guarantees; lakehouses add a table format for transactions, schemas and history.

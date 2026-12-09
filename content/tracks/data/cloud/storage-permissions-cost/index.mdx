@@ -14,6 +14,18 @@ fetching every box for every question, when a well-labelled shelf would have let
 The same facility needs keys. Each job and each person should get a key to the rooms they use and no others, so a
 lost key or a clumsy worker can only do limited damage. That is <Term id="least-privilege">least privilege</Term>.
 
+**Why we need this.** On your laptop, storage is already paid for and a slow query only costs you a coffee break. In
+the cloud, every gigabyte kept and every gigabyte read shows up on a monthly bill, and every permission granted is a
+door someone could walk through. The design choices from earlier lessons (layout, partitioning, idempotent jobs) now
+have a price tag and a security side, and a pipeline that is correct but reads the whole table for every dashboard
+query can cost more than the team that built it.
+
+**The chain of this lesson.** We start with storage, the smallest line on the bill, and see how storage classes and
+lifecycle rules shrink it. Then we compute queries, usually the biggest line, and see why reading less is the main
+lever. Egress completes the bill. With cost understood, we turn to access: how a cloud decides whether a request is
+allowed, and how least privilege limits damage. The chain ends with configuration and secrets, the practice that lets
+the same code run safely in every environment.
+
 </Section>
 
 <Section kind="technical" title="Storage classes, scan costs, permissions and configuration">
@@ -22,6 +34,11 @@ lost key or a clumsy worker can only do limited damage. That is <Term id="least-
 per GB-month and is cheap to read. Infrequent access costs less to keep, charges per read and has a minimum
 storage period. Archive is cheapest to keep, but objects must be restored (taking minutes to hours, depending on
 the class) before they can be read. A lifecycle rule moves objects to a colder class automatically as they age.
+
+Why would anyone pay *more* per read for cheaper storage? Because most data is written once and rarely read again.
+Last month's raw landing files might be read once a quarter for a backfill; paying half price to keep them, plus a
+small fee on the rare read, is cheaper overall. Keep the classes apart by how often you read the data: weekly or more,
+standard; a few times a year, infrequent access; almost never and only with warning, archive.
 
 **The bill after a year.** Suppose 500 GB lands every month and data older than 3 months moves to infrequent
 access. In month 12 there are $3 \times 500 = 1{,}500$ GB hot and $9 \times 500 = 4{,}500$ GB cold. With the
@@ -43,6 +60,12 @@ $100 \times 30 \times 0.117 \times 5 = 1{,}750$ USD. If each query reads the who
 The third cost is <Term id="egress">egress</Term>: data moved out of a region or provider is billed per GB, while
 moving data in is usually free. Run compute in the same region as the data.
 
+Why is reading so much more expensive than storing? Storage is paid once per gigabyte per month, however many people
+use it; queries are paid every time, by every dashboard tile, every refresh, every analyst. In the example, 6,000 GB
+stored costs about 91 USD a month, while reading that same table in full 100 times a day costs 90,000 USD. The two
+levers multiply: queries per day times bytes per query. Cutting bytes per query from 6,000 GB to 117 GB (a 7-day
+partition filter) is a 51× saving without removing a single query.
+
 **Permissions.** Every request is made by an identity (a person, or a role or service account for a job), for an
 action, on a resource. Cloud IAM evaluates the applicable policies in a fixed order:
 
@@ -53,9 +76,20 @@ action, on a resource. Cloud IAM evaluates the applicable policies in a fixed or
 Least privilege means one identity per job, actions listed explicitly, resources scoped to prefixes, and an
 explicit deny protecting what must never change, such as the raw data you replay from.
 
+Why does deny win over allow? Policies come from many places: a team role, a project default, a broad admin grant.
+If allows could override denies, any broad grant anywhere would quietly undo a protection. Making explicit deny final
+means one statement ("nobody deletes from `raw/`") holds however many allows are added later. Keep *not allowed* and
+*denied* apart: a request no statement mentions is refused by default, but a later allow can open it; an explicit deny
+can only be removed by deleting the deny itself.
+
 **Configuration and secrets.** The same pipeline code is deployed to development, staging and production; only its
 configuration differs (bucket names, database hosts). Read configuration from the environment, and get credentials
 from the identity the job runs as, or from a secrets manager. Never put keys or passwords in code.
+
+Why keep configuration out of code? Code is copied: into Git history, into container images, onto laptops, into pull
+request reviews. A key committed once stays in the history even after it is deleted from the file. Reading settings
+from the environment means the same reviewed code runs in development and production, and credentials that come from
+the job's role are never written down anywhere, so there is nothing to leak and nothing to rotate by hand.
 
 <Callout kind="simplification">
   The prices are example values chosen as round numbers, not any provider's current price list, and the model leaves
@@ -169,6 +203,16 @@ key:
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: the cloud bills storage per GB-month, and lifecycle rules shrink that line by moving data
+that is rarely read into cheaper classes (archived data must be restored before reading). Queries bill per byte read,
+every time, so they usually dominate, and partitioning and column selection are the main cost levers; egress adds a
+charge for data leaving a region. Access is decided per request: explicit deny wins, then allow, otherwise denied, and
+giving each job its own narrow identity limits what a mistake or a leak can do. Configuration comes from the
+environment and credentials from roles or a secrets manager, so the same code runs safely everywhere and no key ever
+sits in code.
+
+In short:
 
 - Object storage is billed per GB-month by storage class; lifecycle rules move old data to cheaper classes, and
   archived data must be restored before it can be read.

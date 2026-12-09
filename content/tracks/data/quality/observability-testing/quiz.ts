@@ -97,6 +97,62 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'volume-percent',
+    type: 'numeric',
+    prompt:
+      'The 7-day median load is 1,003 rows. Today has 1,190. By what percentage does today differ from the median (to one decimal)?',
+    answer: 18.6,
+    tolerance: 0.1,
+    hint: '1190 / 1003 − 1',
+    explain: '1190 / 1003 = 1.1864, so +18.6%. A ±15% tolerance would warn; whether that is a double load or a busy day, check uniqueness.',
+  },
+  {
+    id: 'block-the-false',
+    type: 'choice',
+    prompt:
+      'Which failure should block publishing rather than only warn?',
+    options: [
+      {
+        text: 'Every order appears twice because a batch was loaded twice',
+        correct: true,
+        explain: 'Revenue would be doubled: publishing would make readers believe something false. Keep yesterday’s table instead.',
+      },
+      {
+        text: 'Today has 12% fewer orders than the 7-day median',
+        correct: false,
+        explain: 'Unusual, possibly true (a quiet day). Warn and let the owner look; the numbers are not wrong.',
+      },
+      {
+        text: '1.4% of emails are empty instead of the usual 0.8%',
+        correct: false,
+        explain: 'Worth a warning, but revenue and counts are still correct.',
+      },
+    ],
+  },
+  {
+    id: 'stopped-source',
+    type: 'choice',
+    prompt:
+      'The source stopped sending two days ago, and the pipeline reloads the same old file each night. Why does only the freshness check notice?',
+    options: [
+      {
+        text: 'The old data is still valid: same columns, unique ids, normal volume, sensible values. Only its age is wrong',
+        correct: true,
+        explain: 'Each check targets one failure pattern. Stale data passes every check about content; only freshness asks how old it is.',
+      },
+      {
+        text: 'The volume check is broken',
+        correct: false,
+        explain: 'The volume is normal, because it is yesterday’s normal volume again.',
+      },
+      {
+        text: 'Lineage hides stale data',
+        correct: false,
+        explain: 'Lineage shows how tables connect; it does not test content or age.',
+      },
+    ],
+  },
 ];
 
 export const lineageExercise: Exercise = {
