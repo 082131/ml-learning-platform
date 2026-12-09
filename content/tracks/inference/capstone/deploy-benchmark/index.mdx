@@ -11,6 +11,17 @@ hardware?" needs all of those answers at once, backed by numbers someone else ca
 In this capstone you take one model all the way: serve it, load test it, make it faster in at least two ways,
 check that it still gives the right answers, and write a report a colleague could act on.
 
+**Why we need this.** Each lesson isolated one effect so you could see it clearly. Real decisions mix them: an
+optimization that makes the model four times faster may make the service 5% faster, a quantized model may be quicker
+and slightly wrong, and a result measured once on a shared machine may not hold the next day. A capstone forces those
+effects to meet, and the report forces you to say which ones mattered and how sure you are.
+
+**The chain of this capstone.** You start from a working baseline: the model exported with a parity test, served
+behind a real API, measured with an honest benchmark. Every optimization is then a controlled experiment against that
+baseline, measured alone and in combination, with accuracy checked against a tolerance set beforehand. The load test
+moves the question from "how fast is the model" to "how much traffic does the service carry at what latency", and the
+report explains each result in the terms of the track: compute, memory traffic, overhead and queueing.
+
 </Section>
 
 <Section kind="technical" title="What you will build">
@@ -37,6 +48,15 @@ comes from a lesson in this track:
 3. **Every number is reproducible.** Hardware, versions, threads, batch sizes, sample counts, seeds and the spread
    across repeated runs go in the report.
 
+Why one change at a time? Because effects interact. Suppose INT8 alone makes a call 3 times faster and batching alone
+7 times faster in throughput. Measured only together, you might see 40 times and have no idea which part to keep if
+one of them later causes trouble, or whether they help each other (as here, where both cut memory traffic) or
+overlap. Measuring each alone, then both, against the same baseline lets you attribute every gain.
+
+Why state the accuracy tolerance before measuring? Because afterwards it is too easy to decide that whatever drop you
+got is acceptable. A tolerance written down first turns "is this good enough?" into a yes-or-no check that someone
+else can repeat.
+
 </Section>
 
 <Section kind="code" title="The reference benchmark">
@@ -59,6 +79,17 @@ What the three runs say, and how far to trust it:
 - **Not measured here**: the service around the model. At these speeds, JSON parsing and HTTP (milliseconds, the
   serving lesson) dwarf the model, so the service would barely notice either optimization. That is what the
   milestones ask you to show.
+
+Keep the *model's* speed and the *service's* speed apart: this is the main lesson of the reference run. Work it
+through with Amdahl's law from the profiling lesson. The serving lesson measured a request at about 2.5 ms median
+from end to end. If the fp32 model is 0.19 ms of that and INT8 brings it to about 0.05 ms, the request becomes about
+$2.5 - 0.14 = 2.36$ ms: a 4-times faster model gives a service only about 6% faster. The same INT8 change matters a
+lot in a service whose time *is* the model, such as a large model on a GPU. Which situation you are in is something
+only the stage breakdown and the load test can tell you.
+
+Why give a range rather than one number for INT8? Because the three runs disagreed: 2.6 to 6 times faster. On a
+shared machine, a single run can land anywhere in that range, and a report that says "6 times faster" invites a
+decision the next run will not support. The honest summary is the range, with the number of runs behind it.
 
 A report built from it would start like this:
 
@@ -124,6 +155,16 @@ Tick each milestone when it is done; your progress is saved in this browser.
 </Section>
 
 <Section kind="summary">
+The chain of this capstone: a deployment decision needs every lesson at once, so you take one model from export to a
+measured service. A parity test makes the exported model trustworthy, an honest benchmark gives a baseline, and each
+optimization is a controlled experiment against it, alone and combined, with accuracy checked against a tolerance
+set in advance. The load test then shows what the service, not just the model, can carry, and Amdahl's law explains
+why a much faster model can barely change a service dominated by parsing and HTTP. The report ties each result to
+compute, memory traffic, overhead or queueing and gives ranges across runs, so a colleague can reproduce it and act on
+it.
+
+In short:
+
 
 - Serve, load test and optimize one model end to end, with every number reproducible.
 - Change one thing at a time; measure each optimization alone and combined against the same baseline.
