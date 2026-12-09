@@ -1135,7 +1135,7 @@ export const tracks: Track[] = [
         level: 'advanced',
         lessons: [
           { id: 'forecast/ml/lag-features', status: 'written' },
-          { id: 'forecast/ml/global-models', status: 'outline' },
+          { id: 'forecast/ml/global-models', status: 'written' },
         ],
       },
       {
