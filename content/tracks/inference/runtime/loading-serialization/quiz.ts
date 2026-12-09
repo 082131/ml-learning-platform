@@ -76,6 +76,76 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'silent-random-bias',
+    type: 'choice',
+    prompt:
+      'A server loads a checkpoint that lacks fc2.bias with strict=False. Startup succeeds and requests get answers. What is actually happening?',
+    options: [
+      {
+        text: 'fc2.bias keeps its random initial values, so every prediction is computed with a wrong bias; nothing raises an error.',
+        correct: true,
+        explain:
+          'strict=False skips missing names instead of failing. Part of the model is trained and part is random, and only a check of outputs against recorded values would notice.',
+      },
+      {
+        text: 'PyTorch fills the missing bias with zeros, which is the same as the trained value.',
+        correct: false,
+        explain: 'The parameter keeps whatever the code initialized it to; a trained bias is almost never all zeros.',
+      },
+      {
+        text: 'The missing tensor is read lazily the first time a request needs it.',
+        correct: false,
+        explain: 'Lazy loading reads tensors that are in the file; it cannot invent one that was never saved.',
+      },
+    ],
+  },
+  {
+    id: 'safe-vs-pickle',
+    type: 'choice',
+    prompt:
+      'Why is opening an untrusted .safetensors file safe while opening an untrusted pickle-based .pt file with weights_only=False is not?',
+    options: [
+      {
+        text: 'A pickle is a list of instructions (call this function with these arguments) that the loader executes; a safetensors file has only a length, JSON and raw numbers, so the loader has nothing to execute.',
+        correct: true,
+        explain: 'The danger comes from the format being executable, not from the numbers in it.',
+      },
+      {
+        text: 'Safetensors files are encrypted.',
+        correct: false,
+        explain: 'They are not; the header is plain JSON you can read with a text editor after the first 8 bytes.',
+      },
+      {
+        text: 'Safetensors files are checked by the operating system before loading.',
+        correct: false,
+        explain: 'The operating system does not inspect file contents; safety comes from what the loader is willing to do.',
+      },
+    ],
+  },
+  {
+    id: 'lazy-why',
+    type: 'choice',
+    prompt:
+      'Reading one 32 MiB tensor from a 512 MiB safetensors file took about 1/16 of the time of reading the whole file. What makes that possible?',
+    options: [
+      {
+        text: 'The JSON header records every tensor’s byte range, so the loader can jump straight to it and read only those bytes.',
+        correct: true,
+        explain: '512 / 32 = 16 times fewer bytes, and the time dropped by about the same factor, because reading was the cost.',
+      },
+      {
+        text: 'float16 tensors load faster than float32 ones.',
+        correct: false,
+        explain: 'All 16 tensors were float16; the saving came from reading fewer of them, not from their dtype.',
+      },
+      {
+        text: 'The file was compressed, and only one tensor had to be decompressed.',
+        correct: false,
+        explain: 'Safetensors stores raw values without compression; that is what makes byte offsets exact.',
+      },
+    ],
+  },
 ];
 
 export const prefixExercise: Exercise = {

@@ -13,6 +13,19 @@ needs. A dangerous format is a parcel that comes with instructions, "to unpack m
 follows them without reading. Both kinds exist, and the difference matters every time a server loads a model file
 it downloaded.
 
+**Why we need this.** Every model server starts by loading a file, and three things can go wrong at that moment. The
+file can carry code that runs on your server the instant you open it. The names or shapes can fail to match the
+model's code, and a careless loader can hide that and serve a half-initialized model. Or the load can simply be slow,
+which makes every new replica slow to come up when traffic spikes. Knowing what is inside the file is how you avoid
+all three.
+
+**The chain of this lesson.** We start with what a checkpoint holds: named tensors, matched to the model's code by
+name. Then we compare the formats that store them, and the key difference: whether loading means *reading data* or
+*running instructions*. Safetensors is the "reading data" kind, and its layout (a length, a JSON header with byte
+ranges, raw bytes) is simple enough to compute to the byte. Strict loading then checks that the names and shapes fit
+the code. Finally, the byte ranges in the header make it possible to read only the tensors you need, which is what
+makes loading fast.
+
 </Section>
 
 <Section kind="technical" title="What is in a checkpoint file">
@@ -21,6 +34,11 @@ it downloaded.
 names to tensors, such as `"fc1.weight"` → a (16, 64) tensor. The names come from the attribute names in the
 model's code. Loading copies each tensor into the parameter with the same name; it never matches by position or
 shape.
+
+Why match by name rather than by position? Because the order of parameters is an accident of how the code was
+written, while the name says which layer a tensor belongs to. If someone reorders two lines in the model's
+`__init__`, matching by position would silently put the first layer's weights into the second layer. Matching by name
+either finds the right tensor or reports clearly that it is missing.
 
 **Three common formats:**
 
@@ -35,6 +53,13 @@ an unsigned little-endian integer, the length of the header. The header is JSON:
 and `data_offsets`, the byte range of its values after the header. The header is padded with spaces to a multiple
 of 8. Then come the raw values, ordered by dtype (8-byte types first, for alignment) and then by name.
 
+Why can a pickle run code while safetensors never can? A pickle is a small program for rebuilding Python objects: it
+says "call this function with these arguments", and the loader obeys. That flexibility is what lets it save any
+object, and it is also why a file can tell the loader to call `os.system`. A safetensors file contains only a length,
+a JSON description and numbers. The loader parses the JSON and copies bytes; there is no instruction in the file for
+it to follow. Keep *reading data* and *executing a file* apart: both look like "loading a model", but only the first is
+safe on a file from someone else.
+
 For the digits classifier in float32, the header is 272 bytes and the four tensors take
 $4 \cdot (16 \cdot 64 + 16 + 10 \cdot 16 + 10) = 4{,}840$ bytes, so the file is $8 + 272 + 4{,}840 = 5{,}120$ bytes.
 
@@ -42,6 +67,12 @@ $4 \cdot (16 \cdot 64 + 16 + 10 \cdot 16 + 10) = 4{,}840$ bytes, so the file is 
 and every shape matches. A checkpoint saved from an `nn.DataParallel` wrapper fails all three at once, because
 every name starts with `module.`. Dtype differences are not errors: values are converted when copied into the
 parameter.
+
+Why is strict loading the default, and why is turning it off dangerous? A missing name means some layer keeps its
+random starting values. The model still runs and still returns numbers, just wrong ones, and nothing in the logs says
+so. Strict loading turns that silent wrong answer into a loud error at startup, which is the cheapest moment to find
+it. `strict=False` is meant for deliberate partial loads (for example reusing a backbone with a new head), and even
+then you should print the missing and unexpected lists it returns.
 
 **Loading fast.** A loader that reads the whole file pays for every byte. Because safetensors records every
 tensor's byte range, a loader can <Term id="memory-mapping">memory-map</Term> the file and let the operating
@@ -104,6 +135,10 @@ Lazy loading in practice, on a 512 MiB file of 16 float16 tensors:
 
 Reading the header and one 32 MiB tensor took 24.8 ms, against 391.1 ms for all 512 MiB. The ratio is about the
 ratio of bytes read.
+
+Work the ratio through: $512 / 32 = 16$ times the bytes, and $391.1 / 24.8 \approx 15.8$ times the time. Reading was
+the cost, so reading less was the saving. This is the payoff of the header's byte ranges: a loader that knows exactly
+where each tensor starts never has to touch the rest of the file.
 
 </Section>
 
@@ -184,6 +219,16 @@ become ready:
 </Section>
 
 <Section kind="summary">
+The chain of this lesson: a checkpoint stores a model's numbers as named tensors, and loading copies them into a model
+built from code, matching by name. How the file stores them decides whether loading is safe: a pickle is instructions
+the loader executes, so a malicious file can run code, while safetensors is just a length, a JSON header and raw
+bytes, so the loader only reads. Strict loading then checks that every name the code needs is present, no extra
+names appear and every shape fits, which turns a silently half-loaded model into a startup error. And because the
+safetensors header records each tensor's byte range, a server can read or memory-map only the parts it needs, so
+startup time follows the bytes actually used.
+
+In short:
+
 
 - A checkpoint holds named tensors; the architecture comes from code, and loading matches by name.
 - Pickle-based files can run code when loaded. Use safetensors, or `torch.load(..., weights_only=True)`.
