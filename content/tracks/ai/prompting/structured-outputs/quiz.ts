@@ -98,6 +98,62 @@ export const questions: QuizQuestion[] = [
     explain:
       'Context first, then the rules, then the exact format, then an example that shows the format in use.',
   },
+  {
+    id: 'valid-but-wrong',
+    type: 'choice',
+    prompt:
+      'With schema-constrained output, a ticket about a refund comes back as `{"category": "sync", "urgency": 2, "summary": "Refund request", "needs_human": false}`. What catches this?',
+    options: [
+      {
+        text: 'Only evaluation against labeled examples: the reply is well-formed and passes the schema, but the category is wrong',
+        correct: true,
+        explain: 'Schemas check shape and allowed values, not whether a value is right for this input.',
+      },
+      {
+        text: 'The schema validator, because the category is wrong',
+        correct: false,
+        explain: '"sync" is in the enum, so the schema accepts it.',
+      },
+      {
+        text: 'The JSON parser',
+        correct: false,
+        explain: 'The JSON is well-formed, so the parser succeeds.',
+      },
+    ],
+  },
+  {
+    id: 'retry-with-errors',
+    type: 'choice',
+    prompt:
+      'A reply fails validation with `$.urgency: expected integer, got string`. What is the best next step?',
+    options: [
+      {
+        text: 'Send that error back once and ask for corrected JSON; if it fails again, use the fallback',
+        correct: true,
+        explain: 'The exact error tells the model what to change, so one retry usually fixes shape mistakes. A second failure goes to the fallback.',
+      },
+      {
+        text: 'Convert "2" to 2 silently and continue',
+        correct: false,
+        explain: 'Quiet coercion hides how often the prompt fails, and does not generalize to other errors. Retrying with the error is explicit.',
+      },
+      {
+        text: 'Retry the same request until it passes',
+        correct: false,
+        explain: 'Without the error the model has no hint what to fix, and unlimited retries add cost and delay.',
+      },
+    ],
+  },
+  {
+    id: 'score-not-stare',
+    type: 'numeric',
+    prompt:
+      'On 40 labeled tickets, prompt A gives 31 correct, 6 wrong values and 3 invalid. Prompt B gives 34 correct, 2 wrong values and 4 invalid. How many more tickets does B get correct?',
+    answer: 3,
+    tolerance: 0,
+    hint: 'Compare the "correct" counts.',
+    explain: '34 − 31 = 3. B fixes wrong values but produces one more invalid reply, which points at its format instructions.',
+  },
 ];
 
 export const parseExercise: Exercise = {

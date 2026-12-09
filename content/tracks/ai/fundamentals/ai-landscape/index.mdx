@@ -12,6 +12,17 @@ Most AI applications today start with delivery or a ready meal. Knowing when tha
 of the main judgments of an AI engineer, and it is different from the judgment of an ML engineer, whose daily work is
 training and improving models on their own data.
 
+**Why we need this.** The most expensive mistake in an AI project is usually made on day one: choosing to train or
+fine-tune when an API call would have done, or sending private data to an API when it was not allowed to leave. Both
+waste months, one in engineering, the other in legal trouble. A clear map of the fields and of the four ways to get a
+model lets you match the approach to the problem before any code is written.
+
+**The chain of this lesson.** We start by placing the words you will hear (AI, ML, deep learning, NLP, generative AI)
+inside each other, so later lessons can use them precisely. Then we line up the four ways to get a model, from the
+most work and control to the least. Each way has a different cost shape, per request or per hour, and comparing those
+shapes gives a break-even volume. The chain ends with the questions that override cost: whether data may leave, and
+whether the task is really a language task at all.
+
 </Section>
 
 <Section kind="technical" title="The fields, and the four ways to get a model">
@@ -29,6 +40,12 @@ training and improving models on their own data.
 - <Term id="generative-ai">Generative AI</Term> produces new content. A large language model is deep learning,
   NLP and generative at once. A spam filter is NLP but not generative.
 
+Why do these distinctions matter in practice? Because they predict which tools fit. "Is it generative?" tells you
+whether an output can be checked against one right answer (a spam label can, a written summary cannot), which shapes
+how you evaluate it. "Is it language?" tells you whether pretrained language models apply at all. Keep ML and AI
+apart in particular: every ML system is AI, but many AI products today involve no training by the team that builds
+them, only calls to a model someone else trained.
+
 **Four ways to get a model**, from most to least work:
 
 | Approach | What you do | You need | You are responsible for |
@@ -42,6 +59,14 @@ Training from scratch is normal for tabular problems (predicting from rows and c
 your data is the only data that matters. For language and images it rarely is: pretraining a language model needs
 billions of words and large GPU budgets, and pretrained models already exist.
 
+Why does each step toward the API give up control? Because each step hands one more job to someone else. Fine-tuning
+hands over pretraining but keeps the training of the final behaviour. Running a pretrained model hands over all
+training but keeps the servers. Calling an API hands over the servers too, so the provider decides the model version,
+the speed and the price. Keep *fine-tuning* and *retrieval* apart here as well, because both "add your knowledge":
+fine-tuning changes the model's weights, which is good for a style or format it should always follow; retrieval puts
+facts into each request, which is good for facts that change, since you can update a document today without
+retraining anything.
+
 **Cost has two shapes.** An API charges per use: tokens in plus tokens out, every request. A server you run costs the
 same each hour whether it is busy or not. With example prices of \$1 per million input tokens and \$5 per million output
 tokens, a request with 1,500 tokens in and 300 out costs
@@ -52,6 +77,12 @@ $$
 
 and one GPU server at an example \$1.50 per hour costs \$1.50 · 24 · 30 = \$1,080 a month, busy or idle. They cost the
 same at 1080 / (30 · 0.003) = 12,000 requests a day.
+
+Read the break-even formula as "how many requests would make the API bill equal the server bill?". The server bill is
+fixed, 1,080 USD a month; each request on the API adds 0.003 USD, and a month has 30 days, so the volume that adds up
+to 1,080 is $1080 / (30 \times 0.003) = 12{,}000$ requests a day. Below that volume the per-use price wins, because
+you only pay for what you use; above it the fixed price wins, because the server's cost is spread over more requests.
+It is the same reasoning as renting a car per day versus leasing one per month.
 
 <Callout kind="simplification">
   The comparison assumes one server can serve your whole load and that a smaller model you run gives the same quality
@@ -151,6 +182,16 @@ retrieval, tools, evaluation and operations.
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: the fields nest, AI as the goal, ML as learning from data, deep learning as many-layer
+networks, with NLP and generative AI as areas that today mostly use deep learning. To get a model you can train from
+scratch, fine-tune, run a pretrained model or call an API, and each step toward the API means less work and less
+control. Their costs have different shapes, per request for an API and per hour for a server, so a break-even volume
+tells you when running your own model becomes cheaper. Data rules and the kind of task can overrule cost: private data
+may rule out an API, tabular prediction calls for training your own model, and new facts belong in retrieval while a
+fixed format belongs in fine-tuning.
+
+In short:
 
 - AI is the goal, ML learns from data, deep learning uses many-layer networks; NLP is about language and generative AI
   produces content. Large language models are all of the last three.

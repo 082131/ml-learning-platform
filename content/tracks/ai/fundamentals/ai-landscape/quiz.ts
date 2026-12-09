@@ -111,6 +111,62 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'break-even-number',
+    type: 'numeric',
+    prompt:
+      'A request costs 0.002 USD on an API. A GPU server costs 1,200 USD a month. Above how many requests a day (30-day month) is the server cheaper?',
+    answer: 20000,
+    tolerance: 0,
+    hint: 'Monthly server cost / (30 × cost per request)',
+    explain: '1200 / (30 × 0.002) = 20,000 requests a day. Below that the API is cheaper; quality and availability still need checking.',
+  },
+  {
+    id: 'finetune-vs-retrieve',
+    type: 'choice',
+    prompt:
+      'A support assistant must answer from a product catalog that changes weekly, always in the company’s fixed reply format. What fits each need?',
+    options: [
+      {
+        text: 'Retrieval for the changing catalog facts; fine-tuning (or a good prompt) for the fixed format',
+        correct: true,
+        explain: 'Retrieval puts current facts into each request without retraining. Weights are for behaviour that should not change week to week.',
+      },
+      {
+        text: 'Fine-tune weekly on the catalog, so the model knows the facts',
+        correct: false,
+        explain: 'Retraining weekly is slow and costly, and a fine-tuned model can still mix old and new facts.',
+      },
+      {
+        text: 'Train a model from scratch on the catalog',
+        correct: false,
+        explain: 'A language model from scratch needs billions of words. The catalog is far too small, and the facts change anyway.',
+      },
+    ],
+  },
+  {
+    id: 'not-a-language-task',
+    type: 'choice',
+    prompt:
+      'You must predict which subscriptions will be cancelled next month from 40 numeric columns per customer. Where does this sit?',
+    options: [
+      {
+        text: 'Tabular ML: train your own model on your data; a language model API is a poor fit',
+        correct: true,
+        explain: 'The inputs are rows and columns, not language, and your history is the only relevant data. This is ML engineering.',
+      },
+      {
+        text: 'Generative AI, because the model generates a prediction',
+        correct: false,
+        explain: 'Generative AI produces new content such as text or images. A churn probability is a classic supervised prediction.',
+      },
+      {
+        text: 'Call a hosted LLM API, since it is the least work',
+        correct: false,
+        explain: 'Least work does not mean fit. An LLM has not seen your customers and is not built for numeric tables.',
+      },
+    ],
+  },
 ];
 
 export const chooseExercise: Exercise = {

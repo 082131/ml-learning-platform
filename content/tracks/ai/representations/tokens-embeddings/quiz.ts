@@ -96,6 +96,61 @@ export const questions: QuizQuestion[] = [
     explain:
       'Documents are embedded ahead of time; at search time only the query is embedded, then compared with each stored vector.',
   },
+  {
+    id: 'cosine-by-hand',
+    type: 'numeric',
+    prompt: 'What is the cosine similarity of a = (3, 4) and b = (4, 3)? Give two decimals.',
+    answer: 0.96,
+    tolerance: 0.005,
+    hint: 'Dot product divided by the product of the lengths. Both lengths are 5.',
+    explain: 'a · b = 12 + 12 = 24, and 24 / (5 × 5) = 0.96: almost the same direction.',
+  },
+  {
+    id: 'ids-across-models',
+    type: 'choice',
+    prompt:
+      'You store token IDs from all-MiniLM-L6-v2’s tokenizer and later feed them to a different language model. What goes wrong?',
+    options: [
+      {
+        text: 'The IDs are row numbers in MiniLM’s vocabulary, so the other model reads them as unrelated pieces of its own vocabulary',
+        correct: true,
+        explain: 'An ID only means something in the vocabulary it came from. Always tokenize with the tokenizer of the model you call.',
+      },
+      {
+        text: 'Nothing: token IDs are a shared standard',
+        correct: false,
+        explain: 'Every model has its own vocabulary and its own ID for each piece.',
+      },
+      {
+        text: 'The other model rejects them as out of range',
+        correct: false,
+        explain: 'If the numbers happen to fit its vocabulary size, it silently reads the wrong pieces, which is worse than an error.',
+      },
+    ],
+  },
+  {
+    id: 'pooling-negation',
+    type: 'choice',
+    prompt:
+      'Why does mean pooling make "The battery lasts long." and "The battery does not last long." score as similar?',
+    options: [
+      {
+        text: 'Every token gets an equal vote in the average, and most tokens are shared, so the extra "not" moves the direction only a little',
+        correct: true,
+        explain: 'The averaged vector mostly reflects shared wording and topic. A single negation word is one vote among many.',
+      },
+      {
+        text: 'The tokenizer drops the word "not"',
+        correct: false,
+        explain: '"not" is a normal vocabulary token; it is kept and counted.',
+      },
+      {
+        text: 'Cosine similarity ignores word order and negation by definition',
+        correct: false,
+        explain: 'Cosine just compares two vectors. The weakness comes from how the vectors were built (pooling), not from the ruler.',
+      },
+    ],
+  },
 ];
 
 export const topKExercise: Exercise = {

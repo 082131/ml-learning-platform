@@ -13,6 +13,18 @@ That one idea explains most of what you need to know to use these models well: w
 cost, why the same prompt can give different answers, why the model can only use what fits in its context, and why a
 fluent answer can be false.
 
+**Why we need this.** As an AI engineer you will rarely train a language model, but you will set its temperature,
+budget its tokens, size its context and decide how far to trust its answers, every day. Each of those decisions
+follows from the generation loop. Without the loop in mind, settings look like magic knobs, and "the model said so"
+sounds like evidence; with it, you can predict how a change in settings will change the output and why some failures
+no setting can fix.
+
+**The chain of this lesson.** The model produces one score (a logit) per possible next token. Softmax turns those
+scores into probabilities, and the temperature decides how sharply the top scores win. Top-p trims the unlikely tail
+before a token is drawn, and the drawn token is appended and fed back, so randomness in one step changes every step
+after it. Everything the model can use must sit in its context window, whose cost grows fast with length. And because
+the whole loop optimizes *likely* text, nothing in it checks *true* text, which is where hallucinations come from.
+
 </Section>
 
 <Section kind="technical" title="From logits to a sampled token">
@@ -33,9 +45,22 @@ With logits $\ln 3$ and $\ln 1$, $T = 1$ gives $3/4$ and $1/4$. $T = 0.5$ double
 $9/10$ and $1/10$: the leader gets stronger. $T = 2$ halves them, giving $\sqrt 3 / (\sqrt 3 + 1) \approx 0.63$: flatter.
 $T \to 0$ is <Term id="greedy-decoding">greedy decoding</Term>, always the top token.
 
+Read the formula from the inside out. $e^{z_i}$ turns any score into a positive number and exaggerates gaps: a logit 1
+higher means $e \approx 2.7$ times more weight. Dividing every share by the sum makes them add up to 1, so they are
+probabilities. The temperature acts before both steps: dividing by a small $T$ stretches the gaps between logits, so the
+leader takes almost everything; dividing by a large $T$ shrinks them, so the choices even out. Keep temperature and the
+model's knowledge apart: temperature never adds or removes facts, it only changes how often the model picks its
+second- or third-best guess.
+
 **Top-p.** <Term id="top-p-sampling">Top-p sampling</Term> sorts the tokens by probability, keeps the smallest set
 whose probabilities add up to at least $p$, rescales those to sum to 1, and samples from them. It removes the long tail
 of odd choices while keeping variety among plausible ones.
+
+A worked case with the code section's toy words seen 3, 2, 1 and 1 times: probabilities $3/7 = 0.43$, $2/7 = 0.29$,
+$1/7 = 0.14$ and $0.14$. With $p = 0.7$, the first word alone gives 0.43, not enough; adding the second gives 0.71, which
+reaches 0.7, so those two are kept and rescaled to $3/5 = 0.6$ and $2/5 = 0.4$. The two rare words can no longer be
+drawn. Keep top-p and temperature apart: temperature reshapes *every* probability, top-p only decides *which* tokens
+stay in the draw. That is why one is usually tuned at a time.
 
 **The context window.** The model only sees tokens inside its <Term id="context-window">context window</Term>:
 instructions, conversation history, retrieved documents and the output written so far, all together. Self-attention
@@ -44,9 +69,18 @@ layer: $1{,}000^2 = 10^6$, $8{,}000^2 = 6.4 \times 10^7$, and $128{,}000^2 \appr
 systems use tricks (cached keys and values, efficient attention kernels) to make this affordable, but a long prompt
 still costs more time and money than a short one.
 
+Why does the output length matter as much as the prompt? Because generation is the loop from the intuition: each new
+token is a full pass through the model, one after another. A 500-token answer needs 500 passes, which is why long
+answers are slow even when the prompt is short, and why APIs often charge more per output token than per input token.
+
 **Fluent is not true.** The training objective rewards likely text. Nothing in it checks a claim against a source,
 so a model can produce a confident, well-formed sentence that is false: a
 <Term id="hallucination">hallucination</Term>.
+
+Why can't a low temperature fix this? Low temperature makes the model choose its *most likely* continuation more
+reliably. If the most likely continuation is false, as with "quota is lost" in the experiment below, greedy decoding
+produces the false sentence every single time. Keep *consistent* and *correct* apart: settings control the first;
+only grounding in sources and checking outputs control the second.
 
 <Callout kind="simplification">
   The model on this page is a bigram model: it predicts the next word from only the previous word, using counts from the
@@ -148,6 +182,15 @@ outputs in code wherever you can ([structured outputs](#/learn/ai/prompting/stru
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: a language model gives every possible next token a score, softmax turns the scores into
+probabilities, and the temperature decides how strongly the top choices dominate. Top-p then removes the unlikely tail,
+one token is drawn and appended, and the loop repeats, so one random choice shapes everything after it and each output
+token costs a full pass. The model can only use what fits in its context window, and attention work grows with the
+square of that length. Since the loop rewards likely text and never checks facts, settings can make answers consistent
+but not correct; grounding in sources and checking in code are what make them correct.
+
+In short:
 
 - A language model scores every possible next token; generation repeats score, sample, append.
 - Temperature divides the logits before softmax: low is sharp and repeatable, high is flat and varied. Top-p cuts the
