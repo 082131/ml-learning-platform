@@ -13,6 +13,17 @@ people get sunburnt. Ice cream does not cause sunburn: sunny summer days cause b
 two others is a <Term id="confounder">confounder</Term>, and a model trained on data like this will happily use
 one as a stand-in for the other.
 
+Why look at summaries before modeling? Because a model will learn from whatever you give it, including mistakes.
+A mean that is ten times too big often means a unit mix-up (grams versus kilograms). A standard deviation of 0
+means a column never changes and carries no information. A correlation of 0.99 between a feature and the answer is
+either a gift or, more often, a leak: a column that secretly contains the answer. Two minutes with these numbers
+catches problems that would otherwise surface weeks later as a mysteriously bad model.
+
+The chain in this lesson: the mean says where the data sits; measuring how far each value sits from the mean leads
+to the variance and standard deviation (and, it turns out, to the loss of the next lesson); multiplying two
+columns' distances from their means leads to correlation; and correlation leads to the question every analyst has
+to ask, "is this cause, or something else?"
+
 </Section>
 
 <Section kind="technical" title="Mean, spread and correlation">
@@ -25,9 +36,22 @@ $$
 \operatorname{SD}(x) = \sqrt{\operatorname{Var}(x)}
 $$
 
+Read the variance formula as a story. First find the center, $\bar x$. Then ask each value "how far are you from
+the center?", which is $x_i - \bar x$. Those distances add up to exactly 0 (values above the mean balance values
+below it), so we square them before averaging (the next lesson uses the same trick for a model's errors). The result is the average
+squared distance from the mean. In fact, the variance **is** the mean squared error of a very lazy model that
+always predicts $\bar x$: for the values 2, 4 and 6, the mean is 4 and the variance is $(4 + 0 + 4) / 3 \approx
+2.67$, the same number the MSE formula gives. Any real model has to beat that number to be worth anything, which
+is why the variance is the natural yardstick for "how much is there to explain?"
+
 The variance is in squared units; the standard deviation is back in the units of the data, so it is the one to
 quote. Dividing by $n - 1$ instead of $n$ gives the *sample* variance, which corrects a small sample's tendency to
 underestimate the spread. NumPy divides by $n$ unless you pass `ddof=1`; pandas divides by $n - 1$ by default.
+
+Why would a small sample underestimate the spread? Because $\bar x$ is computed from the same values, it sits
+exactly in the middle of **them**, closer to them than the true mean of the whole population usually is. So the
+distances to $\bar x$ come out a little too small. Dividing by the slightly smaller $n - 1$ inflates the result
+just enough to compensate. With 1,000 values the difference is negligible; with 5 values it is 25%.
 
 **Pearson correlation** measures how well a straight line describes the relationship between two variables:
 
@@ -35,13 +59,31 @@ $$
 r = \frac{\sum_i (x_i - \bar x)(y_i - \bar y)}{\sqrt{\sum_i (x_i - \bar x)^2}\,\sqrt{\sum_i (y_i - \bar y)^2}}
 $$
 
+Build it from the top. For each day, multiply "how far sales are from their mean" by "how far sunburns are from
+their mean". When both are above average, the product is positive; when both are below, the product is positive
+too (negative times negative). When one is above and the other below, it is negative. So the numerator adds up
+evidence that the two move together (positive) or in opposite directions (negative). The denominator divides by
+both spreads, for the same reason cosine similarity divided by lengths: to remove the units and the sizes, so
+that only the pattern is left. In fact $r$ is exactly the cosine similarity of the two columns after subtracting
+their means.
+
 It runs from $-1$ (a perfect falling line) through 0 (no linear trend) to $+1$ (a perfect rising line), and has
 no units. Two cautions: $r$ sees only straight lines ($y = x^2$ on $-2 \dots 2$ has $r = 0$), and $r$ says nothing
 about cause.
 
+A third caution, because it confuses many people: correlation is not slope. $r$ says how tightly the points hug a
+line, not how steep the line is. A line that rises 1 unit per day and one that rises 100 units per day both have
+$r = 1$ if the points sit exactly on them. Steepness is what linear regression's weight measures, later in the
+course.
+
 **Confounding.** If $Z$ affects both $X$ and $Y$, then $X$ and $Y$ correlate even when neither affects the other.
 One check is to compare like with like: hold $Z$ fixed (look within one season) and see whether the correlation
 survives. Only a controlled experiment, where you set $X$ yourself, shows causation directly.
+
+Why does setting $X$ yourself help? If you randomly choose which days get an ice-cream promotion, the weather
+cannot have chosen them, so season is spread evenly across both groups. Any difference in sunburn between the
+groups must then come from the promotion itself. That idea, randomization breaks the link to every hidden cause,
+is the basis of A/B testing.
 
 </Section>
 
@@ -132,6 +174,17 @@ sunburn" works until the data come from somewhere where the confounder behaves d
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: before modeling, summaries catch data problems. The mean says where values sit;
+measuring each value's distance from it and squaring (because the distances cancel) gives the variance, which is
+the error of always guessing the mean and so the baseline any model must beat; its square root, the standard
+deviation, is back in the data's units. Small samples sit too close to their own mean, so dividing by $n - 1$
+corrects the spread. Multiplying two columns' distances from their means and removing both spreads gives the
+correlation $r$, a unitless score of how tightly the points follow a straight line, which is about tightness, not
+steepness, and never about cause. A confounder can create a correlation on its own, and only splitting by it or
+running a randomized experiment tells cause apart from coincidence.
+
+In short:
 
 - The mean is where values sit; the standard deviation is how far they typically are from it, in the data's units.
 - `ddof=0` divides by $n$ (NumPy's default); `ddof=1` divides by $n - 1$ (pandas' default).

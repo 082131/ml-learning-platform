@@ -16,6 +16,18 @@ feedback you get, sorts almost every ML problem into one of three families.
 Supervised problems come in two kinds. When the label is a category (spam or ham, a species), it is
 **classification**. When the label is a number (a house price, a temperature), it is **regression**.
 
+Why sort problems into families before doing anything else? Because the family decides three practical things at
+once: **what data you must collect** (labels or not), **what the training procedure can aim for** (match the
+labels, find structure, or earn reward), and **how you can tell whether it worked**. That last one is the most
+important difference. In supervised learning there is an answer key, so you can count how often the model is
+right on held-out examples. In unsupervised learning there is no answer key, so "did it work?" becomes a judgment
+a person has to make. In reinforcement learning the feedback is a reward that may arrive long after the action
+that earned it, so the program has to work out which earlier choices deserve the credit.
+
+The chain of this lesson: the same penguin data is first used with labels (supervised: learn to predict the
+species), then with the labels hidden (unsupervised: find groups and see whether they match), and finally we meet
+the family that has no dataset at all (reinforcement). Comparing them on the same data makes the difference concrete.
+
 </Section>
 
 <Section kind="technical" title="The same penguins, with and without labels">
@@ -37,6 +49,12 @@ For a bill of 45.0 mm by 14.5 mm, the squared distance to the Gentoo average is
 $(45.0 - 47.5)^2 + (14.5 - 15.0)^2 \approx 6.5$, far smaller than to Adelie ($\approx 53$) or Chinstrap
 ($\approx 30$), so the prediction is Gentoo. This is called a nearest-centroid classifier.
 
+Why squared distance? It is Pythagoras without the square root: how far apart two points are on the chart. The
+square root is skipped because it never changes which average is closest (a smaller distance always has a smaller
+square), and skipping it saves work. Why does "closest average wins" make sense as a rule? Because each species'
+average is the most typical bill for that species, and a new penguin is most likely the species whose typical bill
+it resembles most.
+
 **Unsupervised (labels hidden).** Now the program sees only the 342 bills. k-means looks for $k$ groups:
 
 1. Pick $k$ starting centers. Here: the penguin closest to the overall average, then repeatedly the penguin
@@ -45,10 +63,22 @@ $(45.0 - 47.5)^2 + (14.5 - 15.0)^2 \approx 6.5$, far smaller than to Adelie ($\a
 3. Move each center to the average of its group.
 4. Repeat steps 2 and 3 until no penguin changes group.
 
+Why alternate those two steps? Each one can only make the groups tighter. Step 2 gives every penguin to its nearest
+center, which can only shrink the total distance from penguins to their centers. Step 3 moves each center to the
+middle of its group, and the average is the point with the smallest total squared distance to the group, so that
+shrinks it again. A number that keeps shrinking and cannot go below 0 must eventually stop changing, which is why
+k-means always finishes. It does not promise the best possible groups, only groups that no single step can improve.
+
 The groups it finds are called clusters. Only afterwards do we look at the species to see how they compare. With
 $k = 3$, one cluster of 141 penguins holds 140 Adelies, but the other two mix Gentoo and Chinstrap penguins:
 k-means groups bills that are close together, and these two species' bill lengths overlap. A cluster is a group,
 not a name; a person has to decide what it means.
+
+This is the clearest way to see the difference between **classification** and **clustering**, two ideas that both
+end with "every penguin is put in a group". Classification has an answer key: the groups are the species we chose
+in advance, and the model is judged by how often it puts penguins in the right one. Clustering has no answer key:
+the groups are whatever patterns are in the measurements, and they may or may not line up with anything we care
+about. Here they partly did (Adelies) and partly did not (Gentoo and Chinstrap mixed).
 
 **Reinforcement.** There is no fixed dataset at all. An agent acts, the environment responds with a new
 situation and a reward, and the agent learns which actions earn the most reward over time.
@@ -151,6 +181,17 @@ Most ML in industry is supervised, and most of this track is too:
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: the first question about any ML problem is what examples and what feedback you have,
+because that decides what data to collect, what training aims for, and how you can check the result. With labels,
+supervised learning learns to predict them (a category means classification, a number means regression), and the
+answer key lets you measure how often it is right; the nearest-centroid model simply picks the species whose
+average bill is closest. Without labels, unsupervised learning finds structure: k-means alternates "assign to the
+nearest center" and "move each center to its group's middle", each step tightening the groups, but the groups it
+finds are patterns, not names, and they only partly matched the species. With rewards instead of a dataset,
+reinforcement learning learns which actions pay off over time.
+
+In short:
 
 - Supervised learning uses labeled examples to predict labels: classification for categories, regression for
   numbers.

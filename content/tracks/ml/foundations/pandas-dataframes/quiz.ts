@@ -97,6 +97,60 @@ export const questions: QuizQuestion[] = [
     explain:
       'Load, filter, split into groups, pick the column, then reduce each group to one number: penguins[penguins["island"] == "Dream"].groupby("species")["body_mass_g"].mean().',
   },
+  {
+    id: 'nan-mean',
+    type: 'numeric',
+    prompt: 'A body_mass_g column holds 4000, NaN, 5000 and NaN. What does .mean() return?',
+    answer: 4500,
+    tolerance: 0,
+    hint: 'pandas skips missing values: it averages only the values that exist.',
+    explain: '(4000 + 5000) / 2 = 4500. No error appears, and .count() would be 2 while len() is 4. The mean describes only the two weighed penguins.',
+  },
+  {
+    id: 'why-not-one-array',
+    type: 'choice',
+    prompt: 'Why does pandas store a table as one array per column instead of one NumPy array for the whole table?',
+    options: [
+      {
+        text: 'Because a NumPy array has one dtype, so mixing species names with measurements would turn every value into text. Per-column arrays let each column keep its own type.',
+        correct: true,
+        explain: 'This is the one-type rule from the NumPy lesson applied to real, mixed tables.',
+      },
+      {
+        text: 'Because NumPy arrays cannot have more than one column.',
+        correct: false,
+        explain: 'NumPy arrays can have any number of columns, as long as all elements share one dtype.',
+      },
+      {
+        text: 'Because pandas is faster than NumPy for arithmetic.',
+        correct: false,
+        explain: 'Column arithmetic in pandas runs on the NumPy arrays underneath, so it is about as fast, not faster.',
+      },
+    ],
+  },
+  {
+    id: 'missing-bias',
+    type: 'choice',
+    prompt:
+      'In a survey table, high earners often leave the income field blank. df["income"].mean() runs without error. What should you conclude?',
+    options: [
+      {
+        text: 'The mean probably underestimates the true average income, because it only covers people who answered, and they are not typical.',
+        correct: true,
+        explain: 'Skipping missing values is silent. When missingness is related to the value itself, the summary of the remaining rows is biased.',
+      },
+      {
+        text: 'The mean is accurate, because pandas handles missing values correctly.',
+        correct: false,
+        explain: 'pandas handles them consistently (it skips them), but that does not make the result representative.',
+      },
+      {
+        text: 'The mean must be NaN, because some values are missing.',
+        correct: false,
+        explain: 'pandas skips NaN by default. NumPy’s np.mean on a raw array with NaN would return nan.',
+      },
+    ],
+  },
 ];
 
 export const heaviestExercise: Exercise = {

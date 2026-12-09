@@ -18,6 +18,17 @@ Training chooses $w_1$, $w_2$ and $b$ so that the probabilities fit the <Term id
 <Term id="gradient-descent">gradient descent</Term> as in the previous lesson, but on a loss made for
 probabilities.
 
+Why not simply use linear regression with labels 0 and 1? Try it in your head: a line keeps rising forever, so a
+penguin with a very long bill would get a "probability" of 1.7, and a very short bill −0.4. Those numbers mean
+nothing. Worse, a few extreme penguins far from the overlap would tilt the whole line, because squared error punishes
+them heavily even though they are classified correctly. The model needs two changes: squash the output into 0 to 1
+(the sigmoid) and judge it with a loss designed for probabilities (log loss). Everything else, the weighted sum and
+gradient descent, stays the same.
+
+The chain of this lesson: weighted sum (a score that can be any number) → sigmoid (turn the score into a
+probability) → threshold (turn the probability into a decision, which draws a boundary line) → log loss (measure
+how good the probabilities are) → gradient (which, surprisingly, comes out as simple as linear regression's).
+
 </Section>
 
 <Section kind="technical" title="Sigmoid, log loss and its gradient">
@@ -41,6 +52,17 @@ $$
 $\sigma(0) = 0.5$, $\sigma(2) = 1 / (1 + 0.1353) = 0.8808$, and $\sigma(-z) = 1 - \sigma(z)$. Because $\sigma$ only
 increases, $p \ge 0.5$ exactly when $z \ge 0$, so the decision boundary is the line $w_1 x_1 + w_2 x_2 + b = 0$.
 
+What does the score $z$ mean on its own? It is the **log-odds**: $z = \log\big(p / (1 - p)\big)$. Odds are the
+betting form of a probability: $p = 0.8$ means odds of 4 to 1. So $z = 0$ means even odds, and each extra 1 in the
+score multiplies the odds by $e \approx 2.72$. At $z = 2$ the odds are $e^2 \approx 7.4$ to 1, which is the 0.88
+above. This explains a common surprise: doubling the score does not double the probability. Going from $z = 2$ to
+$z = 4$ moves $p$ only from 0.88 to 0.98, because near the ends the sigmoid flattens and more evidence buys less
+extra certainty.
+
+Keep the **probability** and the **decision** apart. The model produces $p$; the threshold 0.5 is a separate choice
+you make afterwards. If calling an Adelie a Chinstrap were very costly, you could demand $p \ge 0.9$ instead, and the
+boundary line would shift without retraining anything.
+
 **Loss.** MSE is a poor fit for probabilities (and makes the loss surface non-convex with a sigmoid). The
 <Term id="log-loss">log loss</Term> charges each penguin $-\log$ of the probability the model gave its true species:
 
@@ -55,6 +77,12 @@ $$
 A Chinstrap with $p = 0.9$ costs $-\log 0.9 = 0.1054$; with $p = 0.1$ it costs $-\log 0.1 = 2.3026$. At the start,
 with every weight 0, every $p$ is 0.5 and $L = \log 2 = 0.6931$.
 
+Why the logarithm? Look at what it does to confident mistakes. A Chinstrap given $p = 0.5$ costs 0.69; given $p =
+0.1$ it costs 2.30; given $p = 0.01$ it costs 4.61. The cost explodes as the model becomes confidently wrong, so
+training is pushed hardest to fix the examples it is most sure about and most wrong about. A correct, confident
+answer ($p = 0.99$ for a Chinstrap) costs almost nothing, 0.01. In plain words: log loss rewards honest confidence
+and punishes false certainty.
+
 **Gradient.** With the sigmoid and log loss together, the derivative simplifies to
 
 $$
@@ -67,7 +95,15 @@ $$
 
 where $p - y$ has shape $(165,)$ and $Z^\top (p - y)$ has shape $(2,)$. Batch gradient descent repeats
 $w \leftarrow w - \eta \, \partial L / \partial w$ and $b \leftarrow b - \eta \, \partial L / \partial b$ with
-<Term id="learning-rate">learning rate</Term> $\eta$. The log loss is convex in $(w, b)$, so there are no bad local
+<Term id="learning-rate">learning rate</Term> $\eta$.
+
+Look at how simple that gradient is: each penguin contributes "predicted probability minus true label" times its
+features. That is the same shape as linear regression's gradient, "prediction minus target" times the features. The
+sigmoid and the log loss were chosen to fit together so that their messy derivatives cancel. In plain words, each
+penguin pushes the weights in proportion to how wrong its probability is: a Chinstrap at $p = 0.95$ barely pushes,
+one at $p = 0.2$ pushes hard.
+
+The log loss is convex in $(w, b)$, so there are no bad local
 minima. Unlike linear regression there is no closed-form answer, so an iterative method is always needed.
 
 <Callout kind="simplification">
@@ -214,6 +250,16 @@ Things to try:
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: a straight line gives nonsense "probabilities" outside 0 and 1, so logistic regression
+keeps the weighted-sum score but passes it through the sigmoid. The score is the log-odds, so each unit multiplies the
+odds by about 2.7 and the probability flattens near 0 and 1. A threshold then turns the probability into a decision,
+and since $p = 0.5$ exactly where the score is 0, the boundary is a straight line; moving the threshold moves the line
+without retraining. Log loss judges the probabilities, charging very little for confident right answers and a lot
+for confident wrong ones. Its gradient comes out as "probability minus label, times features", the same shape as
+linear regression's, and gradient descent follows it because no closed form exists.
+
+In short:
 
 - Logistic regression computes a score $z = w \cdot x + b$ and a probability $p = \sigma(z) = 1 / (1 + e^{-z})$.
 - With threshold 0.5, the decision boundary is the line $w \cdot x + b = 0$.

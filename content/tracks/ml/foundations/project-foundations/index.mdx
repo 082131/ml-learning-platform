@@ -10,6 +10,15 @@ This project uses everything in the chapter on one real <Term id="dataset">datas
 work, pandas to load, clean and summarize, and Matplotlib to show what you found. The result is a short write-up
 that a colleague could check line by line, because every number in it comes from code next to it.
 
+Why spend a whole project on looking, before any model? Because what you find here decides what a model can do.
+If a column is mostly missing, a model cannot rely on it. If two species overlap completely on a measurement, no
+model will tell them apart with that measurement alone. If one group has 5 rows and another 150, an average for the
+small group is a guess. Finding these facts now costs minutes; finding them after training costs days.
+
+The flow of the project is the flow of every analysis: **inspect** (what is there?) → **clean for each question**
+(keep every row that can answer it) → **answer with a number and a picture** (and say how many rows each answer used)
+→ **write it up** so someone else can check it.
+
 </Section>
 
 <Section kind="technical" title="The analysis, step by step">
@@ -21,10 +30,20 @@ is missing. Write these down first; they decide everything after.
 `dropna(subset=[...])`, and record how many rows remain. Dropping every row with any missing value throws away
 evidence you could have used.
 
+Here is the difference in numbers. The penguins file has 344 rows. Two penguins have no measurements at all, and
+11 have no recorded sex. A question about body mass needs only the measurement, so it can use 342 rows. Calling
+`dropna()` on everything first would keep only the 333 rows that also have a sex, silently throwing away 9 penguins
+whose body mass was perfectly usable. Clean for the question, not for the whole file.
+
 **3. Answer with a number and a picture.** A <Term id="dataframe">DataFrame</Term> summary such as
 `groupby("species")["body_mass_g"].mean()` gives the number; a plot from the
 [Matplotlib lesson](#/learn/ml/foundations/matplotlib-plotting) shows the spread behind it. Report group sizes next
 to averages.
+
+Why both a number and a picture? The number is precise and easy to compare; the picture shows whether the number
+can be trusted (one hump or two, a few extreme values pulling the average). Why group sizes? Because an average
+from 68 Chinstraps is far steadier than an average from 5 penguins, and a reader cannot tell which they are looking
+at unless you say so.
 
 **4. Write it up.** For each question: the answer in one sentence, the numbers, the plot, and the code. Describe
 correlations as associations: two columns that rise together do not show that one causes the other.
@@ -88,6 +107,15 @@ your own computer, replace the download with `pd.read_csv("penguins.csv")`.
 </Section>
 
 <Section kind="summary">
+
+The chain of this project: what is in the data decides what any model can learn, so you inspect first (size, types,
+missing values). Each question then gets its own cleaning, dropping only the rows missing the columns it needs, so
+no usable evidence is thrown away (342 rows for body mass, not 333). Each answer pairs a number from code with a
+picture that shows whether the number can be trusted, plus the group sizes that say how steady it is. The write-up
+keeps code next to every claim and calls correlations associations, so a colleague can check every step. The next
+chapter builds the math that the models after it will need.
+
+In short:
 
 - Inspect first: shape, types and missing values.
 - Clean per question with `dropna(subset=...)`, and say how many rows each answer uses.

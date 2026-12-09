@@ -15,6 +15,16 @@ A <Term id="slice">slice</Term> takes a run of items out of a list: `letters[1:6
 to but not including 6, every 2nd item". The same notation slices NumPy arrays and pandas tables later in this
 chapter, so it is worth getting exactly right.
 
+Why two containers rather than one? Because they answer different questions. A list answers "what is at position
+3?" and keeps things in order, which is what you want for a sequence of examples, the words of a sentence, or the
+losses of each epoch. A dict answers "what goes with this name?", which is what you want for settings (`"lr"` →
+0.01), counts per word, or a lookup from a word to its number. Picking the container is really picking the
+question you will ask most often.
+
+The chain of this lesson: lists hold values by position, slices pull out runs of positions (and their "stop is not
+included" rule turns out to be what makes clean train/test splits easy), dicts hold values by key, and both are
+labels on shared objects, which leads to one quiet bug worth knowing early.
+
 </Section>
 
 <Section kind="technical" title="Indexes, slices and keys">
@@ -36,12 +46,23 @@ giving `['b', 'd', 'f']`. `letters[-3:]` has start $-3 + 8 = 5$ and a blank stop
 6, 7: `['f', 'g', 'h']`. Python itself reports the resolved bounds with `slice(-3, None).indices(8)`, which is
 `(5, 8, 1)`.
 
+**Why is stop excluded?** It looks odd at first, but it buys three useful properties. The number of items in
+`xs[a:b]` is simply $b - a$ (with step 1): `rows[200:800]` holds 600 rows. A split point $k$ cuts a list into two
+parts with no overlap and no gap: `xs[:k] + xs[k:]` is exactly `xs`. And `xs[:k]` is "the first $k$ items",
+which reads naturally. The second property is the one ML code depends on: `train, test = rows[:800], rows[800:]`
+puts row 800 in the test set only, never in both, so no example is accidentally used for training and testing.
+
 **Changing lists.** Lists can change in place: `scores[1] = 50` replaces an item, `scores.append(61)` adds one
 at the end. Slicing never changes the original list.
 
 **Dicts.** `ages["Grace"] = 85` adds or replaces a key. `"Linus" in ages` checks whether a key exists, and
 `ages.get("Linus", 0)` returns a default instead of raising `KeyError`. `for name, age in ages.items():` loops
 over the pairs, in the order they were added.
+
+Why use a dict for lookups instead of searching a list? To find `"Linus"` in a list of names, Python has to check
+names one by one, so a list of a million names can take a million checks. A dict jumps straight to the key (it
+stores keys by a computed "address", called a hash), so a lookup takes about the same time whether it holds ten
+keys or ten million. That is why a text model's vocabulary, which maps every word to a number, is a dict.
 
 </Section>
 
@@ -144,6 +165,15 @@ Then run lists, dicts and a shared list for real:
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: data comes in many values, and the question you ask decides the container: lists for
+"what is at this position?", dicts for "what goes with this key?" (and fast lookups at any size). Negative positions
+count from the end. Slices pull out runs of positions; because stop is excluded, `xs[a:b]` has $b - a$ items and a
+split at $k$ leaves no overlap and no gap, which is exactly what a clean train/test split needs. Out-of-range slices
+are clipped, while out-of-range indexes and missing keys raise errors (`.get()` gives a default instead). Finally,
+names are labels, so `b = a` shares one list; copy it when you need a separate one.
+
+In short:
 
 - Lists are ordered: positions $0 \dots n-1$, and negative positions count from the end.
 - `xs[start:stop:step]` excludes stop; blanks get defaults and out-of-range bounds are clipped.

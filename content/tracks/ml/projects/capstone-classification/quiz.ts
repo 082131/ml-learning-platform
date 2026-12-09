@@ -71,6 +71,29 @@ export const questions: QuizQuestion[] = [
     explain:
       '41 / 42 = 0.976. One more miss would give 0.952: with this few cases, report an interval as well.',
   },
+  {
+    id: 'chain-change-user',
+    type: 'choice',
+    prompt:
+      'The same model is repurposed from a screening clinic to a second-opinion tool for specialists, who mainly want to avoid unnecessary biopsies. What should change first?',
+    options: [
+      {
+        text: 'The metric and threshold: false alarms now cost more, so precision gains weight and the threshold moves up; tests and the model card must follow.',
+        correct: true,
+        explain: 'The user decides which mistake is worse, which decides the metric, which decides the threshold. Every later link in the chain changes with it.',
+      },
+      {
+        text: 'Nothing; the model and threshold are already validated.',
+        correct: false,
+        explain: 'They were validated for a different use. A threshold is a decision about costs, and the costs changed.',
+      },
+      {
+        text: 'Retrain the model from scratch on the same data.',
+        correct: false,
+        explain: 'The probabilities can stay the same; what changes is how they are turned into decisions and reported.',
+      },
+    ],
+  },
 ];
 
 export const thresholdExercise: Exercise = {

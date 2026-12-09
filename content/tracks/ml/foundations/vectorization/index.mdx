@@ -11,6 +11,17 @@ Sometimes the two arrays do not have the same shape. Subtracting the average of 
 combines a table with a single row. NumPy's <Term id="broadcasting">broadcasting</Term> rule says when that works:
 it stretches the row down the table as if it were repeated, without actually copying it.
 
+Why bother learning a new style instead of writing loops you already understand? Two reasons. **Speed**: real
+datasets have millions of rows, and a loop that takes a second on a thousand rows takes over fifteen minutes on a
+million, while the vectorized version may take a fraction of a second. **Clarity**: `(X - X.mean(axis=0)) /
+X.std(axis=0)` reads almost like the formula for standardizing, so it is easier to check than a nest of loops
+with index variables that can go wrong.
+
+The chain of this lesson: element-wise operations apply one operation to every matching pair; reductions collapse
+an axis into a summary (a mean per column); masks select elements with a true/false array; and broadcasting
+explains what happens when the two shapes differ, which is exactly the situation of "subtract each column's mean
+from the table".
+
 </Section>
 
 <Section kind="technical" title="Element-wise operations and the broadcasting rule">
@@ -22,9 +33,20 @@ work <Term id="element-wise">element by element</Term> and return an array of th
 **Reductions.** `X.sum()`, `X.mean()`, `X.max()` and `X.std()` reduce an array to a number. With `axis=0` they
 reduce down the rows, so `X.mean(axis=0)` of a table of shape $(n, d)$ has shape $(d,)$: one mean per column.
 
+The `axis` argument confuses almost everyone at first, because `axis=0` sounds like "rows" yet gives one result
+per **column**. The trick is to read it as "the axis that gets collapsed". `axis=0` collapses the rows: it travels
+down each column, combining all the examples, and that axis disappears from the shape, $(n, d) \to (d,)$. `axis=1`
+collapses the columns: it travels across each row, combining all the features of one example, $(n, d) \to (n,)$.
+In ML you usually want `axis=0` (a statistic per feature, across examples).
+
 **Masks.** A comparison such as `P > 10` gives an array of `True` and `False`, a
 <Term id="boolean-mask">boolean mask</Term>. `P[P > 10]` keeps the elements where the mask is True, and
 `(P > 10).sum()` counts them.
+
+Why does summing True and False count anything? Because NumPy treats `True` as 1 and `False` as 0 in arithmetic. So
+the sum of a mask is the number of Trues, and the **mean** of a mask is the fraction of Trues. That is how one
+line, `(pred == y).mean()`, computes a model's accuracy: compare every prediction with its label, then take the
+fraction that matched.
 
 **Broadcasting.** To combine arrays of different shapes, NumPy:
 
@@ -37,6 +59,12 @@ reduce down the rows, so `X.mean(axis=0)` of a table of shape $(n, d)$ has shape
 matches $2$, and the mean has no first axis, so it counts as $1$ and is stretched to $3$. The result has shape
 $(3, 2)$, and every row has the column means subtracted. With a shape of $(3,)$ instead, the last axes would be
 $2$ and $3$: an error.
+
+Why line up from the right, not the left? Because in a feature table the last axis is the features, and the most
+common thing you want to combine with a table is one value per feature (a mean, a scale, a weight). Lining up from
+the right makes exactly that case work with no extra effort. The price is that "one value per row" does not line up
+automatically; you have to give it shape $(n, 1)$ so that its size-1 axis sits under the features and gets
+stretched. The first common mistake below is exactly this.
 
 **Why it is faster.** A Python loop runs every step through the interpreter, which looks up types and creates a
 new Python object for every number. A NumPy operation runs one compiled loop over numbers stored side by side.
@@ -141,6 +169,15 @@ Run, and they change with your device and from run to run.
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: loops are slow and hard to read on big data, so we describe whole-array operations and let
+NumPy run the loop in compiled code. Element-wise operations pair matching elements; reductions collapse the axis you
+name (`axis=0` collapses rows and gives one result per column); masks are arrays of True and False that select
+elements, and since True counts as 1, their mean is a fraction, which is how accuracy is computed. When shapes
+differ, broadcasting lines them up from the right and stretches size-1 axes, which makes "one value per feature"
+work automatically and "one value per row" work once you reshape it into a column.
+
+In short:
 
 - Vectorized code applies one operation to whole arrays; the loop runs in compiled code.
 - Reductions take `axis=`: `axis=0` gives one result per column.

@@ -95,6 +95,59 @@ export const questions: QuizQuestion[] = [
     explain:
       'softmax(Q Kᵀ / √d_k + mask) V: the mask must come before the softmax so masked entries get weight 0.',
   },
+  {
+    id: 'quadratic-cost',
+    type: 'numeric',
+    prompt: 'One attention head on a 2,000-token sequence computes how many query-key scores?',
+    answer: 4000000,
+    tolerance: 0,
+    hint: 'There is one score for every (query, key) pair.',
+    explain: '2,000 · 2,000 = 4,000,000. Doubling the length to 4,000 would quadruple it to 16 million, which is why long contexts are expensive.',
+  },
+  {
+    id: 'softmax-shift',
+    type: 'choice',
+    prompt: 'You add 5 to every score in one row before the softmax. What happens to that row’s attention weights?',
+    options: [
+      {
+        text: 'Nothing: every exponential is multiplied by e⁵, and dividing by the sum cancels it. Only differences between scores matter.',
+        correct: true,
+        explain: 'This is the same fact that makes subtracting the maximum safe. Softmax cares about how scores compare, not their absolute level.',
+      },
+      {
+        text: 'Every weight grows, so the row sums to more than 1.',
+        correct: false,
+        explain: 'Softmax always divides by the total, so the row sums to 1 whatever you add.',
+      },
+      {
+        text: 'The largest score gets even more weight.',
+        correct: false,
+        explain: 'That happens when you multiply scores (for example by a larger W_q), not when you add the same amount to all of them.',
+      },
+    ],
+  },
+  {
+    id: 'why-separate-qk',
+    type: 'choice',
+    prompt: 'Why compute separate queries and keys instead of scoring tokens by the dot product of their raw embeddings?',
+    options: [
+      {
+        text: 'What a token is looking for differs from what it offers; separate projections let "sat" seek a subject strongly without the subject seeking "sat" equally.',
+        correct: true,
+        explain: 'With raw embeddings, score(i, j) would always equal score(j, i). Separate W_q and W_k make attention one-directional where needed.',
+      },
+      {
+        text: 'Because raw embeddings cannot be multiplied.',
+        correct: false,
+        explain: 'They can; the problem is that the result would be symmetric and fixed by meaning alone.',
+      },
+      {
+        text: 'Queries and keys are only needed when the causal mask is on.',
+        correct: false,
+        explain: 'Every attention layer uses them, masked or not.',
+      },
+    ],
+  },
 ];
 
 export const softmaxExercise: Exercise = {

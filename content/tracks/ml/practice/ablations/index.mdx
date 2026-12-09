@@ -14,6 +14,17 @@ Both are controlled comparisons, and both have the same trap: the score moves a 
 <Term id="random-seed">seed</Term> of the split. A difference smaller than that movement is not a finding. So the
 first thing an ablation measures is its own noise.
 
+Why retrain without a part, instead of just reading the model's weights? Because weights can mislead. If two features
+carry similar information, the model may split the credit between them unevenly, or even give one a large positive
+weight and the other a large negative one; the numbers then say little about how much each one actually helps. And for
+parts that are not single features at all (a data-cleaning step, a layer, an augmentation), there is no weight to read.
+An ablation asks the question directly: "how much worse does the model get without this?"
+
+Keep the two tools apart. **Error slices** look at one trained model and ask **where** it is wrong (which kinds of
+examples). **Ablations** compare several trained models and ask **why** it is right (which parts contribute). Slices
+suggest what might be missing; ablations confirm what is pulling its weight. They often work together, as the region
+example below shows: removing region makes the rural slice stand out.
+
 </Section>
 
 <Section kind="technical" title="Leave-one-out ablation with a noise floor">
@@ -58,6 +69,12 @@ With all five components and 5 seeds the program prints:
 
 The ranking follows the true rule: distance varies by up to 36 minutes across the data, while stops, region and
 rain each add at most 7 to 9. order_id does nothing, and the ablation says so.
+
+One trap is worth knowing before you trust leave-one-out on real data: **redundant features**. Suppose the data had both
+distance in km and distance in miles. Removing either one alone changes nothing, because the other still carries the
+same information, so both look "within noise", yet removing both would be a disaster. Leave-one-out measures what each
+part adds **on top of all the others**, not what it is worth alone. When two parts look useless individually, try
+removing them together.
 
 **Error slices.** For seed 0, the baseline's validation errors grouped by region give MAE 2.303 (city, 14
 deliveries), 2.062 (suburb, 17) and 1.982 (rural, 19): no slice stands out. Leave region out of the baseline and
@@ -183,6 +200,15 @@ Things to try:
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: one average score hides where a model fails and what makes it work. Error slices split the
+validation errors by something known about each example, and a slice with a much larger error points at missing
+information. Ablations retrain without one part, with everything else held fixed including the seeds, and measure how
+much the error rises; that is more trustworthy than reading weights, which can split credit between similar features.
+Every comparison is judged against the seed-to-seed spread, so small differences are not findings. Leave-one-out
+measures what a part adds on top of the rest, so redundant parts can each look useless until removed together.
+
+In short:
 
 - Error analysis groups validation errors into slices; a slice with a much larger error points at missing
   information there.

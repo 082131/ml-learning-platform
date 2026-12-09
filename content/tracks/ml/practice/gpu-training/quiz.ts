@@ -105,6 +105,59 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'states-1b',
+    type: 'numeric',
+    prompt: 'A model has 1 billion parameters and is trained with AdamW in the usual float32 states. How many GB do the parameter states alone take?',
+    answer: 16,
+    tolerance: 0,
+    hint: 'Weight, gradient and Adam’s two moment estimates: 4 numbers of 4 bytes each, per parameter.',
+    explain: '1e9 · 16 bytes = 16 GB, before any activations. That is why a 16 GB GPU cannot train a 1B-parameter model this way at all.',
+  },
+  {
+    id: 'batch-doubles',
+    type: 'choice',
+    prompt: 'You double the batch size. What happens to the memory for parameter states and for activations?',
+    options: [
+      {
+        text: 'States stay the same; activations roughly double.',
+        correct: true,
+        explain: 'States depend only on the number of parameters. Activations are stored per example for the backward pass, so they grow with the batch.',
+      },
+      {
+        text: 'Both double.',
+        correct: false,
+        explain: 'Every example shares the same weights, gradients and Adam states, so those do not grow with the batch.',
+      },
+      {
+        text: 'Neither changes, because the model is the same.',
+        correct: false,
+        explain: 'The backward pass needs each example’s forward values, so activation memory scales with the batch.',
+      },
+    ],
+  },
+  {
+    id: 'why-backward-twice',
+    type: 'choice',
+    prompt: 'Why does the backward pass cost about twice as many operations as the forward pass?',
+    options: [
+      {
+        text: 'Each layer needs two matrix products backward: one for its weight gradient (A_prev.T @ dZ) and one for the gradient passed to the previous layer (dZ @ W.T).',
+        correct: true,
+        explain: 'The forward pass does one product per layer; the backward pass does two of similar size. So 2 + 4 = 6 operations per parameter per token.',
+      },
+      {
+        text: 'Because the backward pass runs every layer twice.',
+        correct: false,
+        explain: 'It visits each layer once, but does two products there.',
+      },
+      {
+        text: 'Because gradients are stored in double precision.',
+        correct: false,
+        explain: 'Precision affects speed per operation, not the number of operations.',
+      },
+    ],
+  },
 ];
 
 export const maxBatchExercise: Exercise = {

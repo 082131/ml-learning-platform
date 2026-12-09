@@ -3,6 +3,13 @@ import { questions, vectorExercise } from './quiz';
 
 <Section kind="intuition" title="Directions on a map">
 
+Start with the problem vectors solve. A machine learning model is, underneath, a calculator: it can only add and
+multiply numbers. It cannot look at a house, a photo or a sentence. So before any learning can happen, every
+example has to be turned into numbers, and those numbers have to arrive in a fixed, agreed order so the model
+knows which number means what. The tool for "several numbers that belong together, in a fixed order" is the
+vector. That is why this is the first lesson of the math chapter: everything later (dot products, matrices,
+gradients, neural networks) is arithmetic on vectors.
+
 "Walk 3 blocks east and 1 block north" is a single instruction made of two numbers. The order matters (east
 first, then north), and together they describe a move with a direction and a length. That pair is a
 <Term id="vector">vector</Term>: an ordered list of numbers. A plain single number, such as a temperature or a
@@ -15,6 +22,15 @@ are the two operations everything else in linear algebra is built from.
 In machine learning, a vector usually describes one example. A house becomes [area, rooms, age]; an image becomes
 its pixel values in a long row. Each number is a <Term id="feature">feature</Term>, and its position says which
 feature it is.
+
+The position is not a detail. The vectors [120, 3, 10] and [3, 120, 10] contain the same three numbers, but if
+the agreed order is [area, rooms, age], the first is a 120 m² house with 3 rooms and the second is a 3 m² house
+with 120 rooms. A vector is the numbers **and** their order, which is why the next lessons keep checking that two
+vectors "use the same features in the same order" before combining them.
+
+So the big picture of this lesson is a short chain: we turn an example into an ordered list of numbers (a
+vector), we learn the two basic moves you can make with such lists (add them, scale them), and we see that those
+two moves are exactly what a model does when it learns.
 
 </Section>
 
@@ -33,6 +49,10 @@ $$
 u + v = (u_0 + v_0, \; u_1 + v_1) \qquad (3, 1) + (1, 2) = (3 + 1, \; 1 + 2) = (4, 3)
 $$
 
+Why would you want to add vectors? Because it is how "combine two effects" is written in numbers. Two moves on a
+map combine into one move. In ML, when a model nudges its settings once because of one example and again because
+of another, the total nudge is the sum of the two nudge vectors.
+
 Both vectors must have the same number of components. Geometrically, put the tail of $v$ at the tip of $u$: the
 sum is the arrow from the origin to where $v$ now ends.
 
@@ -45,8 +65,29 @@ $$
 The arrow stays on the same line through the origin. $|k| > 1$ stretches it, $|k| < 1$ shrinks it, a negative
 $k$ flips it to point the other way, and $k = 0$ gives the zero vector $(0, 0)$.
 
+Why scale? Because it is how "the same direction, but more or less of it" is written. The direction says which
+way to move; the scalar says how far.
+
 Subtraction is addition of a flipped vector: $u - v = u + (-1)\,v$, the arrow from the tip of $v$ to the tip
-of $u$.
+of $u$. Read it as "how do I get from $v$ to $u$?", which is why the difference of two vectors measures how far
+apart they are (you will use this for distances and errors later).
+
+### Where the two operations meet: one learning step
+
+These two operations are not just warm-up arithmetic. They are, literally, how a model learns. A model's settings
+(its weights) are a vector $w$. Training computes a second vector $g$, the gradient, which points in the direction
+that would make the error grow fastest (you will meet it properly in
+[Loss, gradient descent, learning rate](#/learn/ml/math/loss-optimization)). One learning step is
+
+$$
+w_{\text{new}} = w - \eta \, g
+$$
+
+Read it from the inside out. $\eta$ (the learning rate, a scalar such as 0.1) **scales** $g$ to decide how big the
+step is. The minus sign flips it, because we want the error to shrink, not grow. Then we **add** the result to the
+current weights. With $w = (2, 1)$, $g = (4, -2)$ and $\eta = 0.1$: the scaled step is $0.1 \cdot (4, -2) =
+(0.4, -0.2)$, and $w_{\text{new}} = (2 - 0.4, \; 1 - (-0.2)) = (1.6, 1.2)$. Every training run you will ever see is
+this line repeated thousands of times.
 
 <Callout kind="simplification">
   Here a vector is a list of numbers with an arrow picture. Mathematics defines vectors more generally (anything
@@ -146,6 +187,16 @@ such vectors are.
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: a model can only do arithmetic, so each example becomes a vector, an ordered list of
+numbers where the position says which feature each number is. Because the order carries meaning, two vectors can
+only be combined when they have the same length and the same feature order. The two moves you can make are adding
+(combine two effects component by component) and scaling (keep the direction, change how much). Together they
+form the learning step $w - \eta\,g$: scale the gradient by the learning rate, flip it, add it to the weights. A
+2-D vector is an arrow you can draw, and the same arithmetic works unchanged with hundreds of components you
+cannot draw. In code, only NumPy arrays behave like vectors; plain lists join and repeat instead.
+
+In short:
 
 - A scalar is one number; a vector is an ordered list of numbers, shape $(n,)$ in NumPy.
 - A 2-D vector is an arrow from the origin to the point given by its components.

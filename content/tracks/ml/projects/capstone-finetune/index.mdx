@@ -11,6 +11,16 @@ Often, but not always, and never for free. This capstone asks you to measure bot
 transformer adds over a strong, cheap baseline, what it costs in time and memory, and which reviews both models
 still get wrong.
 
+Why does starting from a pretrained model work so well? The pretrained network has already learned, from billions of
+words, what words mean and how sentences fit together: its embeddings and attention layers already encode "not good" as
+different from "good". Sentiment only needs a thin layer on top that reads that existing understanding, plus small
+adjustments to the rest. That is also why the learning rate must be small: large steps would overwrite the general
+knowledge that makes fine-tuning worthwhile.
+
+The flow of the capstone: build the cheap baseline first (the bar to clear) → smoke-test the fine-tuning pipeline on a
+tiny model → fine-tune on the same data split → compare with an interval, not a single number → weigh the gain against
+the measured cost → read the confident mistakes to see what neither model understands.
+
 </Section>
 
 <Section kind="technical" title="What you will build">
@@ -104,6 +114,14 @@ Tick each milestone when it is done; your progress is saved in this browser.
 </Section>
 
 <Section kind="summary">
+
+The chain of this capstone: a pretrained model already understands language, so fine-tuning only adds a small random
+head and nudges everything else with a small learning rate. Whether that is worth it is an empirical question, answered by
+comparing against a cheap TF-IDF baseline on identical data, with a bootstrap interval for the difference and the
+measured training and inference cost next to it. A tiny-model smoke test catches pipeline errors cheaply, and grouping
+the confident mistakes shows what to improve next.
+
+In short:
 
 - Fine-tuning adapts a pretrained model with a small learning rate; only the classification head starts random.
 - Compare against a cheap baseline on identical data, with an interval, and report measured cost.

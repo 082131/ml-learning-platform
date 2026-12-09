@@ -124,6 +124,73 @@ export const questions: QuizQuestion[] = [
     explain:
       'That is the greedy CART search: try every candidate, keep the best one, then recurse until a node is pure or max_depth is reached.',
   },
+  {
+    id: 'tree-scaling',
+    type: 'choice',
+    prompt: 'You convert flipper length from millimetres to centimetres before training a decision tree. What changes?',
+    options: [
+      {
+        text: 'Only the threshold numbers (202.5 mm becomes 20.25 cm); the same penguins go left and right, so predictions are identical.',
+        correct: true,
+        explain: 'A split only asks whether a value is below a cut-off, which depends on order, not scale. That is why trees need no standardizing, unlike gradient-descent models.',
+      },
+      {
+        text: 'The tree now prefers bill length, because flipper values became smaller.',
+        correct: false,
+        explain: 'Gini depends on which penguins end up on each side, not on the size of the numbers.',
+      },
+      {
+        text: 'The tree must be retrained with a smaller learning rate.',
+        correct: false,
+        explain: 'Trees are grown by searching thresholds, not by gradient steps, so there is no learning rate to adjust.',
+      },
+    ],
+  },
+  {
+    id: 'identical-forest',
+    type: 'choice',
+    prompt:
+      'You build a "forest" of 25 trees, but every tree trains on all rows (no bootstrap) and tries all features at every split. How does it compare with one tree?',
+    options: [
+      {
+        text: 'It predicts exactly like one tree: all 25 trees are identical, so their votes always agree and nothing cancels.',
+        correct: true,
+        explain: 'Voting only helps when the trees make different mistakes. The randomness in a real forest exists to create that difference.',
+      },
+      {
+        text: 'It is 25 times more accurate.',
+        correct: false,
+        explain: 'Copies of the same model add no information.',
+      },
+      {
+        text: 'It is worse, because 25 trees overfit more than one.',
+        correct: false,
+        explain: 'It is neither better nor worse; it is the same model computed 25 times.',
+      },
+    ],
+  },
+  {
+    id: 'forest-vs-boost',
+    type: 'choice',
+    prompt: 'Which description matches random forests and gradient boosting?',
+    options: [
+      {
+        text: 'Forest: deep trees built independently and averaged, to calm their jumpiness. Boosting: small trees built in sequence, each fitting what is still wrong, to sharpen a crude model.',
+        correct: true,
+        explain: 'Both are ensembles of trees, but forests reduce the variance of flexible trees while boosting reduces the bias of simple ones.',
+      },
+      {
+        text: 'Both build trees one after another, each correcting the last.',
+        correct: false,
+        explain: 'Only boosting is sequential. Forest trees never see each other.',
+      },
+      {
+        text: 'Forest: small stumps. Boosting: full-depth trees.',
+        correct: false,
+        explain: 'It is the other way round: forests grow full trees, boosting typically adds shallow ones.',
+      },
+    ],
+  },
 ];
 
 export const giniExercise: Exercise = {

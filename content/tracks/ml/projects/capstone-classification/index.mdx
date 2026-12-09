@@ -12,6 +12,12 @@ In this capstone you build that system for a small, clean medical dataset. The m
 logistic regression already scores 0.991 validation accuracy. The work is in making each decision on purpose,
 recording it, and proving the result can be reproduced.
 
+The decisions form one chain, and it helps to see it before starting: **who uses the output** (a screening clinic) →
+**which mistake is worse** (a missed malignant case) → **which metric reflects that** (recall on the malignant class, at
+an acceptable precision) → **which threshold reaches it** (chosen on validation data) → **which tests protect it** (a test
+that fails if recall drops below the target) → **what the report must say** (the metric, its interval, the threshold and
+how to reproduce it). Change an early link, such as who uses the output, and every later link changes with it.
+
 </Section>
 
 <Section kind="technical" title="What you will build">
@@ -105,6 +111,14 @@ Tick each milestone when it is done; your progress is saved in this browser.
 </Section>
 
 <Section kind="summary">
+
+The chain of this capstone: the user and the cost of each mistake decide the metric, the metric decides the threshold,
+the threshold is written into tests, and the report explains every number. Accuracy hides the malignant class, so the
+system targets a stated recall and picks the highest threshold that reaches it on validation data. Every choice uses
+training and validation rows, the test set is used once, every run is tracked, and the model card states limits and
+how to reproduce the result.
+
+In short:
 
 - A system is a chain of decisions: metric, threshold, tests and report must agree with each other.
 - Accuracy hides the class you care about; choose recall at a stated precision for the malignant class.

@@ -35,6 +35,54 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'which-examples-move-w',
+    type: 'choice',
+    prompt:
+      'In fit_line, ∂L/∂w = (2/n)·Σ eᵢ·xᵢ. Which examples have the most influence on how w changes in one step?',
+    options: [
+      {
+        text: 'Examples with both a large error and a large x.',
+        correct: true,
+        explain:
+          'Each example contributes eᵢ·xᵢ. A large error says the line is wrong there, and a large x says changing the slope moves the prediction a lot there. Both are needed for a big push.',
+      },
+      {
+        text: 'Examples with a large error, whatever their x.',
+        correct: false,
+        explain: 'An example at x = 0 contributes nothing to ∂L/∂w, however wrong it is: tilting the line does not move a prediction at x = 0. It only affects b.',
+      },
+      {
+        text: 'All examples equally, because the gradient is an average.',
+        correct: false,
+        explain: 'The average is over the products eᵢ·xᵢ, which differ from example to example.',
+      },
+    ],
+  },
+  {
+    id: 'stale-gradient',
+    type: 'choice',
+    prompt:
+      'A classmate updates w, then computes ∂L/∂b using the new w. Their line still ends up close to w = 1.8, b = 0.8. Is the code correct?',
+    options: [
+      {
+        text: 'No. It is a different algorithm that happens to converge here; it will not match the lesson’s step-by-step numbers, and a test comparing intermediate steps would catch it.',
+        correct: true,
+        explain:
+          'Gradient descent uses the gradient at one point for all parameters. Mixing old and new points changes every step after the first, even if the end point is similar.',
+      },
+      {
+        text: 'Yes. Ending near the right answer proves the code is right.',
+        correct: false,
+        explain: 'Many wrong programs still roughly converge. That is why the project also checks exact numbers after a fixed number of steps.',
+      },
+      {
+        text: 'No, because using the new w makes the loss go up every step.',
+        correct: false,
+        explain: 'It usually still goes down; the bug is quiet, which is what makes it dangerous.',
+      },
+    ],
+  },
 ];
 
 export const matmulProjectExercise: Exercise = {

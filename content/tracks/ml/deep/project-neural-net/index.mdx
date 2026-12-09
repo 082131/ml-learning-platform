@@ -11,6 +11,16 @@ loss curves, a validation set, and a careful look at the mistakes.
 You build it twice. In NumPy you write every line, including the backward pass, and check it. In
 <Term id="pytorch">PyTorch</Term> you write the same model the way practitioners do, and compare.
 
+Why build it twice? Because each version checks the other. The NumPy version proves you understand every step: if your
+hand-written gradients pass a gradient check and the loss falls, you know exactly what the network does. The PyTorch
+version is how you will work from now on. When both reach similar losses from similar settings, you know the framework
+is doing what you think it is doing, and when they disagree, the difference points at a misunderstanding worth finding.
+
+There is also a new kind of judgement in this project. On two moons, every mistake cost the same. Here they do not: a
+malignant tumour called benign (a missed cancer) is far worse than a benign tumour called malignant (a false alarm that
+leads to more tests). A single accuracy number treats both as equal, which is why the brief asks for the confusion
+matrix and a look at each mistake, not just a score.
+
 </Section>
 
 <Section kind="technical" title="What to build">
@@ -36,6 +46,11 @@ epoch and keep the weights from the epoch with the lowest validation loss
 **The three splits have three jobs.** Training rows set the weights. Validation rows choose the learning rate,
 batch size and epoch. Test rows are used once, at the end, to estimate how the chosen model does on new
 tumours. Choosing anything with the test set makes its score optimistic.
+
+**Know the baseline first.** 357 of the 569 samples are benign, so a "model" that always answers benign is right
+$357 / 569 \approx 62.7\%$ of the time while missing every single malignant case. Any accuracy you report means
+something only next to that number, and the confusion matrix shows whether the gain over it comes from actually finding
+malignant cases.
 
 <Callout kind="simplification">
   This is a learning exercise, not a medical tool. 569 rows from one source say little about other hospitals,
@@ -108,6 +123,15 @@ Check your understanding before you write the report.
 </Section>
 
 <Section kind="summary">
+
+The chain of this project: the same small network that learned toy data now meets 30 real measurements, so you rely on
+loss curves, a validation set and the mistakes instead of pictures. Splits get three jobs (fit, choose, report), and every
+statistic, scaling included, comes from training rows only. Training uses shuffled mini-batches with early stopping at
+the best validation epoch. Building in NumPy proves understanding, building in PyTorch matches practice, and comparing the
+two checks both. Because a missed malignant case costs far more than a false alarm, and because always answering benign
+already scores 62.7%, the result is read through the confusion matrix and the individual errors, not accuracy alone.
+
+In short:
 
 - Split into training, validation and test; compute every statistic, including scaling, on training rows only.
 - Choose settings with validation loss and keep the best epoch; touch the test set once.

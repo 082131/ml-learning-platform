@@ -101,6 +101,51 @@ export const questions: QuizQuestion[] = [
     ],
     explain: 'Noise first, then where it fails, then one controlled change at a time.',
   },
+  {
+    id: 'redundant-features',
+    type: 'choice',
+    prompt:
+      'A model uses distance_km and distance_miles (the same information in two units). In a leave-one-out ablation, both show a change "within noise". What is the right conclusion?',
+    options: [
+      {
+        text: 'Each is redundant given the other, not useless: removing both together would likely hurt badly, so ablate them as a pair.',
+        correct: true,
+        explain: 'Leave-one-out measures what a part adds on top of everything else. When two parts carry the same signal, each covers for the other.',
+      },
+      {
+        text: 'Distance does not matter for delivery time.',
+        correct: false,
+        explain: 'Distance was never removed; the other copy kept carrying it.',
+      },
+      {
+        text: 'Both features can be deleted safely.',
+        correct: false,
+        explain: 'Deleting one is safe; deleting both removes the information entirely.',
+      },
+    ],
+  },
+  {
+    id: 'slice-vs-ablation',
+    type: 'choice',
+    prompt: 'Which question does an error slice answer, and which does an ablation answer?',
+    options: [
+      {
+        text: 'A slice: on which kinds of examples is this model wrong? An ablation: how much does each part contribute, measured by retraining without it?',
+        correct: true,
+        explain: 'Slices look inside one model’s errors; ablations compare models. Slices suggest what is missing, ablations confirm what helps.',
+      },
+      {
+        text: 'Both measure feature importance from the model’s weights.',
+        correct: false,
+        explain: 'Neither reads weights. Slices group errors; ablations retrain.',
+      },
+      {
+        text: 'A slice removes a feature; an ablation splits the data by region.',
+        correct: false,
+        explain: 'That is the other way round.',
+      },
+    ],
+  },
 ];
 
 export const ablateExercise: Exercise = {

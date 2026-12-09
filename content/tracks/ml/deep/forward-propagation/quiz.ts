@@ -77,6 +77,60 @@ export const questions: QuizQuestion[] = [
     explain:
       'Each layer computes its weighted sums, then its activation; the output of one layer is the input of the next.',
   },
+  {
+    id: 'param-count-451',
+    type: 'numeric',
+    prompt: 'How many parameters (weights plus biases) does a 4-5-2 network of dense layers have?',
+    answer: 37,
+    tolerance: 0,
+    hint: 'Layer 1: a (4, 5) weight matrix and 5 biases. Layer 2: a (5, 2) matrix and 2 biases.',
+    explain: '4·5 + 5 + 5·2 + 2 = 20 + 5 + 10 + 2 = 37. The batch size never appears: every example shares the same weights.',
+  },
+  {
+    id: 'hidden-unit-meaning',
+    type: 'choice',
+    prompt:
+      'In the XOR network, hidden unit 1 computes z = 2x₀ + 2x₁ − 3 for inputs that are 0 or 1. What is it detecting?',
+    options: [
+      {
+        text: 'Whether both inputs are 1: z is positive only for (1, 1), where it equals 1.',
+        correct: true,
+        explain: 'For one input at 1, z = −1; for none, z = −3. Combined with unit 0 ("at least one"), the output can express "at least one but not both".',
+      },
+      {
+        text: 'Whether at least one input is 1.',
+        correct: false,
+        explain: 'That is unit 0, whose bias of −1 lets a single 1 push z above 0. Unit 1’s bias of −3 needs both.',
+      },
+      {
+        text: 'Nothing on its own; hidden units have no meaning.',
+        correct: false,
+        explain: 'In trained networks meanings are often hard to read, but here the weights were chosen so each unit answers a clear sub-question.',
+      },
+    ],
+  },
+  {
+    id: 'why-one-line-fails',
+    type: 'choice',
+    prompt: 'Why can a single neuron not output high values for (0, 1) and (1, 0) but low for (0, 0) and (1, 1)?',
+    options: [
+      {
+        text: 'A single neuron’s decision is one straight line through the input plane, and the two "high" corners are diagonally opposite, so no line separates them from the other two.',
+        correct: true,
+        explain: 'This is why a hidden layer is needed: it answers sub-questions that each are separable by a line, and the output combines them.',
+      },
+      {
+        text: 'Because it would need a larger learning rate.',
+        correct: false,
+        explain: 'No setting of weights works, so no amount of training can find one.',
+      },
+      {
+        text: 'Because the inputs are only 0 and 1.',
+        correct: false,
+        explain: 'The problem is the arrangement of the classes, not the input values.',
+      },
+    ],
+  },
 ];
 
 export const denseExercise: Exercise = {

@@ -11,6 +11,16 @@ In this capstone you build both over a real document collection, the Python stan
 the questions and answers you evaluate them with, and find out which kinds of questions each one gets wrong. The
 evaluation set you build is as much a result as the search system.
 
+Why build both kinds of search? Because their failures are opposite, so each covers the other's weak spot. Keyword search
+(BM25) is excellent when the query shares rare, exact words with the answer ("`hashlib` sha256") and helpless when it
+does not ("check a download was not corrupted"). Embedding search, built on the embeddings and attention of the deep
+learning chapter, matches meaning across different words but can blur exact names and rare terms. Measuring both on the
+same questions, grouped by type, shows where each one wins, and a simple fusion of the two often beats either alone.
+
+The flow: split documents into passages → index them for BM25 and for embeddings → write realistic questions with
+labelled answers, and freeze a test part → measure recall@k and MRR per query type → read the failures and name their
+causes.
+
 </Section>
 
 <Section kind="technical" title="What you will build">
@@ -102,6 +112,14 @@ Tick each milestone when it is done; your progress is saved in this browser.
 </Section>
 
 <Section kind="summary">
+
+The chain of this capstone: keyword search matches exact words and fails on paraphrases, embedding search matches meaning
+and can blur exact names, so both are built and measured on the same questions. The evaluation set, realistic and
+paraphrased queries with careful labels and a frozen test part, is what makes the comparison honest. Recall@k and MRR per
+query type, with the number of queries, show where each method wins, fusion combines them, and the named causes of the
+remaining failures say what to build next.
+
+In short:
 
 - Keyword search (BM25) matches words; embedding search matches meaning; fusion often combines their strengths.
 - Build the evaluation set with realistic, paraphrased queries, label it carefully, and freeze a test part.

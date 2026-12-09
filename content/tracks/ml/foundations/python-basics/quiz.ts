@@ -82,6 +82,61 @@ export const questions: QuizQuestion[] = [
     explain:
       "Each line uses the name the line before it created, and a name must be assigned before it is used. Running print first would raise NameError: name 'text' is not defined.",
   },
+  {
+    id: 'text-numbers',
+    type: 'choice',
+    prompt:
+      'A CSV reader gives you a = "3" and b = "4" (strings, not numbers). What does a + b give, and why is that dangerous in data code?',
+    options: [
+      {
+        text: '"34": + joins strings, so no error appears and the wrong value flows on silently.',
+        correct: true,
+        explain:
+          'The type decides what + means. Numbers stored as text "add" by gluing, which is why you check types (or convert with int() / float()) right after loading data.',
+      },
+      {
+        text: '7, because Python sees that both strings contain digits.',
+        correct: false,
+        explain: 'Python never looks inside a string to guess a number. It only looks at the type, str.',
+      },
+      {
+        text: 'A TypeError, because strings cannot be added.',
+        correct: false,
+        explain: 'Two strings can be joined with +. The TypeError only happens when you mix a string and a number.',
+      },
+    ],
+  },
+  {
+    id: 'batches-leftover',
+    type: 'numeric',
+    prompt: 'You have 103 examples and a batch size of 10. How many examples are in the last, partial batch? (Use the operator that gives it.)',
+    answer: 3,
+    tolerance: 0,
+    hint: '103 // 10 counts full batches; the remainder operator gives what is left.',
+    explain: '103 % 10 is 3: ten full batches of 10 use 100 examples, and 3 are left over.',
+  },
+  {
+    id: 'right-side-first',
+    type: 'choice',
+    prompt: 'After w = 4 and then w = w * 2 - 1, what is w, and in what order did Python work it out?',
+    options: [
+      {
+        text: '7: it first computed 4 * 2 − 1 using the old w, then moved the label w to the result.',
+        correct: true,
+        explain: 'Assignment always evaluates the right-hand side completely before naming the result. That is what makes update lines like weights = weights − lr * grad work.',
+      },
+      {
+        text: 'It raises an error, because w cannot equal w * 2 − 1.',
+        correct: false,
+        explain: '= is not an equation. It is an instruction: compute, then name.',
+      },
+      {
+        text: '4: assignment cannot change a variable that already exists.',
+        correct: false,
+        explain: 'Assigning again simply moves the label to the new value.',
+      },
+    ],
+  },
 ];
 
 export const receiptExercise: Exercise = {

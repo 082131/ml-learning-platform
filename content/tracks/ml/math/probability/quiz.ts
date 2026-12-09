@@ -71,6 +71,52 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'expected-vs-likely',
+    type: 'choice',
+    prompt:
+      'The loaded die shows 6 with probability 0.5 and each other face with probability 0.1. Which statement is true?',
+    options: [
+      {
+        text: 'The most likely single roll is 6, but the long-run average is 4.5.',
+        correct: true,
+        explain:
+          'The most likely value and the expected value answer different questions. The other faces come up half the time between them and pull the average below 6.',
+      },
+      {
+        text: 'The expected value is 6, because 6 is the most likely face.',
+        correct: false,
+        explain: 'The expected value weights every face by its probability: 0.1·(1+2+3+4+5) + 0.5·6 = 4.5.',
+      },
+      {
+        text: 'The expected value is 3.5, the middle of 1 to 6.',
+        correct: false,
+        explain: 'That is the fair die. Loading the die changes the weights, so the average moves towards 6.',
+      },
+    ],
+  },
+  {
+    id: 'sqrt-n-cost',
+    type: 'numeric',
+    prompt:
+      'With 100 samples, your estimate of an average is typically off by 0.2. Roughly how many samples do you need to be typically off by 0.1?',
+    answer: 400,
+    tolerance: 0,
+    hint: 'The error shrinks like 1/√n. Halving the error means √n must double.',
+    explain:
+      'Doubling √n means multiplying n by 4: 100 → 400. Each halving of the error costs four times the data, because random misses only partly cancel.',
+  },
+  {
+    id: 'probability-to-count',
+    type: 'numeric',
+    prompt:
+      'A well-calibrated spam filter gives 50 emails each a spam probability of 0.8. About how many of those 50 emails do you expect to be spam?',
+    answer: 40,
+    tolerance: 0,
+    hint: 'Each email contributes its probability to the expected count.',
+    explain:
+      '50 · 0.8 = 40. "Calibrated" means the probabilities match long-run frequencies: among emails scored 0.8, about 8 in 10 are spam. Any one email may still be either.',
+  },
 ];
 
 export const expectedValueExercise: Exercise = {

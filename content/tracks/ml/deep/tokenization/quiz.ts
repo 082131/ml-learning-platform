@@ -111,6 +111,51 @@ export const questions: QuizQuestion[] = [
     ],
     explain: 'Counting happens again after every merge, because each merge creates new pairs (es + t).',
   },
+  {
+    id: 'vocab-tradeoff',
+    type: 'choice',
+    prompt: 'A team doubles its BPE vocabulary from 32,000 to 64,000 tokens. What usually happens?',
+    options: [
+      {
+        text: 'Texts become shorter in tokens, but the embedding table doubles in size and the rarest new tokens get little training data.',
+        correct: true,
+        explain: 'More merges mean longer pieces, so fewer tokens per sentence. The cost is a larger first layer and tokens seen too rarely to learn well.',
+      },
+      {
+        text: 'Texts become longer in tokens.',
+        correct: false,
+        explain: 'More merges glue more pieces together, so the same text needs fewer tokens.',
+      },
+      {
+        text: 'Nothing changes except the IDs.',
+        correct: false,
+        explain: 'Both sequence length and model size change, which affects speed, memory and quality.',
+      },
+    ],
+  },
+  {
+    id: 'frequency-weighting',
+    type: 'choice',
+    prompt:
+      'In a corpus, the pair (q, u) appears once in each of 50 different words that each occur once, and (t, h) appears once in a single word that occurs 80 times. Which pair does BPE merge first?',
+    options: [
+      {
+        text: '(t, h), with count 80 against 50: merging it removes 80 tokens from the corpus.',
+        correct: true,
+        explain: 'Counts are weighted by how often each word occurs, because the goal is to shorten the text, not the list of distinct words.',
+      },
+      {
+        text: '(q, u), because it appears in more distinct words.',
+        correct: false,
+        explain: 'Distinct words do not matter; total occurrences do. 50 occurrences lose to 80.',
+      },
+      {
+        text: 'Neither until both counts are equal.',
+        correct: false,
+        explain: 'BPE always merges the single most frequent pair at each step.',
+      },
+    ],
+  },
 ];
 
 export const countPairsExercise: Exercise = {

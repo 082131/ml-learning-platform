@@ -14,6 +14,15 @@ the hashes of everything that went into it. That record is the model's <Term id=
 from any model you can walk back to its data, config and code, and from any dataset forward to every model it
 fed.
 
+Why does this matter beyond tidiness? Three situations every ML team meets. A model in production starts behaving
+oddly and you need to know exactly what it learned from. A data bug is discovered in last month's file and you need to
+know which models were trained on it. A regulator or customer asks how a decision was made. In each case "it was
+probably `data_final_v2`" is not an answer; a hash recorded at training time is.
+
+The chain of this lesson: a hash turns content into a short, reliable name → hash every input (data, config, code) →
+name the run by its inputs and the model by its output → the two names together form the lineage → and tools like DVC
+store the data elsewhere but keep its hash in git, so one commit pins code and data together.
+
 </Section>
 
 <Section kind="technical" title="Hashes, run IDs and lineage">
@@ -33,6 +42,11 @@ unrelated-looking hash. SHA-256 produces 256 bits, written as 64 hexadecimal dig
 | Model | the saved weights | `{"w": 2.8039, "b": 10.1373}` |
 
 Sorting the keys first makes the hash depend on the config's content, not on the order someone typed it in.
+
+Why hash the content instead of trusting file names or dates? A name can stay the same while the content changes (someone
+edits `data.csv` in place), and a name can change while the content stays the same (a copy saved as `data_v2.csv`). A
+modification date changes when you merely copy a file. The hash changes exactly when the bytes change, and never
+otherwise, which is the one property a version name needs.
 
 **The run is named by its inputs**:
 
@@ -180,6 +194,15 @@ differ in exactly one versioned input.
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: file names and dates do not reliably say what is inside a file, so each artifact is named by a
+content hash, which changes exactly when its bytes change. Data is hashed on its bytes, configs in a canonical form
+with sorted keys, and code by its git commit. The run gets an ID made from its inputs (how the model was made) and the
+model a hash of its output (what came out); keeping both is the lineage, because different inputs can produce the same
+model and non-deterministic training can produce different models from the same inputs. DVC keeps large data outside
+git while committing its hash, so a single commit pins code and data together.
+
+In short:
 
 - Name versions by content hash, not by file name. The same bytes always give the same hash.
 - Hash configs in a canonical form (`sort_keys=True`); pin code with its git commit.

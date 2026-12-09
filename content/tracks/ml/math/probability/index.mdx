@@ -13,6 +13,24 @@ a die. Its <Term id="probability-distribution">distribution</Term> lists what va
 each one is. Its <Term id="expected-value">expected value</Term> is the long-run average, and the
 <Term id="law-of-large-numbers">law of large numbers</Term> says a sample's average really does settle there.
 
+Why does a course about building models need this? Because uncertainty shows up in three places you will meet
+constantly:
+
+1. **What models output.** A spam filter that says "0.9" is making a probability statement: among emails like this
+   one, about 9 in 10 are spam. To use that number well (where to set a threshold, how much to trust it) you need
+   to know what a probability means.
+2. **Where data comes from.** Your training set is a sample, a few thousand draws from a much bigger world. The
+   model is only useful if what it learned from the sample holds for the rest. The law of large numbers is the
+   first reason to believe it can.
+3. **What training does.** Weights start random, data is shuffled, batches are sampled. Two runs with different
+   random choices give slightly different models, and seeds are how we make a run repeatable.
+
+There is also a quieter connection to where this chapter is heading. Two lessons from now, the model's error
+becomes a loss: an average over the training examples. That average is really an estimate of something we cannot
+compute directly, the **expected** loss over all the data the model will ever see. So "make the loss small" quietly
+means "make the expected loss small", and this lesson explains what that expected value is and why a sample average
+approximates it.
+
 </Section>
 
 <Section kind="technical" title="Distributions and expected value">
@@ -38,13 +56,37 @@ $$
 Fair die: $\tfrac16 (1 + 2 + \dots + 6) = 3.5$. Loaded die: $0.1 \cdot 15 + 0.5 \cdot 6 = 4.5$. Ten flips:
 $10 \cdot 0.5 = 5$. The expected value need not be a possible outcome; no die shows 3.5.
 
+Why weight by probability? Imagine rolling the loaded die 1,000 times. About 100 rolls each show 1, 2, 3, 4 and 5,
+and about 500 show 6. The total is roughly $100 \cdot (1 + 2 + 3 + 4 + 5) + 500 \cdot 6 = 1500 + 3000 = 4500$, and
+dividing by 1,000 rolls gives 4.5. The formula is just that calculation with the "1,000" cancelled out: each value
+counts in proportion to how often it turns up.
+
+Do not confuse the expected value with the **most likely** value. For the loaded die the most likely face is 6
+(half the time), but the expected value is 4.5, because the other faces pull the average down. A business that
+plans for "the most likely day" and a business that plans for "the average day" will make different decisions,
+and both numbers are useful for different questions.
+
 **The law of large numbers.** If $x_1, \dots, x_n$ are independent draws of $X$, the sample mean
 $\bar x = \tfrac1n \sum_i x_i$ gets closer to $E[X]$ as $n$ grows, and each outcome's observed frequency gets
 closer to its probability. The typical error shrinks in proportion to $1/\sqrt{n}$: a hundred times more data
 gives about ten times less error.
 
+Why does averaging help at all, and why only as $1/\sqrt{n}$ rather than $1/n$? Each draw misses $E[X]$ by some
+random amount, sometimes up and sometimes down. In a sum, many of those misses cancel, but not all of them: the
+leftover grows only like $\sqrt{n}$ while the number of draws grows like $n$. Dividing the leftover by $n$ gives
+$\sqrt{n} / n = 1/\sqrt{n}$. The practical lesson is that each halving of the error costs four times as much data,
+which is why collecting more data has diminishing returns.
+
+Keep two words apart: a **probability** belongs to the distribution (the die's true chance of a 6 is $\tfrac16$),
+and a **frequency** belongs to a sample (in my 60 rolls, 6 came up 13 times, $\tfrac{13}{60} \approx 0.217$). The
+law of large numbers is the bridge between them: frequencies drift towards probabilities as samples grow.
+
 **Seeds.** Computers produce pseudo-random numbers: a deterministic sequence that looks random. A
 <Term id="random-seed">seed</Term> picks where the sequence starts, so the same seed reproduces the same draws.
+
+Why would you want "random" numbers to repeat? Because when a model's result changes, you need to know whether
+your change caused it or the dice did. Fixing the seed removes the dice from the comparison. Then, to be honest
+about how much luck matters, you rerun with a few different seeds and see how much the result moves.
 
 </Section>
 
@@ -132,6 +174,16 @@ $\tfrac16 \approx 0.1667$ and a mean of 3.5045.
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: ML is full of uncertainty (outputs, data, training), and a distribution describes it by
+listing the possible values and their probabilities, which sum to 1. The expected value weights each value by how
+often it turns up, so it is the long-run average, not necessarily the most likely value or even a possible one.
+Real data gives us frequencies, not probabilities; the law of large numbers says sample frequencies and averages
+drift towards the true ones, with an error shrinking like $1/\sqrt{n}$ because random misses partly cancel. That is
+why a training loss, an average over a sample, is a fair estimate of the expected loss we care about. Seeds make
+the randomness repeatable so that you can tell your changes apart from luck.
+
+In short:
 
 - A distribution lists a random variable's values and their probabilities, which sum to 1.
 - $E[X] = \sum_x x \cdot P(X = x)$ is the long-run average.

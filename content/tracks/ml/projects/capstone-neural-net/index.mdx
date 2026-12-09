@@ -11,6 +11,16 @@ This capstone has two halves. First you build and train a small network with Num
 network in PyTorch and make the two agree, starting from the same weights and seeing the same batches, until their
 losses match. Every difference you can then introduce, and measure, is something you understand.
 
+Why insist on an exact match rather than "both train fine"? Because "both train fine" hides bugs. A backward pass with a
+missing factor still lowers the loss, just more slowly, and a slightly wrong softmax still produces plausible accuracy.
+If two independent implementations start from the same weights, see the same batches in the same order and agree to many
+decimal places, the chance that both share the same bug is tiny. Once they agree, you can change one thing at a time
+(the initialization, the dtype, the optimizer) and every difference that appears has exactly one cause.
+
+The flow: write the forward pass with every shape → write the loss → derive and write the backward pass → gradient-check
+it → train in NumPy → rebuild in PyTorch with copied weights and identical batches → match the losses → then vary one
+detail at a time.
+
 </Section>
 
 <Section kind="technical" title="The network and the checks">
@@ -97,6 +107,13 @@ Tick each milestone when it is done; your progress is saved in this browser.
 </Section>
 
 <Section kind="summary">
+
+The chain of this capstone: writing the forward pass, loss and backward pass yourself turns the framework from a black
+box into something you can check. A gradient check catches backward-pass bugs that would still let training run. Sharing
+weights, batch order and dtype between NumPy and PyTorch makes the two agree exactly, and from that agreement every
+single change you introduce has one measurable effect.
+
+In short:
 
 - Write the forward pass, the loss and the backward pass yourself once, with every shape written down.
 - A gradient check with central differences catches backward-pass bugs that still let training run.

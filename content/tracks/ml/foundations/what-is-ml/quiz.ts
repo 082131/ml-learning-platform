@@ -97,6 +97,77 @@ export const questions: QuizQuestion[] = [
     explain:
       'Data first, then features, then training, then inference on new inputs. The same four steps appear in every ML project.',
   },
+  {
+    id: 'one-more-ham',
+    type: 'choice',
+    prompt:
+      'You add one more training email, "free coffee in the kitchen" labeled ham, and retrain. What happens to the score of "free", and why does that matter?',
+    options: [
+      {
+        text: 'It drops from 3 to 2, so emails containing "free" become a little less likely to be called spam.',
+        correct: true,
+        explain:
+          'Each ham email containing a word gives it −1. The model’s numbers come from the data, so new labeled examples change what it believes, without anyone editing a rule.',
+      },
+      {
+        text: 'It stays at 3, because "free" is a known spam word.',
+        correct: false,
+        explain: 'Nothing is "known" to the model except through counts. Every labeled example moves the scores.',
+      },
+      {
+        text: 'It becomes 0, because the word now appears in ham.',
+        correct: false,
+        explain: 'One ham email subtracts 1. "free" still appears in 4 spam and now 2 ham emails: 4 − 2 = 2.',
+      },
+    ],
+  },
+  {
+    id: 'train-vs-new-accuracy',
+    type: 'choice',
+    prompt:
+      'A filter gets 10 of 10 training emails right and 4 of 6 new emails right. Which number tells you how it will do next week?',
+    options: [
+      {
+        text: '4 of 6, because next week’s emails are new to the model, just like the held-out ones.',
+        correct: true,
+        explain:
+          'The training score measures how well the model fits what it was built from. The held-out score imitates the real situation: emails it has never seen.',
+      },
+      {
+        text: '10 of 10, because it is based on more emails.',
+        correct: false,
+        explain: 'More emails does not help if the model has already seen them. It is like grading a student on the exact paper they studied.',
+      },
+      {
+        text: 'The average of the two, 14 of 16.',
+        correct: false,
+        explain: 'Mixing in the training score inflates the estimate with emails the model memorized.',
+      },
+    ],
+  },
+  {
+    id: 'model-vs-procedure',
+    type: 'choice',
+    prompt:
+      'Two teams use exactly the same training code on two different email collections. Which statement is true?',
+    options: [
+      {
+        text: 'They have the same training procedure but end up with different models (different word scores, maybe a different threshold).',
+        correct: true,
+        explain: 'The procedure is the recipe; the model is what the recipe produces from a particular dataset.',
+      },
+      {
+        text: 'They have the same model, because the code is the same.',
+        correct: false,
+        explain: 'The model’s numbers come from the data. Different emails give different counts.',
+      },
+      {
+        text: 'Neither has a model until they run inference.',
+        correct: false,
+        explain: 'Training produces the model. Inference is using it afterwards.',
+      },
+    ],
+  },
 ];
 
 export const scoresExercise: Exercise = {

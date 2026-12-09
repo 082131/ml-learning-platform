@@ -105,6 +105,50 @@ export const questions: QuizQuestion[] = [
     explain:
       'Validation scores guide the search, so the best one is optimistic. The untouched test set gives the honest number at the end.',
   },
+  {
+    id: 'no-gradient-hparams',
+    type: 'choice',
+    prompt: 'Why are hyperparameters like the learning rate chosen by search instead of by gradient descent?',
+    options: [
+      {
+        text: 'The validation loss depends on them only through a whole training run, so there is no cheap slope to follow; each evaluation means training again.',
+        correct: true,
+        explain: 'Weights get gradients from backpropagation within one run. Hyperparameters set up the run itself, so trying a value is the only way to see its effect.',
+      },
+      {
+        text: 'Because hyperparameters are always whole numbers.',
+        correct: false,
+        explain: 'The learning rate and dropout rate are real numbers. The obstacle is cost, not type.',
+      },
+      {
+        text: 'Because gradient descent can only change one value at a time.',
+        correct: false,
+        explain: 'Gradient descent updates millions of weights at once. It just needs a gradient, which hyperparameters do not provide cheaply.',
+      },
+    ],
+  },
+  {
+    id: 'edge-of-range',
+    type: 'choice',
+    prompt: 'After 30 random trials, the best learning rate is 10⁻⁴, the smallest value in your search range. What should you do?',
+    options: [
+      {
+        text: 'Widen the range below 10⁻⁴ and search again: the best value may lie outside what you tested.',
+        correct: true,
+        explain: 'A winner at the edge means the search was cut off there. The true optimum could be further out.',
+      },
+      {
+        text: 'Use 10⁻⁴; it won.',
+        correct: false,
+        explain: 'It won among the values you allowed. Values just beyond the edge were never tried.',
+      },
+      {
+        text: 'Switch to grid search to be sure.',
+        correct: false,
+        explain: 'A grid inside the same range has the same blind spot outside it.',
+      },
+    ],
+  },
 ];
 
 export const randomSearchExercise: Exercise = {

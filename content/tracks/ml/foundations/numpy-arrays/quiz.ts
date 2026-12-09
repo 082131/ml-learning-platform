@@ -103,6 +103,50 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'one-bad-value',
+    type: 'choice',
+    prompt: 'A column is loaded as np.array([12, 15, "n/a", 9]). What is its dtype, and what happens if you compute its mean?',
+    options: [
+      {
+        text: 'Every element becomes a string, so the mean fails: one text value turned the whole column into text.',
+        correct: true,
+        explain: 'An array has one dtype for all elements, so NumPy picks one that can hold everything: a string type. Check .dtype after loading and clean missing markers first.',
+      },
+      {
+        text: 'The numbers stay numbers and only "n/a" is a string.',
+        correct: false,
+        explain: 'Arrays cannot mix types element by element. That one-type promise is what makes them fast.',
+      },
+      {
+        text: 'NumPy drops "n/a" and the mean is 12.',
+        correct: false,
+        explain: 'NumPy never drops values silently. It converts all of them to a common type instead.',
+      },
+    ],
+  },
+  {
+    id: 'pick-vs-keep',
+    type: 'choice',
+    prompt: 'data has shape (100, 5). What are the shapes of data[:, -1] and data[:, -1:]?',
+    options: [
+      {
+        text: '(100,) and (100, 1)',
+        correct: true,
+        explain: 'A plain index (−1) picks one column and removes that axis. A slice (−1:) keeps the axis, giving a table with one column.',
+      },
+      {
+        text: 'Both are (100, 1).',
+        correct: false,
+        explain: 'Only the slice keeps the column axis. A number removes it.',
+      },
+      {
+        text: '(100,) and (100,)',
+        correct: false,
+        explain: 'The slice version keeps the second axis, with size 1.',
+      },
+    ],
+  },
 ];
 
 export const splitExercise: Exercise = {

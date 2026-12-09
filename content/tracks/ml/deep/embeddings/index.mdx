@@ -15,6 +15,18 @@ trained model the points are learned: training nudges them until such positions 
 In this lesson the points are **written by hand** in 2 dimensions so you can see and move them. Real embeddings
 have hundreds or thousands of dimensions and nobody chooses their values.
 
+How can training put similar words near each other if nobody tells it which words are similar? Through the company
+words keep. "The cat sat on the mat" and "the kitten sat on the mat" ask the model to make the same prediction after
+different words. If "cat" and "kitten" had very different vectors, the model would have to learn everything about
+them twice. Gradient descent nudges both vectors in similar directions every time they appear in similar contexts, so
+over millions of sentences they drift together. Similar usage produces similar gradients, which produce similar
+vectors. That is the whole trick, and it is also why embeddings absorb the habits and biases of the text they learn
+from.
+
+The chain of this lesson: IDs are labels that cannot be compared → replace each ID with a row of a learned table →
+that lookup is secretly a matrix multiplication, so it trains like any other layer → and cosine similarity measures
+how close two rows point, which is how "similar" is computed from now on.
+
 </Section>
 
 <Section kind="technical" title="A table lookup and a cosine">
@@ -47,6 +59,17 @@ $$
 
 So an embedding layer is a matrix multiplication with a one-hot input, computed as a cheap row lookup. The dense
 vector $E[0]$ is short ($d$ numbers) and every number is learned.
+
+You met one-hot encoding in the data-cleaning lesson, where it was the right choice for three penguin species. Why not
+here? With 3 categories, three 0/1 columns are cheap, and a separate weight per species is exactly what we wanted. With
+50,000 tokens, each input would be 50,000 numbers long, and every token would be equally unrelated to every other,
+so nothing learned about "cat" could ever help with "kitten". A dense embedding is short and lets related tokens share
+what they learn.
+
+Seeing the lookup as a matrix product also explains how the table trains. In the product $\text{one\_hot}(i)\,E$,
+every row except row $i$ is multiplied by 0, so (as in the backpropagation lesson, where a weight whose input is 0 gets
+no blame) only the rows of tokens that actually appear in a batch receive a gradient. A token that never appears in
+the training text keeps its random starting vector forever.
 
 **Cosine similarity.** To ask how similar two embeddings $a$ and $b$ are, compare their directions with the
 <Term id="cosine-similarity">cosine similarity</Term>, the <Term id="dot-product">dot product</Term> divided by
@@ -178,6 +201,15 @@ real sentence-embedding model and searches sentences by cosine similarity. In Py
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: token IDs are labels that cannot be compared, so each is replaced by a learned vector, a row of
+the embedding table. Training pulls tokens that appear in similar contexts towards similar vectors, because they receive
+similar gradient nudges. The lookup equals a one-hot vector times the table, which is why it is a normal trainable layer
+and why only rows of tokens present in a batch get updated; one-hot inputs themselves are too long and treat all tokens
+as equally unrelated. Cosine similarity compares two vectors' directions and ignores their lengths, so it is the
+standard measure of how alike two tokens are.
+
+In short:
 
 - An embedding table $E$ has shape $(V, d)$; token ID $i$ looks up row $i$. A batch $(B, T)$ becomes $(B, T, d)$.
 - A one-hot vector times $E$ gives the same row: an embedding layer is a matrix multiplication done as a lookup.

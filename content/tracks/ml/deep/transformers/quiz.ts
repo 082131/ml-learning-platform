@@ -117,6 +117,73 @@ export const questions: QuizQuestion[] = [
     explain:
       'Each sub-layer is wrapped as x + sublayer(LayerNorm(x)). The original paper normalized after the addition instead.',
   },
+  {
+    id: 'residual-gradient-path',
+    type: 'choice',
+    prompt:
+      'Deep inside a 48-block model, one block’s own function f has a tiny derivative, about 0.001. With the residual x + f(x), roughly what multiplies the gradient passing back through that block?',
+    options: [
+      {
+        text: 'About 1.001: the residual adds a direct path with derivative 1, so the gradient passes through almost unchanged.',
+        correct: true,
+        explain: 'Without the residual it would be multiplied by 0.001, and over many such blocks it would vanish. The "+ x" is what keeps deep stacks trainable.',
+      },
+      {
+        text: 'About 0.001, the block’s own derivative.',
+        correct: false,
+        explain: 'That would be true without the residual. The derivative of x + f(x) is 1 + f′(x).',
+      },
+      {
+        text: 'Exactly 0, because f is nearly flat.',
+        correct: false,
+        explain: 'The skip path carries the gradient even when f contributes almost nothing.',
+      },
+    ],
+  },
+  {
+    id: 'attention-vs-ffn-role',
+    type: 'choice',
+    prompt: 'Which part of a transformer block is the only place where information moves between different token positions?',
+    options: [
+      {
+        text: 'The attention sub-layer; the feed-forward network processes each token’s vector separately.',
+        correct: true,
+        explain: 'Attention mixes across positions; the FFN applies the same small network to each token on its own. Alternating them gathers context, then processes it.',
+      },
+      {
+        text: 'The feed-forward network, because it is the largest part.',
+        correct: false,
+        explain: 'It holds most parameters, but it never looks at other tokens.',
+      },
+      {
+        text: 'LayerNorm, because it normalizes across the sequence.',
+        correct: false,
+        explain: 'LayerNorm normalizes across the features of each token separately, not across tokens.',
+      },
+    ],
+  },
+  {
+    id: 'no-positions',
+    type: 'choice',
+    prompt: 'You remove the positional encoding and feed "dog bites man" and "man bites dog". What does an unmasked transformer produce?',
+    options: [
+      {
+        text: 'The same set of output vectors, just in shuffled order: without positions, attention cannot tell the two sentences apart.',
+        correct: true,
+        explain: 'Attention compares contents only, so reordering the input reorders the output. Positional encodings are what make word order visible.',
+      },
+      {
+        text: 'Completely different outputs, because the words are in a different order.',
+        correct: false,
+        explain: 'Nothing in attention or the FFN looks at position, so order has no effect on what each token computes.',
+      },
+      {
+        text: 'An error, because positions are required for the shapes to match.',
+        correct: false,
+        explain: 'Positions are added to the embeddings; removing them keeps every shape the same.',
+      },
+    ],
+  },
 ];
 
 export const blockParamsExercise: Exercise = {

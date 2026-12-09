@@ -13,6 +13,17 @@ cloud slopes downward: longer bills seem to be shallower. Split the same points 
 slopes upward. Both pictures are correct. They answer different questions, and only one of them describes a
 penguin of a given species. That reversal is called <Term id="simpsons-paradox">Simpson’s paradox</Term>.
 
+Why explore at all, if a model will find the patterns anyway? Because EDA answers questions the model cannot ask
+for you. **What counts as good?** If 44% of penguins are Adelie, a model must beat 44% accuracy before it has learned
+anything. **Which features look useful?** Columns that differ clearly between species are promising; columns that
+look the same for every species probably are not. **What could fool the model?** A pattern that only exists because
+groups were mixed together, like the downward slope above, would teach a model something false about individual
+penguins. EDA turns those into a written list of hypotheses that the rest of the chapter tests.
+
+The chain of this lesson: simple summaries (counts, means, group means) give the first picture and the baseline;
+correlation measures how two columns move together; and checking that correlation inside each group reveals when the
+overall picture is misleading.
+
 </Section>
 
 <Section kind="technical" title="Four summaries and one number for relationships">
@@ -24,6 +35,9 @@ Each summary answers a question. Here they are on the full dataset (344 rows), r
   and the maximum. Bill length has count 342: the two empty rows from the previous lesson are skipped.
 - **`df["species"].value_counts()`**: rows per category: Adelie 152, Gentoo 124, Chinstrap 68. Unequal groups
   matter later: a model that always answers "Adelie" is already right $152 / 344 \approx 44\%$ of the time.
+  That 44% is called a **baseline**: the score you get without learning anything. A model's accuracy only means
+  something next to it. 60% sounds mediocre on a balanced problem and is a real step up here; 45% sounds fine and
+  is almost no improvement.
 - **`df.groupby("species")[cols].mean()`**: the mean of each column per species. Mean bill length is 38.8 mm for
   Adelie, 48.8 for Chinstrap and 47.5 for Gentoo; mean bill depth is 18.3, 18.4 and 15.0 mm. Gentoo bills are long
   and shallow.
@@ -51,6 +65,15 @@ $$
 $r = -0.235$ overall, but $0.391$ for Adelie, $0.654$ for Chinstrap and $0.643$ for Gentoo. Species is a
 <Term id="confounder">confounder</Term> here: it affects both columns. Adelie sit at short and deep, Gentoo at
 long and shallow, so the pooled cloud runs from top left to bottom right even though each species runs upward.
+
+Walk through how the reversal happens, step by step. Inside each species, bigger penguins have both longer and
+deeper bills, so each species' cloud tilts upward. But the species sit in different places on the chart: Adelie
+up and to the left (short, deep), Gentoo down and to the right (long, shallow). When you pool them, the biggest
+pattern in the combined cloud is no longer "within a species, bigger bills are bigger in both ways"; it is "moving
+from Adelie to Gentoo, bills get longer and shallower". The correlation measures that between-species jump, which
+points the other way. Neither number is wrong. The pooled one answers "across all penguins, does length go with
+depth?"; the within-species one answers "for penguins of the same species, does length go with depth?". For
+understanding a penguin, or building a model that already knows the species, the second is the one you want.
 
 <Callout kind="simplification">
   Pearson’s r only sees straight-line trends and is pulled around by outliers. For curved or rank-based
@@ -195,6 +218,15 @@ be checked ("penguins prefer deep bills") belongs in a different list.
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: before modeling, EDA tells you what "good" means (the baseline from the largest class),
+which features look promising, and what might fool a model. Summaries and group means give the first picture,
+always with the counts behind them. Pearson's r turns "do these two columns move together?" into a unitless number
+by adding up products of deviations and removing the units. Checking r inside each group matters because mixing
+groups that sit in different places can create a trend that reverses within every group, as bill length and depth
+do across species. EDA ends with a written list of hypotheses to test on data you have not browsed.
+
+In short:
 
 - Start with `describe()`, `value_counts()` and `groupby(...).mean()`; check the counts behind every number.
 - Pearson’s r measures straight-line association, from −1 to 1, and has no units.

@@ -70,6 +70,55 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'row-vs-column-meaning',
+    type: 'choice',
+    prompt:
+      'X holds 500 houses (rows) and 12 features (columns). You want the average number of rooms, which is feature 3. Which slice do you average?',
+    options: [
+      {
+        text: 'X[:, 3]',
+        correct: true,
+        explain:
+          'The colon says "every row", so X[:, 3] is feature 3 for all 500 houses. Averaging it gives the average number of rooms.',
+      },
+      {
+        text: 'X[3]',
+        correct: false,
+        explain: 'X[3] is row 3: one house with all 12 features. Its average mixes area, rooms, age and so on, which means nothing.',
+      },
+      {
+        text: 'X.T[:, 3]',
+        correct: false,
+        explain:
+          'X.T has one row per feature, so X.T[:, 3] is column 3 of the transpose: house 3 with all its features again. The right transpose slice would be X.T[3].',
+      },
+    ],
+  },
+  {
+    id: 'same-shape-not-enough',
+    type: 'choice',
+    prompt:
+      'A is a (4, 3) table of house prices for 4 cities over 3 years. B is a (4, 3) table of car counts for 4 cities over 3 years. A + B runs without error. What does that tell you?',
+    options: [
+      {
+        text: 'Only that the shapes match. The sum adds prices to car counts, which means nothing.',
+        correct: true,
+        explain:
+          'Element-wise addition checks positions, not meanings. Equal shapes are needed for it to run, but you have to make sure each position means the same thing in both tables.',
+      },
+      {
+        text: 'That the two tables measure the same thing, because NumPy would refuse otherwise.',
+        correct: false,
+        explain: 'NumPy knows nothing about what the numbers mean. It only compares shapes.',
+      },
+      {
+        text: 'Nothing, because A + B should have raised a ValueError.',
+        correct: false,
+        explain: 'Both have shape (4, 3), so every entry has a partner and the addition is defined.',
+      },
+    ],
+  },
 ];
 
 export const transposeExercise: Exercise = {

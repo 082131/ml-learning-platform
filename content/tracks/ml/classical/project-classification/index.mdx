@@ -48,6 +48,17 @@ Both real models beat the baseline by about 0.4. Between them the gap is 0.004, 
 across folds, so they are tied. The reference run keeps logistic regression because it is simpler and faster,
 and its weights can be read.
 
+Why prefer the simpler model when the scores tie? Because a tie means the data cannot tell them apart, and then other
+qualities decide: a simpler model is faster to train and run, easier to explain to the biologists ("a longer bill and a
+heavier body push the prediction towards male"), and has fewer settings that could quietly break. A model you can read
+is also a model whose mistakes you can understand, which the error analysis below depends on.
+
+Each step of the plan exists to protect one thing: the honesty of the final number. Dropping unlabeled rows keeps the
+answer key complete. Locking the test set away first means no later decision can be influenced by it. Choosing with
+cross-validation spreads the choice over five validation folds, so one lucky fold cannot decide it. Keeping
+preprocessing inside the pipeline stops scaling and encoding from peeking at validation rows. And testing once means the
+reported score was never used to make a choice.
+
 <Callout kind="simplification">
   Accuracy is a fair headline metric here because the classes are almost balanced (168 vs 165). With imbalanced
   classes it misleads, and precision, recall or the area under the ROC curve tell you more. The project reports
@@ -180,6 +191,16 @@ that some penguins can’t be told apart from these four measurements.
 </Section>
 
 <Section kind="summary">
+
+The chain of this project: the question is how often measurements alone would get a new penguin's sex wrong, so every
+step protects the honesty of that one number. Rows without a label go first, then the test set is locked away. Models
+are chosen with five-fold cross-validation on the training rows only, with every data-learning preprocessing step
+inside the pipeline so it is refitted on each fold. Scores are read next to a baseline (0.50) and next to the spread
+across folds, which turns 0.914 versus 0.910 into a tie, settled in favour of the simpler, readable model. The chosen
+pipeline is refitted on all training rows and tested once, and its mistakes, read one by one, point to what to try
+next.
+
+In short:
 
 - Lock the test set away first, choose with cross-validation on training rows, and score the test set once.
 - Put every preprocessing step that learns from data inside the pipeline, so it is refitted on each fold.

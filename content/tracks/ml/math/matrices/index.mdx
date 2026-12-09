@@ -3,6 +3,13 @@ import { questions, transposeExercise } from './quiz';
 
 <Section kind="intuition" title="A spreadsheet of numbers">
 
+In the last lesson one house became one vector, and a model scored it with one dot product. But nobody trains a
+model on one house. You have thousands of examples, and you want the model to score all of them, compare its
+guesses to the true answers, and adjust. Doing that one vector at a time in a Python loop is slow and clumsy. The
+fix is to stack all the example vectors into one block of numbers and treat the block as a single object. That
+block is a matrix, and this lesson is about how to read it, address it and reshape it before the next lesson
+multiplies with it.
+
 A spreadsheet with one row per house and one column per feature is already a
 <Term id="matrix">matrix</Term>: a rectangular grid of numbers. Every row is one house's feature
 <Term id="vector">vector</Term>; every column is one feature across all houses.
@@ -11,11 +18,23 @@ Three things you do with a spreadsheet carry straight over. You look up a cell b
 sheets of the same layout cell by cell. And you sometimes flip the sheet so rows become columns, which is called
 the <Term id="transpose">transpose</Term>.
 
+Here is the chain this lesson builds: a matrix is a stack of vectors (rows are examples, columns are features),
+so we need a way to say **how big** it is (its shape), a way to **point at** one number, row or column in it
+(indexing), the simplest way to **combine** two of them (element-wise addition), and a way to **flip** it so its
+shape lines up with something else (transpose). Each of those exists because the next lesson, matrix
+multiplication, depends on it.
+
 </Section>
 
 <Section kind="technical" title="Shape, indices, addition and transpose">
 
 **Shape.** A matrix with $m$ rows and $n$ columns has <Term id="shape">shape</Term> $(m, n)$, rows first.
+
+Why care so much about shape? Because almost every error you will hit when writing ML code is a shape error: two
+blocks of numbers that do not line up. Reading the shape first tells you what the matrix means. A dataset of 500
+houses with 12 features has shape $(500, 12)$: 500 rows, one per house, and 12 columns, one per feature. If you see
+$(12, 500)$ instead, someone stored it the other way round, and every operation that expects one row per example
+will silently do the wrong thing or crash.
 
 $$
 A = \begin{bmatrix} 1 & 2 & 3 \\ 4 & 5 & 6 \end{bmatrix} \quad \text{shape } (2, 3)
@@ -24,6 +43,11 @@ $$
 **Indexing.** $A_{ij}$ is the entry in row $i$ and column $j$, both counted from 0 as in Python. Here
 $A_{02} = 3$ and $A_{10} = 4$. In NumPy that is `A[0, 2]` and `A[1, 0]`; `A[1]` is the whole row
 $[4, 5, 6]$ and `A[:, 1]` the whole column $[2, 5]$.
+
+These two are easy to mix up, so read them as plain language. `A[1]` says "row 1, everything in it": in a dataset
+that is **one example with all its features**. `A[:, 1]` says "every row, column 1": that is **one feature across
+all examples**, for instance every house's number of rooms. The colon means "all of them along this axis". You
+will use the first to inspect an example and the second to compute a feature's mean or to scale a feature.
 
 **Addition** is <Term id="element-wise">element-wise</Term> and needs equal shapes:
 
@@ -37,6 +61,11 @@ $$
 
 Multiplying by a scalar also works entry by entry: $(kA)_{ij} = k\,A_{ij}$.
 
+Why must the shapes be equal? Because addition pairs each number with the number in the same position, and that
+only makes sense if both positions mean the same thing. Adding two months of sales tables (same stores as rows,
+same products as columns) gives a meaningful total. Adding a table of houses to a table of cars does not, even if
+the shapes happen to match, which is a reminder that equal shapes are necessary but not sufficient.
+
 **Transpose.** $A^\top$ swaps rows and columns:
 
 $$
@@ -47,6 +76,11 @@ $$
 
 Row 0 of $A$, $[1, 2, 3]$, is column 0 of $A^\top$. The shape $(m, n)$ becomes $(n, m)$, entries on the diagonal
 ($i = j$) stay put, and transposing twice gives back $A$: $(A^\top)^\top = A$.
+
+Why would anyone flip a matrix? Two everyday reasons. First, to change which axis means what: $X$ has one row per
+example, so $X^\top$ has one row per feature, which is handy when you want to loop over features. Second, and more
+often, to make shapes line up for a product. Matrix multiplication (next lesson) needs the inner sizes to match,
+and the transpose is the usual way to get them to match without changing any of the numbers.
 
 <Callout kind="simplification">
   NumPy's `A.T` doesn't copy any numbers. It returns a view that reads the same memory with the row and column
@@ -135,6 +169,16 @@ show up when shapes must line up for a product, for example $X^\top X$ in
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: training works on many examples at once, so we stack their vectors into a matrix,
+one row per example and one column per feature. The shape $(m, n)$ tells you how many examples and features you
+have, and most bugs are shapes that do not line up. Indexing points at one entry (`A[i, j]`), one example
+(`A[i]`) or one feature across all examples (`A[:, j]`). Addition pairs numbers in the same position, so it needs
+equal shapes (and matching meanings). The transpose swaps rows and columns without changing any number, mainly so
+that shapes line up for the next step: multiplying matrices, where every entry of the result is a dot product
+between a row and a column.
+
+In short:
 
 - A matrix of shape $(m, n)$ has $m$ rows and $n$ columns; `A[i, j]` is row $i$, column $j$, from 0.
 - Addition and scalar multiplication work entry by entry; addition needs equal shapes.

@@ -84,6 +84,78 @@ export const questions: QuizQuestion[] = [
     ],
     explain: 'Check the shapes first, then pair up, multiply and sum: one dot product per entry.',
   },
+  {
+    id: 'what-gets-summed',
+    type: 'choice',
+    prompt:
+      'Q is (customers × products): how many of each product each customer bought. P is (products × currencies): the price of each product in each currency. What does Q @ P hold?',
+    options: [
+      {
+        text: 'Each customer’s total spend in each currency (customers × currencies).',
+        correct: true,
+        explain:
+          'The shared axis, products, is summed away: for one customer and one currency you multiply quantity by price for every product and add. The outer axes, customers and currencies, remain.',
+      },
+      {
+        text: 'Each product’s total sales in each currency (products × currencies).',
+        correct: false,
+        explain: 'Products is the inner axis, so it disappears in the product. It cannot appear in the result.',
+      },
+      {
+        text: 'Nothing meaningful: the shapes only line up by coincidence.',
+        correct: false,
+        explain: 'Here the inner axis means the same thing (products) on both sides, which is exactly when a product is meaningful.',
+      },
+    ],
+  },
+  {
+    id: 'add-an-item',
+    type: 'choice',
+    prompt:
+      'In the shopping example, both stores start selling a fourth item and both friends want some. A becomes (2, 4) and B becomes (4, 2). What happens to C = A @ B?',
+    options: [
+      {
+        text: 'C is still (2, 2), and each total now includes one more multiply-add.',
+        correct: true,
+        explain:
+          'Items are the summed axis, so adding an item makes each dot product longer but does not add rows or columns to the result. The cost goes from 2·3·2 = 12 to 2·4·2 = 16 multiply-adds.',
+      },
+      {
+        text: 'C becomes (4, 4), one row and column per item.',
+        correct: false,
+        explain: 'Rows of C come from friends and columns from stores; neither changed.',
+      },
+      {
+        text: 'The product is no longer defined.',
+        correct: false,
+        explain: 'Both inner sizes grew to 4 together, so they still match.',
+      },
+    ],
+  },
+  {
+    id: 'scores-for-all',
+    type: 'choice',
+    prompt:
+      'X holds 1,000 examples with 5 features each, shape (1000, 5). A model has one weight per feature, w with shape (5,). What does X @ w give you?',
+    options: [
+      {
+        text: 'A vector of 1,000 scores, one dot product per example.',
+        correct: true,
+        explain:
+          'Each row of X (one example) is paired with w and summed over the 5 features. The feature axis disappears and the 1,000 examples remain.',
+      },
+      {
+        text: 'A vector of 5 numbers, one per feature.',
+        correct: false,
+        explain: 'Features are the summed axis, so they disappear from the result. The axis that remains is the 1,000 examples.',
+      },
+      {
+        text: 'An error, because w is a vector, not a matrix.',
+        correct: false,
+        explain: 'NumPy treats a 1-D array on the right as a column, so (1000, 5) @ (5,) gives shape (1000,).',
+      },
+    ],
+  },
 ];
 
 export const matmulExercise: Exercise = {

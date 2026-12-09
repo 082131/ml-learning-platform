@@ -111,6 +111,52 @@ export const questions: QuizQuestion[] = [
     explain:
       'Rebuild the environment first (code, then libraries, then data), run with the same inputs, and only then compare outputs. A mismatch at the end points to an input that was not recorded.',
   },
+  {
+    id: 'improvement-vs-spread',
+    type: 'choice',
+    prompt:
+      'Config B beats config A by 2 MSE points on seed 0. Across 10 seeds, each config’s score varies by about ±5 points. What should you conclude?',
+    options: [
+      {
+        text: 'Nothing yet: a 2-point gap on one seed is well inside the seed-to-seed spread. Compare both on the same 10 seeds and look at the mean difference and its spread.',
+        correct: true,
+        explain: 'A difference only counts when it is large compared with the noise. One seed cannot separate a real gain from luck.',
+      },
+      {
+        text: 'B is better, because it won on the same seed.',
+        correct: false,
+        explain: 'Sharing a seed makes the comparison fairer, but one draw is still one draw; another seed may reverse it.',
+      },
+      {
+        text: 'A is better, because B’s gain is smaller than 5.',
+        correct: false,
+        explain: 'The data cannot tell them apart yet; that is different from showing A is better.',
+      },
+    ],
+  },
+  {
+    id: 'missing-input',
+    type: 'choice',
+    prompt:
+      'A colleague reruns your training with the same code commit, config and seed, but gets a different score. Which recorded input most likely differs?',
+    options: [
+      {
+        text: 'The data version or the environment (library versions, hardware): a run depends on all five inputs, not just three.',
+        correct: true,
+        explain: 'Code, config and seed match, so the remaining inputs, data and environment, are where to look first.',
+      },
+      {
+        text: 'Nothing; reruns differ randomly even with the same seed.',
+        correct: false,
+        explain: 'With the same seed and deterministic code, every random choice repeats. A difference means some input changed.',
+      },
+      {
+        text: 'The metrics, which should have been recorded first.',
+        correct: false,
+        explain: 'Metrics are outputs. The question is which input changed.',
+      },
+    ],
+  },
 ];
 
 export const summarizeExercise: Exercise = {

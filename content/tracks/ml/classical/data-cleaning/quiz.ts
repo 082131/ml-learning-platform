@@ -119,6 +119,74 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'numbered-species-line',
+    type: 'choice',
+    prompt:
+      'A linear model uses species coded as Adelie = 0, Chinstrap = 1, Gentoo = 2, with one weight w. In the data, Chinstraps are the lightest species. What goes wrong?',
+    options: [
+      {
+        text: 'The species term is 0, w and 2w, so Chinstrap is always halfway between the other two; no w can make Chinstrap the lightest.',
+        correct: true,
+        explain: 'Numbering forces the categories onto a line with equal steps. One-hot columns give each species its own weight, so any pattern can be learned.',
+      },
+      {
+        text: 'Nothing; the model learns a large enough w to fix it.',
+        correct: false,
+        explain: 'Changing w stretches or flips the line but always keeps Chinstrap in the middle.',
+      },
+      {
+        text: 'The model raises an error because species is categorical.',
+        correct: false,
+        explain: 'Once the categories are numbers, the model happily uses them. The problem is silent.',
+      },
+    ],
+  },
+  {
+    id: 'typo-before-fill',
+    type: 'choice',
+    prompt:
+      'You fill missing body masses with the column mean, and only afterwards discover and fix a 37500 g typo. Why is the table still wrong?',
+    options: [
+      {
+        text: 'The fill values were computed while the typo was inflating the mean, so every filled row carries the typo’s effect.',
+        correct: true,
+        explain: 'Steps feed into each other. Fixing typos first means the statistics used for filling describe real penguins.',
+      },
+      {
+        text: 'It is not; fixing the typo also updates the filled values automatically.',
+        correct: false,
+        explain: 'fillna wrote fixed numbers into the table. They do not recompute when other cells change.',
+      },
+      {
+        text: 'The typo should have been filled with the mean too.',
+        correct: false,
+        explain: 'The typo is a present-but-wrong value. It needs checking and correcting (or setting to missing), and only then filling.',
+      },
+    ],
+  },
+  {
+    id: 'why-quartile-fences',
+    type: 'choice',
+    prompt: 'Why does the 1.5·IQR rule use quartiles rather than the mean and standard deviation?',
+    options: [
+      {
+        text: 'A big outlier inflates the mean and standard deviation, which can widen mean-based fences enough to hide it; quartiles depend on order and barely move.',
+        correct: true,
+        explain: 'A detector should not be bent by the thing it is detecting. Order-based statistics resist single extreme values.',
+      },
+      {
+        text: 'Quartiles are faster to compute.',
+        correct: false,
+        explain: 'They actually need sorting, which is slower than a mean. Robustness is the reason.',
+      },
+      {
+        text: 'Because the mean cannot be computed when there are outliers.',
+        correct: false,
+        explain: 'It can be computed; it is just pulled towards the outlier.',
+      },
+    ],
+  },
 ];
 
 export const fillExercise: Exercise = {

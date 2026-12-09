@@ -20,6 +20,17 @@ and makes slow progress along it. Two fixes:
 
 This lesson races the three on two small surfaces where you can see every step.
 
+Why should narrow valleys worry you? Because they are the normal case, not a rare one. You met one already in the
+linear-regression lesson: flipper lengths in centimetres made a valley about 90,000 times steeper across than along.
+In a network, different weights affect the loss very differently (some sit after large activations, some after tiny
+ones), so the loss is steep in some directions and nearly flat in others. Plain gradient descent has one learning rate
+for all of them, and the steepest direction forces it to be small, so the flat directions crawl. Better optimizers are
+answers to exactly this problem.
+
+The chain of this lesson: plain gradient descent and its speed limit → momentum, which remembers past steps so that
+consistent directions build up speed and zigzags cancel → Adam, which also measures how big each parameter's gradients
+usually are and scales its steps so every parameter moves at a similar pace.
+
 </Section>
 
 <Section kind="technical" title="Three update rules">
@@ -42,6 +53,11 @@ $$
 With $\beta = 0.9$, a gradient that stays the same builds the velocity up to
 $g\,(1 + 0.9 + 0.81 + \dots) = g / (1 - 0.9) = 10\,g$.
 
+Why does that fix the valley? Think about the two directions separately. Across the valley the gradient flips sign every
+step (left wall, right wall, left wall), so the velocity adds $+g$, then $-g$, then $+g$, and these mostly cancel. Along
+the floor the gradient points the same way every step, so the velocity keeps growing towards ten times the single-step
+size. Momentum is an average over recent gradients, and averaging keeps what is consistent and removes what flips.
+
 **Adam** keeps two running averages per parameter, $m$ (of $g$) and $v$ (of $g^2$, squared element by element),
 both starting at $0$. At step $t = 1, 2, \dots$:
 
@@ -57,6 +73,17 @@ $$
 
 The division by $1 - \beta^t$ is the <Term id="bias-correction">bias correction</Term>: after one step from zero,
 $m = 0.1\,g$ is only a tenth of the gradient, and dividing by $1 - 0.9^1 = 0.1$ restores it.
+
+What does the division $\hat m / \sqrt{\hat v}$ achieve? $\sqrt{\hat v}$ is roughly the typical size of a parameter's
+gradient. Dividing by it turns "the gradient" into "the gradient measured in its own usual units". A parameter whose
+gradients are always huge gets its steps scaled down; one whose gradients are always tiny gets them scaled up. The
+result is that every parameter moves about $\eta$ per step when its gradient is consistent, so steep and flat directions
+make similar progress, and one learning rate suits all of them.
+
+Keep the two ideas apart, because Adam uses both. **Momentum** smooths the gradient **over time**, for each parameter, so
+noisy and flip-flopping directions cancel. **Adaptive scaling** (the $\sqrt{\hat v}$ part) equalizes step sizes **across
+parameters**, so steep and gentle directions move at a similar pace. Momentum alone still uses one step size for every
+direction; scaling alone still zigzags with noisy gradients. Adam combines them.
 
 **Worked example** on the bowl $f(x, y) = \tfrac12(x^2 + 10y^2)$, whose gradient is $(x, 10y)$, from
 $\theta = (-4, 1.5)$, so $g = (-4, 15)$:
@@ -213,6 +240,16 @@ curves: the next lesson shows how to read them. These are starting points, not r
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: real losses are steep in some directions and nearly flat in others, and plain gradient descent
+must use a learning rate small enough for the steepest direction, so it zigzags and crawls. Momentum keeps a running
+velocity, so directions that stay consistent build up to about $1/(1-\beta)$ times the step while flip-flopping
+directions cancel. Adam keeps that momentum-like average and also divides by the typical gradient size of each
+parameter, so every parameter moves roughly $\eta$ per step; bias correction fixes the averages' slow start from zero.
+Momentum smooths over time, adaptive scaling equalizes across parameters, and each optimizer has its own sensible
+learning rate.
+
+In short:
 
 - SGD: θ ← θ − η·g. On a quadratic with curvature λ it needs η &lt; 2 / λ, and the steepest direction sets that limit.
 - Momentum: u ← β·u + g, θ ← θ − η·u. Consistent directions speed up; zigzags cancel.

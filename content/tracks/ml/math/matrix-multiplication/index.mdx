@@ -24,6 +24,17 @@ another (a row per item, a column per store), and the totals are the result. Eac
 The same pattern runs inside every neural network: a row of input features is combined with a column of weights,
 for every input and every output at once.
 
+Here is why this matters, as a chain from the last two lessons. A model scores one example with one dot product:
+features · weights. With 1,000 examples stacked as the rows of a matrix, you want 1,000 scores, so you need 1,000
+dot products, one per row. And a real model usually wants several outputs per example (a neural network layer
+might compute 128 numbers per input), which means several weight columns. "Every row of the data against every
+column of weights" is exactly the friends-and-stores table above, just bigger. Matrix multiplication is the name
+for doing all of those dot products in one operation, and it is the single most common calculation in machine
+learning.
+
+The lesson follows that chain: first the rule for one entry (one row times one column), then the shape rule that
+follows from it, then what it costs, and finally where you meet it in real models.
+
 </Section>
 
 <Section kind="technical" title="Row of A times column of B">
@@ -60,6 +71,11 @@ $$
 C = AB = \begin{bmatrix} 58 & 64 \\ 139 & 154 \end{bmatrix}, \quad \text{shape } (2, 2)
 $$
 
+Notice what each axis means. Rows of $C$ are friends (they came from the rows of $A$) and columns of $C$ are
+stores (they came from the columns of $B$). The items, the axis $A$ and $B$ shared, are gone: they were summed
+over to produce each total. That is the meaning of matrix multiplication in one sentence: **the shared axis is
+summed away, and the two outer axes remain.**
+
 **The shape rule.** Row $i$ of $A$ has $n$ numbers and column $j$ of $B$ has as many numbers as $B$ has rows,
 so pairing them only works when those counts are equal:
 
@@ -70,12 +86,27 @@ $$
 The inner sizes must match and disappear; the outer sizes give the result. $(2, 3) \times (3, 2)$ gives
 $(2, 2)$, while $(2, 3) \times (2, 3)$ is not defined.
 
+This rule is not an extra fact to memorize; it follows from the definition. Each entry is a dot product, and a dot
+product needs two lists of the same length. In the shopping example, the friends' quantities list items and the
+stores' prices list items, so they line up. If one store listed only two items, there would be nothing to pair
+with cheese, and the total could not be computed.
+
 **Order matters.** $BA$ has shape $(3, 3)$ here, a different matrix altogether. In general $AB \neq BA$, even
 when both exist.
+
+The meaning explains why. $AB$ pairs "friends × items" with "items × stores", so the items line up and the result
+is a friends-by-stores bill. $BA$ pairs "items × stores" with "friends × items", so it pairs stores with friends,
+a combination with no meaning in this story; it only runs because both happen to have size 2 and 3 in the right
+places. So when you write a product, ask which axis is supposed to be summed away and put that axis in the middle.
 
 **Cost.** $C$ has $m \cdot p$ entries and each needs $n$ multiply-adds, so the product takes $m \cdot n \cdot p$
 multiply-adds: $2 \cdot 3 \cdot 2 = 12$ here. Counting each multiply and each add separately gives the
 $2mnp$ floating-point operations (FLOPs) that engineers use to estimate how long a layer takes.
+
+Why count at all? Because it is how you predict whether a model will be fast enough before you run it. Doubling
+the batch size $m$ doubles the work; doubling a layer's width $p$ doubles it again. The practice section below
+shows a single small layer already needing over three million multiply-adds, which is why the hardware story
+(GPUs) later in the course is really a story about doing these multiply-adds in parallel.
 
 <Callout kind="simplification">
   The loop in the experiment below shows the definition, not how libraries compute it. NumPy hands the work to
@@ -204,6 +235,15 @@ These come back in [Layers and forward propagation](#/learn/ml/deep/forward-prop
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: a model scores one example with a dot product, so scoring many examples with many
+weight columns means many dot products, and matrix multiplication does them all at once. Each entry $C_{ij}$ is
+row $i$ of $A$ times column $j$ of $B$. Because a dot product needs equal lengths, the inner sizes must match; that
+shared axis is summed away and the two outer axes form the result, which is also why the order of the factors
+matters. Counting $m \cdot n \cdot p$ multiply-adds tells you how expensive a layer is before you run it. In NumPy
+the operator is `@`; `*` is element by element and never sums anything.
+
+In short:
 
 - $C = AB$ is defined when $A$ is $(m, n)$ and $B$ is $(n, p)$. The result is $(m, p)$.
 - Each entry $C_{ij}$ is the dot product of row $i$ of $A$ and column $j$ of $B$.

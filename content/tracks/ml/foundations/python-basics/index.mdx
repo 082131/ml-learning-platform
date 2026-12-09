@@ -21,12 +21,27 @@ Every value has a <Term id="data-type">type</Term> that decides what you can do 
 Python runs a program one line at a time, from top to bottom. The step-through further down shows exactly that:
 each line, and every variable after it.
 
+Why do types matter so much? Because the same symbol means different things for different types, and Python
+decides which meaning to use by looking at the type. `3 + 4` adds and gives `7`; `"3" + "4"` joins and gives
+`"34"`. In ML this is not a curiosity: a column of numbers read from a file as text will "add" by gluing digits
+together, and the bug may not raise an error until much later. Knowing the type of every value is the first habit
+of reliable data code.
+
+The chain of this lesson: names point at values (variables), every value has a type, the type decides what
+operations do (arithmetic, joining, comparing), and `print` and `type` let you see what you actually have. The
+step-through makes that visible one line at a time.
+
 </Section>
 
 <Section kind="technical" title="Assignment, arithmetic and types">
 
 **Assignment.** `name = value` evaluates the right-hand side first, then makes the name refer to the result. It is
 not an equation: `x = x + 1` is normal Python and means "make `x` one bigger". To compare two values, use `==`.
+
+Read `x = x + 1` in the order Python does. First the right-hand side: look up what `x` currently refers to (say 4)
+and add 1, giving 5. Only then the left-hand side: stick the label `x` on 5. The old value 4 is not changed; the
+label simply moves. This "right side first, then name it" order is why a training loop can write
+`weights = weights - lr * grad` and have it mean "replace the weights with updated ones".
 
 **Arithmetic.** `+ - *` work as you expect. Division comes in two forms:
 
@@ -38,6 +53,12 @@ not an equation: `x = x + 1` is normal Python and means "make `x` one bigger". T
 | `7 % 2` | `1` | int | `%` is the remainder |
 
 When an int meets a float, the result is a float: `2.5 * 3` is `7.5`, and `2.0 * 4` is `8.0`, not `8`.
+
+Why do two kinds of number exist at all? Ints are exact and are what you count with: number of examples, number of
+epochs, a position in a list. Floats can hold fractions but are approximate (see the warning about `0.1 + 0.2`
+below). Python promotes an int to a float when they meet because a float can represent the int's value, but not
+the other way round. And `//` and `%` exist because you often need whole-number answers: with 103 examples and
+batches of 10, `103 // 10` is 10 full batches and `103 % 10` is 3 examples left over.
 
 **Strings.** `+` joins two strings: `"apples" + " x"` is `"apples x"`. But `+` refuses to mix a string and a
 number, because Python cannot know whether you meant adding or joining. Convert the number first with `str(3)`, or
@@ -143,6 +164,15 @@ because you cannot run 20.5 passes over the data, and training code often checks
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: a program is a sequence of small steps that Python runs top to bottom, and variables are
+labels that point at the values those steps produce. Assignment evaluates the right side first and then moves the
+label, which is why `x = x + 1` makes sense. Every value has a type, and the type decides what an operation does:
+ints count exactly, floats hold fractions approximately, `/` always gives a float while `//` and `%` give whole
+batches and leftovers, and `+` adds numbers but joins strings, refusing to guess when the two are mixed. `print`
+and `type` let you check what you really have, which is the habit that catches most data bugs early.
+
+In short:
 
 - A variable is a name for a value; `=` assigns, `==` compares.
 - `int`, `float` and `str` are the basic types. `/` always gives a float; an int and a float give a float.

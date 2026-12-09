@@ -15,6 +15,16 @@ every run, automatically. It answers three questions you will ask every week as 
 - **Which of my runs is actually better?** That needs runs you can line up side by side.
 - **What exactly is in the model we shipped?** That needs a record that outlives your memory and your laptop.
 
+Why does this deserve a whole lesson, when it sounds like tidiness? Because without it, the most common conclusion in ML
+work is wrong. You change the learning rate, the validation score improves by 2 points, and you keep the change. But if
+a different random seed alone moves the score by 4 points, your "improvement" may be pure luck, and you will only find
+out weeks later when nobody can reproduce it. Tracking turns "I think this is better" into "this is better on the same
+ten seeds, by more than the seed-to-seed spread".
+
+The chain of this lesson: list everything a run depends on (code, data, config, seed, environment) → see that the seed
+alone changes the score → therefore compare configs on the same seeds and report the spread → and store each run's
+inputs next to its outputs so any result can be rebuilt.
+
 </Section>
 
 <Section kind="technical" title="What determines a run">
@@ -194,6 +204,15 @@ and [versioning](#/learn/ml/practice/versioning) replaces the data recipe with a
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: a score is meaningless without what produced it, so a run is treated as a function of code,
+data, config, seed and environment, and all five are recorded with the metrics. The seed drives every random choice (the
+split, the batch order, the starting weights), and changing it alone can move the score more than changing the config,
+so configs are compared on the same set of seeds and reported as mean and spread, never as the best single run. Seeded,
+deterministic code repeats exactly on one setup; across GPUs and library versions, a successful rerun is one that lands
+within the seed spread. That discipline matters even more when many configs are searched, which is the next lesson.
+
+In short:
 
 - A run is a function of code, data, config, seed and environment. Record all five with the metrics.
 - A seed makes the random choices (split, batch order, initialization) repeatable. Seed every generator you use.

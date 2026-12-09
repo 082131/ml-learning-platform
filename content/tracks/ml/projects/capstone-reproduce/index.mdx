@@ -12,6 +12,16 @@ this course, described below the way a paper's methods section would describe it
 numbers match, which do not, and why, and you will separate "the numbers reproduced" from "the conclusions
 reproduced".
 
+Why separate numbers from conclusions? Because they can disagree in both directions. Your MAE might differ in the third
+decimal (a different random generator, a different library version) while the conclusion, "distance matters most and
+order_id does nothing", holds perfectly. Or every number might match while a conclusion turns out to depend on one seed.
+The experiment-tracking lesson gave you the yardstick: a difference smaller than the seed-to-seed spread is not a
+disagreement.
+
+The flow: read the description and list every detail it fixes → note every gap you have to fill → implement → compare
+each number against the seed spread → check each conclusion separately → explain at least one difference with an
+ablation that changes only that detail → end with what the description should have said.
+
 </Section>
 
 <Section kind="technical" title="The description to reproduce">
@@ -99,6 +109,13 @@ Tick each milestone when it is done; your progress is saved in this browser.
 </Section>
 
 <Section kind="summary">
+
+The chain of this capstone: a result only becomes a finding when someone else can produce it from its description, and
+attempting that reveals every missing detail. Numbers are compared against the seed spread and conclusions are checked
+separately, because either can hold while the other fails. A targeted ablation explains at least one difference, and the
+report ends with what the description needed to say, which is the most useful lesson for writing your own.
+
+In short:
 
 - Reproduce from the description alone, and list every detail it fixes and every gap you had to fill.
 - Compare number by number against the seed spread, and separately check whether the conclusions hold.

@@ -14,6 +14,18 @@ prediction makes an error, the error makes a loss. The <Term id="chain-rule">cha
 derivative through such a chain: multiply the derivatives of the individual steps. Doing that from the loss back to
 every weight is called backpropagation, and it is how every neural network is trained.
 
+This lesson continues directly from the last one. There, the error depended on one input, and the derivative told
+us which way to nudge it. Now there are many weights, and two new problems appear. First, nudging one weight while
+others move too makes it impossible to tell which change caused what, so we nudge **one at a time** (partial
+derivatives) and collect the answers into one arrow (the gradient). Second, the error is computed in several
+steps, so we need a way to pass the "how much does it matter?" signal back through each step (the chain rule).
+Put together, those two ideas give you the gradient of any model, however many steps it has.
+
+A plain-language analogy for the chain rule: exchange rates. If 1 euro buys 1.10 dollars, and 1 dollar buys 150
+yen, then 1 euro buys $1.10 \cdot 150 = 165$ yen. You multiply the rates along the path. A derivative is an exchange
+rate between a small change in an input and the change it causes in an output, so a chain of steps multiplies the
+rates in exactly the same way.
+
 </Section>
 
 <Section kind="technical" title="Partial derivatives, the gradient and the chain rule">
@@ -25,9 +37,25 @@ $$
 \frac{\partial f}{\partial w} = 6w + b \qquad \frac{\partial f}{\partial b} = w
 $$
 
+Why hold the others still? It is the same idea as a fair experiment: change one thing at a time so you know what
+caused the effect. Holding $b$ still turns $f$ into an ordinary one-input function of $w$, so everything from the
+last lesson applies unchanged. Above, the term $wb$ behaves like "$w$ times a constant", so its slope in $w$ is
+$b$; and in $b$, the term $3w^2$ does not change at all, so its slope is 0.
+
 **The gradient** collects them in a vector: $\nabla f = \left(\dfrac{\partial f}{\partial w}, \dfrac{\partial f}{\partial b}\right)$.
 At $(w, b) = (1, 4)$ it is $(10, 1)$. It points in the direction in which $f$ increases fastest, and its length
 says how steep that is. So $-\nabla f$ is the direction of steepest descent, the direction training moves in.
+
+Why does a list of separate slopes point anywhere useful? Each component says how much the output gains per step
+along one axis. At $(1, 4)$, a step in $w$ gains 10 per unit and a step in $b$ gains only 1. The steepest way up
+puts most of the effort into $w$, and that is exactly what the arrow $(10, 1)$ does: it leans heavily towards $w$.
+The gradient also tells you, locally, **which weights matter most right now**: here $w$ is ten times as influential
+as $b$.
+
+Keep the three words apart. A **derivative** is the slope for a function of one input. A **partial derivative** is
+the slope for one input of many, with the rest held still. The **gradient** is the vector of all partial
+derivatives, one per input, and it lives in the same space as the weights, which is why we can subtract it from
+them.
 
 **The chain rule.** If $L$ depends on $e$, and $e$ depends on $w$, then
 
@@ -37,6 +65,10 @@ $$
 
 and longer chains multiply more factors. Each factor is a *local* derivative: how one step's output responds to
 its own input, which is usually trivial (1 for an addition, the other factor for a multiplication).
+
+Why multiply? Back to exchange rates. If nudging $w$ by $0.01$ changes $e$ by $0.02$ (rate 2), and changing $e$ by
+$0.02$ changes $L$ by $-0.16$ (rate $-8$), then nudging $w$ by $0.01$ changes $L$ by $-0.16$: the overall rate is
+$2 \cdot (-8) = -16$. Each step only needs to know its own small rate, and the chain rule assembles them.
 
 **A model as a <Term id="computation-graph">computation graph</Term>.** A one-weight linear model with a squared
 error is
@@ -55,6 +87,13 @@ $$
 
 Both partials are negative: increasing $w$ or $b$ raises the prediction toward 6 and lowers the loss. The gradient
 is $(-16, -8)$, and the steepest way down is $(16, 8)$.
+
+Notice why the computation runs **backward**, from $L$ towards the weights. Both partials start with the same
+factor $\partial L / \partial e = -8$. Computing it once and reusing it for $b$ and for $w$ saves work. In a network
+with millions of weights, nearly every path back from the loss shares long common stretches, so one backward sweep
+that reuses each shared factor gives every gradient for roughly the cost of one more forward pass. Going forward
+from each weight separately would repeat the same multiplications millions of times. That reuse is the entire
+reason backpropagation is practical.
 
 <Callout kind="simplification">
   Real networks have millions of nodes, and libraries such as PyTorch build the graph automatically while the
@@ -148,6 +187,15 @@ The same pattern, repeated layer by layer, is
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: a model has many weights, so we take one partial derivative per weight, each a fair test
+that holds the others still, and list them in the gradient. The gradient points uphill and leans towards the
+weights that matter most, so stepping against it lowers the error fastest. Because the loss is computed in steps,
+each weight's partial is the product of small local rates along its path to the loss, like chaining exchange rates.
+Computing those products backward from the loss lets every weight reuse the shared factors, which is why one
+backward pass gives the whole gradient. The next lesson takes that gradient and uses it to train.
+
+In short:
 
 - A partial derivative holds every other input fixed; the gradient lists all of them.
 - The gradient points uphill; $-\nabla L$ is the direction of steepest descent.

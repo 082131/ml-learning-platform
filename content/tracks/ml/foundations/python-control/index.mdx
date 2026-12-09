@@ -15,6 +15,19 @@ and repeat work ("for every student..."). Python has three tools for that:
 Training a model is exactly this shape: a loop over the data, a function that computes the error of one example,
 and conditions that decide when to stop.
 
+Why does each tool exist? Each one removes a specific kind of pain:
+
+- Without **functions**, you would copy the same five lines everywhere you need them, and a bug fixed in one copy
+  would stay in the others. A function gives an idea one name and one place to fix it, and it can be tested on its
+  own.
+- Without **conditions**, a program would do the same thing for every input. Real data needs different handling for
+  different cases (a pass, a fail, a missing value).
+- Without **loops**, you would need one line per item, which is impossible when the dataset has a million rows or
+  when you do not know in advance how many passes you will need.
+
+The chain of this lesson: wrap a piece of work in a function, use conditions inside it to choose what to do, and
+call it from a loop that walks over all the data. That is the skeleton of every program you will write in ML.
+
 </Section>
 
 <Section kind="technical" title="def, if, for and while">
@@ -23,9 +36,19 @@ and conditions that decide when to stop.
 its body with `score = 72` and `pass_mark = 60`. `return` ends the function and hands a value back; the call
 `grade(72, 60)` is then replaced by that value. A function without `return` gives back `None`.
 
+**`return` versus `print`.** This is the most common confusion for beginners, so here it is plainly. `print`
+shows a value **to you**, on the screen, and the program cannot use what was printed. `return` hands a value
+**back to the code** that called the function, so it can be stored, compared or added. A function that prints its
+answer but does not return it looks right when you run it, then breaks the moment another line tries to use its
+result, because that result is `None`.
+
 **Conditions.** Comparisons give a bool: `72 >= 60` is `True`. The operators are `==` (equal), `!=` (not equal),
 `<`, `<=`, `>`, `>=`. Combine them with `and`, `or`, `not`. `if` can be followed by any number of `elif` branches
 and one `else`; Python runs the first branch whose condition is True and skips the rest.
+
+Because only the **first** true branch runs, the order of the branches is part of the logic. To grade A for 80
+and above and C for 50 and above, check 80 first. If you check `score >= 50` first, a score of 90 passes that test,
+gets a C, and the A branch is never reached.
 
 **Blocks.** A colon at the end of a line opens a block, and the block is every following line indented further
 (four spaces by convention). Indentation is not decoration in Python: it decides which lines belong to the `if`,
@@ -38,6 +61,11 @@ last value.
 **while loops.** `while balance < 150:` checks the condition before every pass and stops when it is False. If
 nothing in the body ever makes the condition False, the loop never ends; in this site's runner, a program that
 runs longer than 10 seconds is stopped.
+
+**Which loop when?** Use `for` when you know what to walk over: every score, every example, 20 epochs. Use
+`while` when you know the condition for stopping but not how many passes it will take: "until the balance passes
+150", "until the loss stops improving". A `for` loop always ends; a `while` loop ends only if its body eventually
+makes the condition false, which is why it deserves one extra thought before you run it.
 
 </Section>
 
@@ -138,6 +166,15 @@ code like:
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: real programs must decide and repeat, so Python gives you functions (name a piece of
+work once, call it with different inputs, get a value back with `return` rather than just printing it), conditions
+(run only the first branch whose test is true, so branch order matters), and loops (`for` when you know what to
+walk over, `while` when you only know when to stop). Indentation tells Python which lines belong to which block.
+Combined, they form the skeleton of a training loop: a loop over the data, a function for the error, and
+conditions that decide what to keep and when to stop.
+
+In short:
 
 - `def` defines a function; `return` hands a value back, and without it the result is `None`.
 - `if` / `elif` / `else` run the first branch whose condition is True. `=` assigns, `==` compares.

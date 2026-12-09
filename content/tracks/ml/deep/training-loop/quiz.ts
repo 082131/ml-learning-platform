@@ -86,6 +86,60 @@ export const questions: QuizQuestion[] = [
     explain:
       'Shuffle once per epoch; then forward, loss, backward and update once per batch; evaluate at the end of the epoch.',
   },
+  {
+    id: 'total-updates',
+    type: 'numeric',
+    prompt: 'You train on N = 1,000 examples with batch size B = 64 for 5 epochs. How many weight updates happen in total?',
+    answer: 80,
+    tolerance: 0,
+    hint: 'Updates per epoch = ⌈1000 / 64⌉. Then multiply by the number of epochs.',
+    explain: '1000 / 64 = 15.6, so 16 iterations per epoch (15 full batches and one of 40). 16 · 5 = 80 updates.',
+  },
+  {
+    id: 'jagged-batch-curve',
+    type: 'choice',
+    prompt:
+      'Your mini-batch loss plot jumps up and down a lot from iteration to iteration, but the training and validation losses per epoch fall smoothly. What does that mean?',
+    options: [
+      {
+        text: 'Training is working; the jumps come from each batch loss being measured on only a few examples.',
+        correct: true,
+        explain: 'A batch loss is a small-sample estimate, so it scatters. The epoch curves average over all examples and show the real trend.',
+      },
+      {
+        text: 'The learning rate is far too high and training is diverging.',
+        correct: false,
+        explain: 'Divergence shows up as the epoch losses rising or exploding, not as scatter around a falling trend.',
+      },
+      {
+        text: 'The model is overfitting.',
+        correct: false,
+        explain: 'Overfitting shows up as validation loss rising while training loss falls. Both fall here.',
+      },
+    ],
+  },
+  {
+    id: 'same-epochs-different-learning',
+    type: 'choice',
+    prompt: 'Run A uses batch size 10 and run B batch size 100, both for 20 epochs on 1,000 examples. Why might B look much less trained?',
+    options: [
+      {
+        text: 'B made only 200 updates while A made 2,000: the same number of epochs means ten times fewer weight changes for B.',
+        correct: true,
+        explain: 'Epochs count passes over the data; iterations count updates. Larger batches need more epochs (or a larger learning rate) to make similar progress.',
+      },
+      {
+        text: 'Because larger batches give noisier gradients.',
+        correct: false,
+        explain: 'It is the opposite: larger batches average more examples, so their gradients are less noisy.',
+      },
+      {
+        text: 'Because B saw fewer examples.',
+        correct: false,
+        explain: 'Both saw every example 20 times. They differ in how often they updated.',
+      },
+    ],
+  },
 ];
 
 export const batchesExercise: Exercise = {

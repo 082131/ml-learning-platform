@@ -14,6 +14,14 @@ feel the slope under your feet: that is the <Term id="gradient">gradient</Term>.
 repeats. How big each step is, the <Term id="learning-rate">learning rate</Term>, decides whether you walk down
 steadily, crawl, or leap clean over the valley.
 
+This lesson is where the math chapter comes together. The vector lesson gave us the update "weights minus a
+scaled vector"; the derivative and gradient lessons told us how to compute that vector. What is still missing is
+the thing we take the gradient **of**. "Make the predictions good" is too vague for a computer: it needs one number
+it can compare between two settings of the weights and say "this one is better". That number is the loss. So the
+chain is: define the loss (what "bad" means) → compute its gradient (which way is uphill) → step against it
+(go downhill) → repeat until it stops improving. Every model in this course, from a straight line to a large
+language model, is trained by this loop.
+
 </Section>
 
 <Section kind="technical" title="Loss functions and the update rule">
@@ -24,9 +32,22 @@ $$
 L = \frac1n \sum_{i=1}^n (\hat y_i - y_i)^2
 $$
 
+You have met this shape already: the variance in the last lesson was exactly this formula for a model that always
+predicts the mean. MSE generalizes it to any model.
+
+Why this formula and not something simpler? Take two predictions, one 3 too high and one 3 too low. Their raw
+errors are $+3$ and $-3$, and the average is 0, which would claim the model is perfect. Squaring fixes that: $9$
+and $9$, average 9. Dividing by $n$ makes the loss an average, so it does not grow just because you added more
+examples, and losses for datasets of different sizes stay comparable.
+
 Squaring makes every error count as positive and punishes large errors more than small ones. It is the standard
 <Term id="mean-squared-error">loss for regression</Term>; classification uses cross-entropy instead, which you meet
 with logistic regression.
+
+That "punishes large errors more" is a real choice with consequences. An error of 10 costs 100, as much as a
+hundred errors of 1. So a model trained with MSE will work hard to avoid a few big misses, and one wild outlier in
+the data can pull the whole fit towards it. It also has a convenient side: the derivative of $e^2$ is $2e$, so the
+gradient is proportional to the error, big when the model is far off and small when it is close.
 
 **Gradient descent** updates every parameter $\theta$ against its partial derivative, with learning rate $\eta$:
 
@@ -37,9 +58,25 @@ $$
 For $f(x) = (x - 2)^2 + 1$, $f'(x) = 2(x - 2)$, so from $x_0 = 6$ with $\eta = 0.25$:
 $x_1 = 6 - 0.25 \cdot 8 = 4$, $x_2 = 4 - 0.25 \cdot 4 = 3$. Each step halves the distance to the minimum at 2.
 
+Read the update rule piece by piece. The gradient $\partial L / \partial \theta$ says which way is uphill and how
+steep it is. The minus sign turns that into downhill. The learning rate $\eta$ decides how far to go. And because
+the step is $\eta$ **times the slope**, it shrinks by itself as you approach the bottom, where the slope flattens:
+in the example the steps were 2, then 1, then 0.5. Nobody has to tell gradient descent to slow down near the
+minimum; the flattening slope does it.
+
+Keep the learning rate and the gradient apart. The gradient is computed from the data and changes every step. The
+learning rate is a setting **you** choose before training (a hyperparameter) and usually stays fixed or follows a
+schedule. When training goes wrong, the gradient is rarely the culprit; the learning rate is the first thing to
+check.
+
 **The learning rate.** On this function each step multiplies the distance to the minimum by $1 - 2\eta$. So
 $\eta = 0.5$ lands on the minimum in one step, $0.5 < \eta < 1$ overshoots but still converges, $\eta = 1$ bounces
-between 6 and −2 forever, and $\eta > 1$ diverges. For a general loss the safe range depends on how sharply it
+between 6 and −2 forever, and $\eta > 1$ diverges.
+
+Where does $1 - 2\eta$ come from? The distance to the minimum is $d = x - 2$, and the slope there is $2d$. One step
+subtracts $\eta \cdot 2d$, leaving $d - 2\eta d = (1 - 2\eta)\,d$. If that factor is between −1 and 1, the distance
+shrinks every step; if it is beyond, the distance grows. For example $\eta = 0.75$ gives a factor of $-0.5$: you
+jump past the minimum to the other side, but only half as far away, so you still converge. For a general loss the safe range depends on how sharply it
 curves: $\eta < 2 / \text{curvature}$, along the most sharply curved direction.
 
 **Convex or not.** A <Term id="convex-function">convex</Term> loss has a single valley, so any point with zero
@@ -155,6 +192,17 @@ track, adapt the step per direction to ease exactly this.
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: a computer cannot optimize "good predictions", so we define a loss, one number that is
+small when predictions are close. Mean squared error averages squared errors, so misses in opposite directions
+cannot cancel and big misses cost much more. The gradient of the loss points uphill, and gradient descent steps
+against it, by an amount equal to the learning rate times the slope, so steps shrink naturally as the slope
+flattens near the bottom. The learning rate is your choice: too small crawls, too large overshoots and can diverge,
+and the most sharply curved direction sets the limit. A convex loss has one valley, so descent finds the best
+answer; a neural network's loss has many, so where you start matters. The project next builds this loop from
+scratch.
+
+In short:
 
 - A loss function turns "how wrong" into one number; mean squared error is the regression default.
 - Gradient descent repeats $\theta \leftarrow \theta - \eta \, \partial L / \partial \theta$.

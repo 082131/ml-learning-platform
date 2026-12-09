@@ -121,6 +121,59 @@ export const questions: QuizQuestion[] = [
     explain:
       'Predictions give errors, errors give gradients, and gradients give the update. Then the next step starts from the new w and b.',
   },
+  {
+    id: 'predict-with-line',
+    type: 'numeric',
+    prompt: 'With the fitted line ŷ = 0.4302·x − 4.3737 (x in cm, ŷ in kg), what mass does it predict for a 21.0 cm flipper? (Two decimals.)',
+    answer: 4.66,
+    tolerance: 0.01,
+    hint: 'Multiply the flipper length by the slope, then add the intercept.',
+    explain: '0.4302 · 21.0 = 9.034; 9.034 − 4.3737 ≈ 4.66 kg. The slope converts centimetres of flipper into kilograms of mass.',
+  },
+  {
+    id: 'grams-slope-r',
+    type: 'choice',
+    prompt: 'You refit the same 12 penguins with mass in grams instead of kilograms. What happens to the slope w* and to the correlation r?',
+    options: [
+      {
+        text: 'w* becomes 1,000 times larger (430.2 g per cm); r does not change.',
+        correct: true,
+        explain: 'w* = r · SD(y) / SD(x). Changing y’s units multiplies SD(y) by 1,000 but leaves r, which has no units, alone.',
+      },
+      {
+        text: 'Both become 1,000 times larger.',
+        correct: false,
+        explain: 'r is always between −1 and 1; units cancel out of it.',
+      },
+      {
+        text: 'Neither changes, because the penguins are the same.',
+        correct: false,
+        explain: 'The tightness of the pattern (r) is the same, but the slope is measured in units of y per unit of x, so it changes.',
+      },
+    ],
+  },
+  {
+    id: 'why-gd-if-closed-form',
+    type: 'choice',
+    prompt: 'Linear regression has an exact closed-form solution. Why does the course still teach gradient descent on it?',
+    options: [
+      {
+        text: 'Most other models (logistic regression, neural networks) have no closed form, so gradient descent is the general method; the line lets you check it against an exact answer.',
+        correct: true,
+        explain: 'The closed form exists only for linear models with squared error. Learning descent where you can verify it builds trust for cases where you cannot.',
+      },
+      {
+        text: 'Gradient descent finds a better line than the closed form.',
+        correct: false,
+        explain: 'Both aim at the same minimum. The closed form lands on it exactly; descent approaches it.',
+      },
+      {
+        text: 'The closed form only works for 12 points.',
+        correct: false,
+        explain: 'It works for any number of points, though for huge datasets it can be impractical to compute in one go.',
+      },
+    ],
+  },
 ];
 
 export const lineExercise: Exercise = {

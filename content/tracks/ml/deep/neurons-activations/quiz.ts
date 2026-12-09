@@ -84,6 +84,59 @@ export const questions: QuizQuestion[] = [
     ],
     explain: 'z = w·x + b first (weights, sum, bias), then a = f(z).',
   },
+  {
+    id: 'relu-is-nonlinear',
+    type: 'choice',
+    prompt: 'ReLU is just two straight pieces joined at 0. Why does a network of ReLU neurons not collapse into one linear map?',
+    options: [
+      {
+        text: 'Because the corner at 0 breaks linearity; summing many ReLUs with different biases puts corners in different places, so the output can bend many times.',
+        correct: true,
+        explain: 'Linear means one straight line everywhere. One corner is enough to escape that, and many corners can approximate any curve.',
+      },
+      {
+        text: 'It does collapse; only sigmoid and tanh make depth useful.',
+        correct: false,
+        explain: 'ReLU networks are the most common deep networks precisely because they do not collapse.',
+      },
+      {
+        text: 'Because ReLU outputs are always positive.',
+        correct: false,
+        explain: 'Being positive is not what matters. A function like 2z + 10 is positive for large z yet still linear.',
+      },
+    ],
+  },
+  {
+    id: 'bias-at-zero-input',
+    type: 'numeric',
+    prompt: 'A neuron has weights w = (3, −2) and bias b = −1.5. Every input is 0. What is its pre-activation z?',
+    answer: -1.5,
+    tolerance: 0,
+    hint: 'With all inputs at 0, every weight times input is 0.',
+    explain: 'z = 0 + 0 − 1.5 = −1.5. Only the bias is left, which is its job: it sets where the neuron sits when there is no evidence, i.e. how easily it fires.',
+  },
+  {
+    id: 'which-activation-output',
+    type: 'choice',
+    prompt: 'The last neuron of a network must output the probability that an email is spam. Which activation fits it, and why?',
+    options: [
+      {
+        text: 'Sigmoid, because its output always lies between 0 and 1 and can be read as a probability.',
+        correct: true,
+        explain: 'This is logistic regression as the final neuron. Hidden layers usually use ReLU, but the output must match what the answer means.',
+      },
+      {
+        text: 'ReLU, because it is the default for every layer.',
+        correct: false,
+        explain: 'ReLU outputs can be any non-negative number, such as 7.3, which is not a probability.',
+      },
+      {
+        text: 'Tanh, because it is centered on 0.',
+        correct: false,
+        explain: 'Tanh outputs can be negative, and probabilities cannot.',
+      },
+    ],
+  },
 ];
 
 export const neuronExercise: Exercise = {

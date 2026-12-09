@@ -69,6 +69,62 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'errors-cancel',
+    type: 'choice',
+    prompt:
+      'A model’s errors on four houses are +5, −5, +1 and −1. Why is "average error" a bad loss, and what does MSE report instead?',
+    options: [
+      {
+        text: 'The average error is 0, which wrongly looks perfect. MSE squares first: (25 + 25 + 1 + 1) / 4 = 13.',
+        correct: true,
+        explain:
+          'Opposite errors cancel in a plain average. Squaring makes every error positive, so the loss only reaches 0 when every prediction is exact.',
+      },
+      {
+        text: 'The average error is 3. MSE reports 3² = 9.',
+        correct: false,
+        explain: 'The plain average is (5 − 5 + 1 − 1) / 4 = 0, not 3. And MSE squares each error before averaging, not the average afterwards.',
+      },
+      {
+        text: 'The average error is fine; MSE is only used because it is faster to compute.',
+        correct: false,
+        explain: 'Speed is not the reason. A loss that can be 0 for a bad model would make gradient descent stop at the wrong place.',
+      },
+    ],
+  },
+  {
+    id: 'overshoot-converge',
+    type: 'numeric',
+    prompt: 'On f(x) = (x − 2)² + 1, start at x₀ = 6 with η = 0.75. What is x₁?',
+    answer: 0,
+    tolerance: 0.0001,
+    hint: 'f′(6) = 2 · (6 − 2) = 8. Then x₁ = 6 − 0.75 · 8.',
+    explain:
+      '6 − 6 = 0. The distance to the minimum went from +4 to −2: the factor 1 − 2η = −0.5 flips the side but halves the distance, so descent still converges.',
+  },
+  {
+    id: 'steps-shrink',
+    type: 'choice',
+    prompt: 'With a fixed learning rate, why do gradient descent steps get smaller as it nears a minimum?',
+    options: [
+      {
+        text: 'Because each step is η times the slope, and the slope flattens towards 0 near the minimum.',
+        correct: true,
+        explain: 'The step size is built from the gradient itself, so a flatter landscape automatically means smaller steps.',
+      },
+      {
+        text: 'Because the learning rate automatically decreases each step.',
+        correct: false,
+        explain: 'Plain gradient descent keeps η fixed. Schedules that lower η exist, but they are an extra you add on purpose.',
+      },
+      {
+        text: 'Because the loss function changes during training.',
+        correct: false,
+        explain: 'The loss function stays the same; only the position on it changes.',
+      },
+    ],
+  },
 ];
 
 export const descentExercise: Exercise = {

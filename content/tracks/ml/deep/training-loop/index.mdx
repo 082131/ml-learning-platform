@@ -13,6 +13,17 @@ adjustment is an <Term id="iteration">iteration</Term>, and one pass through the
 <Term id="epoch">epoch</Term>. Plotting the loss as training goes on gives a <Term id="loss-curve">loss
 curve</Term>, the main instrument for seeing whether training is working.
 
+This lesson is where the pieces of the chapter click together. The forward-propagation lesson turned inputs into
+predictions; backpropagation turned the loss into a gradient for every weight; the optimizers lesson turned gradients
+into updates. The training loop is the machine that runs those three steps over and over on fresh slices of data, and
+the loss curves are its dashboard.
+
+Why slices at all, instead of the whole dataset every step? Three reasons. **Memory**: a real dataset of millions of
+images will not fit through a network in one go. **Speed of learning**: ten small updates per pass usually get further
+than one big, perfectly accurate update, because each step only needs to point roughly downhill. **A helpful wobble**:
+the small errors in each batch's gradient jostle the weights, which can shake them out of flat or poor spots that an
+exact gradient would sit in.
+
 </Section>
 
 <Section kind="technical" title="Iterations, epochs and the noisy gradient">
@@ -27,6 +38,11 @@ $$
 iterations ($\lceil \cdot \rceil$ rounds up). With $N = 100$ and $B = 32$: $100 / 32 = 3.125$, so 4 iterations,
 three batches of 32 and a last batch of $100 - 3 \cdot 32 = 4$. Training for $E$ epochs takes
 $E \cdot \lceil N / B \rceil$ iterations in total.
+
+Keep the two units of time apart. An **iteration** counts updates: every iteration changes the weights once. An
+**epoch** counts passes over the data: after one epoch, every example has been seen once. The same number of epochs can
+mean very different amounts of learning: with $B = 1$ an epoch is 100 updates, with $B = 100$ it is one. When you
+compare runs with different batch sizes, compare them by updates as well as by epochs.
 
 Each iteration does four things on its batch $X_b$ of shape $(B, 2)$ with labels $y_b$ of shape $(B, 1)$:
 
@@ -44,6 +60,10 @@ The scatter of an average of $B$ independent values shrinks like $1/\sqrt{B}$, s
 batch size $N$ (full-batch gradient descent) has no sampling noise at all. Smaller batches give more updates per
 epoch but each points less precisely downhill.
 
+This creates a practical link between batch size and learning rate. A noisy gradient can only be trusted for a short
+step, so small batches usually want smaller learning rates; larger batches give steadier gradients that can support
+bigger steps. If you change one, expect to retune the other.
+
 **Why shuffle.** Without shuffling, every epoch would see the same batches in the same order. If the data were
 sorted by class, early batches would contain one class only and pull the network one way, then the other.
 Reshuffling each epoch makes every batch a fair sample and varies the noise from pass to pass.
@@ -53,6 +73,13 @@ updates. The training loss says how well the network fits what it learns from; t
 well it does on new data. When the training loss keeps falling but the validation loss turns up, the network is
 learning quirks of its training points (overfitting); keeping the weights from the best validation epoch is
 <Term id="early-stopping">early stopping</Term>.
+
+Reading the curves is a diagnosis, so here is the decision flow. **Both losses falling slowly and steadily**: the
+learning rate is probably too small. **Losses jumping up and down, or rising**: the learning rate is too large (or the
+batch is tiny). **Training falling, validation falling, both levelling off together**: training is working; more epochs
+will add little. **Training still falling while validation turns upward**: overfitting has begun; stop at the
+validation minimum, or add data or regularization. Do not confuse the jagged **mini-batch** curve with a problem: it is
+jagged because each point is measured on only $B$ examples, and the epoch curves are what show the trend.
 
 <Callout kind="simplification">
   The experiment trains a network with 33 parameters on 100 points, in your browser, from scratch every time you
@@ -176,6 +203,16 @@ shuffle=True)`; `drop_last=True` drops the short last batch. The next lesson wri
 </Section>
 
 <Section kind="summary">
+
+The chain of this lesson: the training loop runs forward pass, loss, backward pass and update over and over, on
+mini-batches because whole datasets do not fit, small steps get further, and the wobble helps. An iteration is one
+update; an epoch is one pass over the data, taking $\lceil N/B \rceil$ iterations, so compare runs by updates as well as
+epochs. The batch gradient is an average over $B$ random examples, right on average but noisy by about $1/\sqrt{B}$,
+which is why small batches pair with smaller learning rates. Shuffling every epoch keeps batches fair. Training and
+validation loss curves then tell you whether the step size is right and when overfitting starts, so you can stop at
+the best validation epoch.
+
+In short:
 
 - An iteration is one forward pass, loss, backward pass and update on a mini-batch; an epoch is one pass over all
   N training examples, which takes ceil(N / B) iterations.

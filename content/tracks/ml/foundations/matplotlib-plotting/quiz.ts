@@ -116,6 +116,73 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'hist-vs-bar',
+    type: 'choice',
+    prompt: 'You want to show how many penguins of each species are in the data. Which plot fits, and why not the other?',
+    options: [
+      {
+        text: 'A bar chart, because species are separate categories; a histogram is for counting values of one numeric column in ranges.',
+        correct: true,
+        explain: 'Both draw bars, but a histogram’s bars sit on a number line and their width means something. Species have no width or order.',
+      },
+      {
+        text: 'A histogram, because it counts things.',
+        correct: false,
+        explain: 'A histogram counts numeric values falling into ranges. Species names are not numbers on a line.',
+      },
+      {
+        text: 'A line plot from Adelie to Gentoo.',
+        correct: false,
+        explain: 'A line implies that neighboring points are related along an ordered x. Species have no order.',
+      },
+    ],
+  },
+  {
+    id: 'mean-hides-humps',
+    type: 'choice',
+    prompt:
+      'The mean body mass of a mixed group is 4,200 g. The histogram shows two humps, near 3,700 g and near 5,100 g, with few penguins around 4,200 g. What does that tell you?',
+    options: [
+      {
+        text: 'The mean describes almost no real penguin; the data is likely a mix of two groups, such as two species, that should be looked at separately.',
+        correct: true,
+        explain: 'A single summary number cannot show shape. The histogram reveals that the average falls in a gap.',
+      },
+      {
+        text: 'The histogram must be wrong, because most penguins should be near the mean.',
+        correct: false,
+        explain: 'That is only true for single-humped data. Nothing forces values to cluster at the mean.',
+      },
+      {
+        text: 'Nothing new: the mean already summarized the column.',
+        correct: false,
+        explain: 'The mean says where the center of mass is, not whether values actually sit there.',
+      },
+    ],
+  },
+  {
+    id: 'bins-tradeoff',
+    type: 'choice',
+    prompt: 'Why do histograms with very many bins look ragged even when the underlying data is smooth?',
+    options: [
+      {
+        text: 'Each bin then holds only a few values, so chance moves each bar’s height around a lot.',
+        correct: true,
+        explain: 'Counts built from few values are noisy. Fewer, wider bins give steadier heights at the cost of hiding detail.',
+      },
+      {
+        text: 'Matplotlib rounds the data when there are many bins.',
+        correct: false,
+        explain: 'The data is not changed. Only how it is grouped changes.',
+      },
+      {
+        text: 'Because more bins always reveal real structure.',
+        correct: false,
+        explain: 'Past a point, extra bins reveal noise (or measuring habits, like whole millimetres), not structure.',
+      },
+    ],
+  },
 ];
 
 export const histExercise: Exercise = {

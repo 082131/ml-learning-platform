@@ -85,6 +85,60 @@ export const questions: QuizQuestion[] = [
     explain:
       'Gradient first, then the averages, then their bias correction, and the update uses the corrected values.',
   },
+  {
+    id: 'velocity-limit',
+    type: 'numeric',
+    prompt: 'With momentum β = 0.5 and a gradient g that stays the same every step, the velocity u approaches what multiple of g?',
+    answer: 2,
+    tolerance: 0.0001,
+    hint: 'u approaches g · (1 + β + β² + …) = g / (1 − β).',
+    explain: '1 / (1 − 0.5) = 2. A larger β remembers more of the past: β = 0.9 builds up to 10·g, which is why it speeds up steady directions so much.',
+  },
+  {
+    id: 'adam-scale-invariance',
+    type: 'choice',
+    prompt:
+      'Parameter A’s gradient is always about 100, parameter B’s always about 0.01, both pointing the same way every step. With Adam (after its averages settle), how do their steps compare?',
+    options: [
+      {
+        text: 'Both move about η per step, because Adam divides each average gradient by that parameter’s typical gradient size.',
+        correct: true,
+        explain: 'm̂ / √v̂ is about 100/100 for A and 0.01/0.01 for B. That equalizing is what lets one learning rate suit steep and flat directions.',
+      },
+      {
+        text: 'A moves 10,000 times further than B.',
+        correct: false,
+        explain: 'That is what plain SGD would do: its step is proportional to the raw gradient.',
+      },
+      {
+        text: 'B moves further, because Adam boosts small gradients above large ones.',
+        correct: false,
+        explain: 'Adam brings them to a similar size, not past each other.',
+      },
+    ],
+  },
+  {
+    id: 'momentum-vs-adaptive',
+    type: 'choice',
+    prompt: 'Which statement correctly separates momentum from Adam’s adaptive scaling?',
+    options: [
+      {
+        text: 'Momentum averages each parameter’s gradient over time; adaptive scaling divides by each parameter’s typical gradient size so different parameters take similar steps.',
+        correct: true,
+        explain: 'One works along time (smoothing), the other across parameters (equalizing). Adam uses both.',
+      },
+      {
+        text: 'They are two names for the same idea.',
+        correct: false,
+        explain: 'SGD with momentum still uses one step size for all parameters; it has no per-parameter scaling.',
+      },
+      {
+        text: 'Momentum makes steps smaller and Adam makes them larger.',
+        correct: false,
+        explain: 'Momentum can make steady steps up to 1/(1−β) times larger, and Adam can shrink or grow steps depending on gradient size.',
+      },
+    ],
+  },
 ];
 
 export const momentumExercise: Exercise = {

@@ -85,6 +85,59 @@ export const questions: QuizQuestion[] = [
     explain:
       'Each gradient is built from the one after it in the forward pass: the chain rule applied from the loss backwards.',
   },
+  {
+    id: 'zero-input-no-blame',
+    type: 'choice',
+    prompt: 'For one training example, input x[1] is exactly 0. What is the gradient of the loss with respect to every weight in row 1 of W₁ (the weights that multiply x[1])?',
+    options: [
+      {
+        text: '0: a weight’s gradient is its input times the gradient at the unit it feeds, and its input was 0, so it had no effect on this prediction.',
+        correct: true,
+        explain: 'Changing a weight that multiplies 0 changes nothing, so this example cannot blame it. Other examples with non-zero x[1] will.',
+      },
+      {
+        text: 'The same as the gradient at the hidden unit it feeds.',
+        correct: false,
+        explain: 'That is the bias gradient. The weight’s gradient multiplies it by the input, which is 0 here.',
+      },
+      {
+        text: 'Undefined, because you cannot divide by 0.',
+        correct: false,
+        explain: 'Backprop multiplies by the input; it never divides by it.',
+      },
+    ],
+  },
+  {
+    id: 'vanishing-factor',
+    type: 'choice',
+    prompt: 'A gradient travels back through 10 sigmoid layers. Sigmoid’s slope is at most 0.25. What is the most the gradient can be scaled by from those slopes alone?',
+    options: [
+      {
+        text: 'About 0.000001 (0.25¹⁰), so the earliest layers learn extremely slowly.',
+        correct: true,
+        explain: 'Each layer multiplies the gradient by its activation’s slope. Many factors below 1 shrink it towards 0: the vanishing gradient problem.',
+      },
+      {
+        text: '2.5 (10 × 0.25).',
+        correct: false,
+        explain: 'The chain rule multiplies the slopes, it does not add them.',
+      },
+      {
+        text: '0.25, because every layer has the same slope.',
+        correct: false,
+        explain: 'Each layer applies its own factor, so the factors compound.',
+      },
+    ],
+  },
+  {
+    id: 'nudge-cost',
+    type: 'numeric',
+    prompt: 'Estimating gradients by central differences takes 2 forward passes per weight. How many forward passes would one training step need for a network with 5,000 weights?',
+    answer: 10000,
+    tolerance: 0,
+    hint: 'Two per weight.',
+    explain: '2 · 5,000 = 10,000 forward passes, versus one forward and one backward pass with backpropagation. That gap is why backprop makes training possible; finite differences are only used to check it.',
+  },
 ];
 
 export const numericExercise: Exercise = {
