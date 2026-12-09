@@ -140,6 +140,63 @@ export const questions: QuizQuestion[] = [
       },
     ],
   },
+  {
+    id: 'noise-ceiling',
+    type: 'numeric',
+    prompt:
+      'Training labels are flipped with probability 0.2, and you keep adding more data to a 1-nearest-neighbour model scored on clean test labels. About what accuracy does it approach? (two decimals)',
+    answer: 0.8,
+    tolerance: 0.01,
+    hint: 'With enough data, the nearest neighbour has the right true label. How often is its recorded label wrong?',
+    explain:
+      'The nearest neighbour’s recorded label is wrong with probability 0.2, and 1-NN copies it, so accuracy approaches 1 − 0.2 = 0.80. More data cannot pass this ceiling; cleaner labels can.',
+  },
+  {
+    id: 'k-averages-noise',
+    type: 'choice',
+    prompt:
+      'With 30% wrong labels, switching from 1-NN to 15-NN lifts accuracy from 0.603 to 0.855. What did the larger k actually do?',
+    options: [
+      {
+        text: 'It voted over 15 labels, and with 30% noise at least 8 of 15 are wrong only about 5% of the time, so isolated wrong labels are outvoted; the wrong labels are still in the data.',
+        correct: true,
+        explain: 'Voting averages noise away. It is a model fix that tolerates bad data, not a data fix; 200 clean examples still score 0.973.',
+      },
+      {
+        text: 'It detected and removed the wrong labels before training.',
+        correct: false,
+        explain: 'k-NN never changes its training data; it only changes how many neighbours vote on each prediction.',
+      },
+      {
+        text: 'It used more training examples.',
+        correct: false,
+        explain: 'The training set is the same 200 examples; each prediction just consults more of them.',
+      },
+    ],
+  },
+  {
+    id: 'audit-precision-recall',
+    type: 'choice',
+    prompt:
+      'The neighbour audit flagged 76 examples; 73 were really wrong, and 61 wrong labels were missed. Which statement is right?',
+    options: [
+      {
+        text: 'Precision is high (about 96%), so reviewers waste little time; recall is about 54%, so roughly half the wrong labels remain.',
+        correct: true,
+        explain: 'Precision = 73 / 76. Recall = 73 / (73 + 61). A first audit should be precise; recall can be raised by better methods later.',
+      },
+      {
+        text: 'The audit found 96% of the wrong labels.',
+        correct: false,
+        explain: '96% is the share of flags that were correct (precision), not the share of wrong labels found (recall).',
+      },
+      {
+        text: 'The audit is useless, because it missed 61 wrong labels.',
+        correct: false,
+        explain: 'Fixing the 73 it found lifted 1-NN accuracy from 0.630 to 0.848, more than quadrupling the data did.',
+      },
+    ],
+  },
 ];
 
 export const knnExercise: Exercise = {
