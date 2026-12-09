@@ -1158,7 +1158,7 @@ export const tracks: Track[] = [
         title: 'Capstone',
         level: 'advanced',
         project: 'forecast/capstone/bakery-forecast',
-        lessons: [{ id: 'forecast/capstone/bakery-forecast', status: 'outline' }],
+        lessons: [{ id: 'forecast/capstone/bakery-forecast', status: 'written' }],
       },
     ],
   },

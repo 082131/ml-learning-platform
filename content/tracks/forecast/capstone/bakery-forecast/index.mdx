@@ -1,0 +1,156 @@
+import { brief, capstone, harnessPy, layout } from './code';
+import { capstoneExercise, questions } from './quiz';
+
+<Section kind="intuition" title="One system, every lesson in it">
+
+Every lesson of this track answered one piece of a single question: how much bread should the bakery bake? Lesson 1
+gave baselines, lessons 2 and 3 described the series' structure, lessons 4 and 5 taught how to score a forecast
+honestly, lessons 6 to 9 built models, lessons 10 and 11 measured uncertainty and spotted unusual days, and lesson 12
+turned a forecast into a baking plan.
+
+The capstone puts them together as a real system would: every evening, forecast sales **two days ahead** (flour and
+staff are booked two days in advance), give an 80% range, and recommend how many loaves to bake. Then defend the
+system: show, with a backtest that could not have cheated, that it beats the simple baselines, that its range keeps its
+promise, and that its baking plan earns more money than baking the forecast.
+
+The interesting part is not building the most accurate model. It is avoiding the traps that make a system look good in
+a notebook and fail in the shop: a feature that peeks at the future, a score measured at the wrong horizon, validation
+that shuffles time, an interval nobody checked, and a plan that ignores what mistakes cost. The explorer below lets you
+fall into each one on purpose.
+
+</Section>
+
+<Section kind="technical" title="The system you will build">
+
+### The big picture
+
+Data (daily sales, calendar, known incidents) → **baselines** at horizon 2 (the bar to clear) → **candidate models**
+(weekday mean, Holt–Winters, SARIMA, a lag-feature model), every one written with a horizon argument → a **rolling-origin
+backtest** at horizon 2 (MAE, MASE, bias) → the chosen model's **80% interval**, calibrated on one period and checked
+on the next → **orders** at the critical ratio, scored in money → a **report** that a skeptical reader can check.
+
+### The six checks
+
+The explorer scores a plan against six checks, one for each trap the track taught:
+
+1. **Validated in time order (lesson 5).** Rolling-origin folds: each forecast uses only the days before it. Random
+   folds let the model learn from the days around each test day; for the weekday mean that turned an honest 6.26 into
+   a flattering 5.02.
+2. **No feature uses the future (lesson 8).** An unshifted rolling mean contains the day being predicted. In the
+   explorer, adding one to the lag regression gives MAE 3.68 and the highest profit of all, for a forecast that cannot
+   be made.
+3. **Forecasts two days ahead (lessons 5 and 8).** The score must be measured at the horizon the decision uses.
+   Holt–Winters scores 5.25 one day ahead, 5.49 two days ahead, 5.68 three days ahead; reporting the first for a
+   two-day decision overstates it.
+4. **Beats seasonal naive (lesson 1).** The same weekday from the latest known week scores 6.39 on the scored days. A
+   model that cannot beat that is not worth running. The honest lag regression, fitted once on the first 56 days, fails
+   here (6.71): its trend and weekday effects go stale as the shop grows.
+5. **The 80% interval covers 70 to 90% of days (lesson 10).** Calibrated on errors from days 56 to 83, scored on days
+   84 to 139. Not on the same days: that would be close to 80% by construction.
+6. **Orders at the critical ratio (lesson 12).** With price $4, cost $1.50 and no salvage, bake the 62.5% quantile:
+   the forecast plus the 62.5% quantile of its past errors.
+
+### What a passing plan looks like
+
+Two plans pass all six checks:
+
+| Plan (horizon 2, rolling origin, critical ratio) | MAE | Seasonal naive | Coverage | Profit per day |
+| --- | --- | --- | --- | --- |
+| weekday mean + empirical interval | 5.92 | 6.39 | 73% | $358.61 |
+| Holt–Winters + normal interval | 5.49 | 6.39 | 75% | $358.50 |
+| for comparison: seasonal naive + critical ratio | 6.39 | 6.39 | 84% | $355.87 |
+| for comparison: weekday mean, baking the forecast | 5.92 | 6.39 | | $354.82 |
+
+Three things are worth noticing, because a good report would discuss them:
+
+- **Holt–Winters is the most accurate, but earns no more than the weekday mean.** The order adds a quantile of past
+  errors, which absorbs much of each forecast's bias, and the profit curve is flat near its peak. Better accuracy pays
+  more with thinner margins, longer horizons or many shops; here both are fine choices, and the simpler one is easier
+  to explain and maintain.
+- **The interval choice depends on the model.** For the weekday mean the empirical interval passes (73%) and the
+  normal one does not (68%); for Holt–Winters it is the other way round (75% normal, 64% empirical). Neither method is
+  "the right one": coverage measured on the next period decides, as in lesson 10.
+- **The decision rule is worth as much as the model.** Moving from baking the forecast to the critical ratio adds $3.79
+  a day to the weekday mean; moving from seasonal naive to Holt–Winters (both at the critical ratio) adds $2.63.
+
+### What the full project adds
+
+The brief below asks for the same system as a small code project: a backtest harness shared by all models, a SARIMA and
+a LightGBM candidate, a **perturbation test** for leakage (change every value after the forecast's cut-off; if any
+forecast moves, something leaks), cleaning of the four incidents from lesson 11 before fitting, and a report with
+tables and plots. A second dataset, a real daily sales series, shows whether your conclusions survive contact with
+data you did not simulate.
+
+</Section>
+
+<Section kind="visual" title="Try it: assemble a plan that passes">
+
+Start from the default plan (seasonal naive, random folds, one day ahead, no interval, bake the forecast): it passes one
+check of six. Change one setting at a time and watch which checks turn green, and what happens to MAE and profit.
+
+<Experiment def={capstone} title="Capstone plan checker">
+  <FcCapstone />
+  <Readout title="Plan" />
+</Experiment>
+
+Things to try:
+
+- **Weekday mean, rolling origin, 2 days, empirical, critical ratio:** six of six.
+- **Switch the interval to normal:** coverage 68%, five of six. Then switch the model to Holt–Winters: six again.
+- **Lag regression:** fails the baseline (6.71). Now add the leaky mean: MAE 3.68, the best profit on the page, and a
+  red leak check.
+- **Holt–Winters, horizon 1 then 3:** watch the MAE move while the weekday mean's stays put. Why? (Its newest input is
+  already a week old.)
+
+</Section>
+
+<Section kind="code" title="A backtest harness and a suggested layout">
+
+The core of the system in plain Python: two models at horizon 2, an empirical interval calibrated on days 56 to 83,
+critical-ratio orders, all scored on days 84 to 139 (the explorer's numbers):
+
+<PythonRunner example={harnessPy} title="harness.py" />
+
+A layout for the full project:
+
+<Code example={layout} title="bakery-forecast/" />
+
+</Section>
+
+<Section kind="practice" title="The brief">
+
+<Project brief={brief} />
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={capstoneExercise}>
+  Write a horizon-aware forecast and a perturbation test that catches leaks.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain of this capstone: a forecasting system is judged by the decision it supports, so start from the decision
+(bake for two days ahead, price the mistakes), and make every step answer to it. **Baselines** set the bar. Models are
+written with the **horizon** built in and scored on a **rolling-origin** backtest at that horizon. **Leaks** are caught
+by a test that changes the future and checks no forecast moves. The **interval** is calibrated on one period and its
+coverage checked on the next. The **order** is a quantile set by the critical ratio, and the report gives the result in
+money next to accuracy. On the bakery, a simple weekday mean and a well-tuned Holt–Winters both pass, earn about the
+same, and beat the naive plan by a few dollars a day; the leaky model that looks best of all is the one to reject.
+
+That completes the track: from what a forecast is and how to score it, through classical, ML and global models, to
+uncertainty, anomalies and the decisions forecasts exist to support.
+
+The track's [certification exam](#/exam/forecast) tests all of it, with 100 questions and five hands-on tasks, and the
+[forecasting coding screen](#/interview/screen/forecast) rehearses the kind of round you would meet in an interview.
+
+</Section>
