@@ -15,7 +15,8 @@ export type TrackId =
   | 'finetune'
   | 'nlp'
   | 'cloud'
-  | 'rl';
+  | 'rl'
+  | 'recsys';
 export type Level = 'beginner' | 'intermediate' | 'advanced';
 export type LessonStatus = 'written' | 'outline';
 
