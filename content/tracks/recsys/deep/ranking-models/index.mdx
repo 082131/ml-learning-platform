@@ -1,0 +1,226 @@
+import { ctr, ctrCode, fmPy } from './code';
+import { calibrationExercise, questions } from './quiz';
+
+<Section kind="intuition" title="The careful second look">
+
+Back to the librarian from lesson 9. They have walked you to the right shelf and pulled thirty books. Now they slow
+down: "you're on your phone, it's late, you finished something heavy yesterday, and people like you tend to love this
+author's short books but not her long ones". That second look uses many facts **at once**, and the facts matter in
+combination: "short" is good for you tonight, not for everyone always.
+
+The ranking stage of a recommender is that second look. It sees only a few hundred candidates, so it can afford a model
+that reads everything about the user, the item and the moment together, and predicts one concrete thing: **how likely is
+this person to click (or buy, or watch to the end) if we show this item now?** Sorting by that probability gives the
+list.
+
+This lesson builds that model from the simplest version upward. Along the way it hits the two problems every ranking
+model meets: effects that only exist in **combinations** of features, and training data where clicks were caused partly
+by **where** an item was shown.
+
+</Section>
+
+<Section kind="technical" title="From logistic regression to learned crosses">
+
+### What the ranker predicts
+
+For each candidate, the ranker predicts a probability: most often the
+<Term id="click-through-rate">click-through rate (CTR)</Term>, the chance this impression gets clicked. Many systems
+predict several outcomes (click, add to cart, purchase, long watch) and combine them, for example
+$0.3 \cdot P(\text{click}) + 0.7 \cdot P(\text{purchase})$, into one ranking score.
+
+The training data is the **impression log**: every time an item was shown, with all the features at that moment, and
+whether it was clicked. That is a plain binary classification problem, so the starting point is
+<Term id="logistic-regression">logistic regression</Term> on <Term id="one-hot-encoding">one-hot</Term> features: each
+feature value ("segment = students", "category = games") gets one weight, the weights of the values that are on are
+added up into a logit, and the sigmoid turns the logit into a probability. Training minimizes
+<Term id="log-loss">log loss</Term>, which punishes a confident wrong prediction heavily: predicting 0.01 for an
+impression that was clicked costs $-\ln 0.01 = 4.6$, while predicting 0.5 costs only 0.69.
+
+Why not a two-tower model here? A two-tower model must squeeze everything about the user into one vector and everything
+about the item into another, before they meet. The ranker has no such limit: it can look at "this user, this item, this
+hour, this device" all at once. That is the freedom the funnel buys.
+
+### Problem 1: effects that live in combinations
+
+The explorer's shop has two kinds of users and two kinds of items. At the top slot, students click games 12% of the time
+and cookbooks 2%; parents click games 3% and cookbooks 10%. Now look at averages. Over both segments, games get about
+7.5% and cookbooks 6%; over both categories, students click about 7% and parents about 6.5%. The averages are nearly
+flat, because each one mixes a strong "yes" with a strong "no".
+
+Logistic regression with only segment and category weights can only learn those averages: one number for "students",
+one for "games", added together. It cannot express "games are good *for students*". So it ranks almost at random (AUC
+0.515 in the explorer).
+
+The classic fix is a <Term id="feature-cross">feature cross</Term>: a new one-hot feature for each combination, such as
+"students AND games". Now each combination gets its own weight, and the model can learn the pattern directly.
+
+Crosses have a cost. With 1,000 user segments and 100,000 items, the segment × item cross has 100 million weights, and
+most combinations were seen a handful of times or never. A cross weight learns only from impressions with that exact
+combination.
+
+### Learned crosses: factorization machines
+
+A <Term id="factorization-machine">factorization machine</Term> (Rendle, 2010) replaces each cross weight with a dot
+product. Every feature value gets a short vector (say 8 numbers), and the weight of the pair "students, games" is
+$\mathbf{v}_\text{students} \cdot \mathbf{v}_\text{games}$:
+
+$$
+\text{logit} = w_0 + \sum_i w_i x_i + \sum_{i < j} (\mathbf{v}_i \cdot \mathbf{v}_j)\, x_i x_j
+$$
+
+The first two parts are plain logistic regression. The last part adds one term for every pair of features that are on.
+The idea is the same as matrix factorization (lesson 5): the "students" vector is trained by every impression involving
+students, the "games" vector by every impression involving games, so the model can estimate a pair it saw rarely or
+never. The Python example shows exactly that.
+
+### Deep ranking models
+
+Modern ranking models keep the same ingredients (embeddings for feature values, explicit or learned crosses, a sigmoid
+output trained with log loss) and add neural networks:
+
+- **Wide & Deep** (Google Play, 2016): a "wide" logistic regression with hand-picked crosses for memorizing specific
+  combinations, plus a "deep" network over embeddings for generalizing to new ones.
+- **DCN** (deep and cross network): cross layers that build feature crosses of increasing degree automatically, next to
+  a deep network.
+- **DLRM** (Meta, 2019): embeddings for each categorical feature, FM-style dot products between all pairs, and networks
+  before and after.
+
+The details differ, but all of them answer the question this lesson started with: how do you learn effects that only
+exist in combinations, when most combinations are rare?
+
+### Problem 2: clicks depend on where the item was shown
+
+The impression log was produced by the old ranker. Items at the top were seen by more people, so they were clicked more,
+whether or not they were better. This is <Term id="rank-position-bias">position bias</Term>. In the explorer's shop the
+chance of an item being looked at falls from 1 at slot 1 to 0.7, 0.5, 0.4 and 0.3 at slots 2 to 5.
+
+A model trained on this log without knowing the position will learn that whatever was shown high is good, then put it
+high again: a feedback loop (lesson 13). The standard fix is simple:
+
+1. **Train with position as a feature.** Its weights absorb the extra clicks that come from a high slot, so the other
+   weights describe interest.
+2. **Serve with position fixed** to the same value (say slot 1) for every candidate. Every candidate is now scored as if
+   shown in the same place, so the comparison is fair.
+
+### Reading the metrics together
+
+Three numbers describe a CTR model, and each catches a different failure:
+
+- **Log loss** (lower is better): how good the probabilities are overall. Compare it with the "constant-rate guess"
+  (always predict the average CTR). A model that does not beat that has learned nothing.
+- **<Term id="roc-auc">AUC</Term>**: the chance that a random clicked impression scores above a random unclicked one.
+  It only checks order: 0.5 is random, 1.0 perfect.
+- **<Term id="probability-calibration">Calibration</Term>**: do the predicted probabilities match observed rates? Group
+  impressions by predicted value and compare. A model can order well (high AUC) but predict 6% where the truth is 12%,
+  which breaks anything that uses the number itself, such as combining several predictions or an ad auction.
+
+</Section>
+
+<Section kind="visual" title="Try it: features decide what the model can learn">
+
+20,000 simulated impressions for training and 20,000 for testing. Segment, category and slot are drawn at random, and
+each impression is clicked with the true slot-1 rate for its segment and category, times the slot's chance of being
+looked at.
+
+<Experiment def={ctr} title="CTR model explorer">
+  <RecsysCtr />
+  <Readout title="Test metrics" />
+  <Code example={ctrCode} title="model.py" />
+</Experiment>
+
+Things to try:
+
+- **The defaults** (no cross, no position): test log loss 0.1626, slightly *worse* than the constant-rate guess (0.1625),
+  and AUC 0.515. The separate segment and category weights find almost nothing, because the signal is in the
+  combination.
+- **Cross on**: log loss 0.1549, AUC 0.665. But the slot-1 predictions are too low: 7.3% for students and games, where
+  slot-1 impressions are clicked 11.2% of the time. The model learned the average over all slots, including the rarely
+  seen lower ones.
+- **Position on as well**: log loss 0.1515, AUC 0.718, and the slot-1 predictions (12.1%, 1.6%, 2.9%, 9.9%) now match
+  the observed slot-1 rates (11.2%, 2.0%, 2.9%, 10.7%) closely. Position soaked up the slot effect, so the cross weights
+  describe interest.
+- **Position on, cross off**: AUC 0.620. Position alone helps (clicks really do depend on the slot), but the model still
+  cannot tell who likes what.
+- **λ = 0.02 with everything on**: AUC barely drops (0.709) but the slot-1 predictions flatten to 6.2%, 3.5%, 3.9% and
+  5.2%. Strong regularization shrinks the cross weights toward 0, which keeps the order mostly right and ruins the
+  calibration: a case where AUC alone would hide the damage.
+
+</Section>
+
+<Section kind="code" title="A factorization machine predicts a pair it never saw">
+
+Three fields (4 segments, 4 categories, morning or evening) and a true click model made only of pairwise effects. One
+pair, retirees and comics, never appears in the 30,000 training impressions. Three models are trained on the same data.
+
+<PythonRunner example={fmPy} title="fm.py" />
+
+The factorization machine reaches test log loss 0.1552, close to the 0.1543 of the true model that generated the clicks.
+The one-hot crosses reach 0.1606: they can express every pairwise effect, but each weight learns from fewer impressions.
+Main effects alone reach only 0.1715.
+
+The unseen pair shows why. Its true evening CTR is 0.167. The one-hot cross for (retirees, comics) never got a single
+training impression, so the model falls back on the other weights and predicts 0.066. The FM builds the pair's weight from
+the retirees vector and the comics vector, both trained on plenty of other data, and predicts 0.132. (Main effects happen
+to land close for this one pair, 0.177, but their overall loss shows they are wrong almost everywhere else.)
+
+</Section>
+
+<Section kind="mistakes" title="Ranking model mistakes">
+
+<CommonMistake
+  title="Training on logged clicks without the position"
+  wrong={'X = impressions[["user_segment", "item_category"]]   # slot not included'}
+  error="(no error) items the old system placed high look better than they are, and stay on top"
+  cause="Clicks depend on where the item was shown, not only on interest."
+  fix="Include the slot as a feature in training and set it to one fixed value when scoring candidates."
+/>
+
+<CommonMistake
+  title="Judging a CTR model by AUC alone"
+  wrong="AUC is 0.709, almost the same as before, so the stronger regularization is harmless."
+  error="(misconception) AUC ignores whether the probabilities are right"
+  cause="Shrinking weights can keep the order and still pull every prediction toward the average."
+  fix="Check log loss against the constant-rate guess and a calibration table by prediction bucket as well."
+/>
+
+<CommonMistake
+  title="Using features that are only known after the click"
+  wrong={'features += ["time_spent_on_item_page"]   # recorded after the user clicked'}
+  error="(no error) offline AUC soars, and the model fails in production where the feature does not exist yet"
+  cause="Data leakage: the feature is a consequence of the label."
+  fix="Only use features that are available at the moment the ranking is computed."
+/>
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={calibrationExercise}>
+  Build the calibration table that shows whether predicted click probabilities match what happened.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain: the ranker sees only a few hundred candidates, so it can read user, item and context **together** and predict
+a concrete probability, usually the **CTR**. It starts as **logistic regression** on one-hot features trained with **log
+loss**. Real effects often live in **combinations** (students like games, parents cookbooks), which separate weights
+cannot express, so we add **feature crosses**; because most combinations are rare, **factorization machines** learn each
+cross as a dot product of two vectors and can estimate pairs never seen together, and deep rankers (Wide & Deep, DCN,
+DLRM) build on the same idea. The log was produced by the old ranker, so **position bias** is handled by training with
+position and serving with it fixed. Finally, **log loss, AUC and calibration** are read together, because a model can keep
+the order right and still get the probabilities wrong.
+
+Both stages so far describe a user by who they are and what they did overall. But what someone wants next often depends
+on what they did **just now**, in what order. That is next.
+
+Next: [Sequential recommendation](#/learn/recsys/deep/sequential-recommendation).
+
+</Section>
