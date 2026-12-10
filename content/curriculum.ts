@@ -1161,7 +1161,7 @@ export const tracks: Track[] = [
         title: 'Capstone',
         level: 'advanced',
         project: 'recsys/capstone/movie-night-recommender',
-        lessons: [{ id: 'recsys/capstone/movie-night-recommender', status: 'outline' }],
+        lessons: [{ id: 'recsys/capstone/movie-night-recommender', status: 'written' }],
       },
     ],
   },

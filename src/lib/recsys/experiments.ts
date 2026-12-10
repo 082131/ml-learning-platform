@@ -765,7 +765,8 @@ export function pipelineResult(s: PipelineState): PipelineResult {
     base = (u: number) => bprScores(m, u);
   }
   const sim = groupSim(log);
-  // Re-rank the top 30 candidates with MMR; relevance is the model's score scaled to [0, 1] for this user.
+  // Re-rank the top 30 candidates with MMR (average-similarity penalty, since group similarity is only 0 or 1);
+  // relevance is the model's score scaled to [0, 1] for this user.
   const seen = Array.from({ length: log.users }, () => new Set<number>());
   for (const x of sp.train) seen[x.user]!.add(x.item);
   const scorer = (u: number) => {
@@ -775,7 +776,7 @@ export function pipelineResult(s: PipelineState): PipelineResult {
     const lo = Math.min(...cands.map((i) => raw[i]!));
     const hi = Math.max(...cands.map((i) => raw[i]!));
     const rel = cands.map((i) => (hi === lo ? 1 : (raw[i]! - lo) / (hi - lo)));
-    const { list } = mmr(rel, (a, b) => sim(cands[a]!, cands[b]!), s.lambda, 10);
+    const { list } = mmr(rel, (a, b) => sim(cands[a]!, cands[b]!), s.lambda, 10, 'mean');
     const out = new Array<number>(log.items).fill(-Infinity);
     list.forEach((li, rank) => (out[cands[li]!] = 100 - rank));
     return out;

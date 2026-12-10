@@ -1,0 +1,156 @@
+import { brief, groupPy, layout, pipeline, pipelineCode } from './code';
+import { capstoneExercise, questions } from './quiz';
+
+<Section kind="intuition" title="One recommender, built and judged properly">
+
+Each lesson in this track looked at one piece: a baseline, a similarity, a factorization, a metric, a split, a stage of
+the funnel, a bias. A real recommender is all of them at once, and the pieces interact. A better model can look worse
+under an honest split. A re-ranking step that helps one model can hurt another. A number that looks like progress can be
+smaller than the noise.
+
+This capstone puts the pieces together on real data: the MovieLens ratings that much of recommender research was built
+on. You will build a small but complete recommender, judge it the way a careful team would, and then give it a job
+that no single-user model handles: picking **one** film for a group of friends on movie night, where the best choice for
+the group is not the best choice for any one of them.
+
+The skill being practised is less "build a clever model" than "build a trustworthy comparison": every claim in your
+report should survive the question "compared with what, measured how, and is the difference bigger than the noise?".
+
+</Section>
+
+<Section kind="technical" title="The system you will build">
+
+| Piece | What it does | Lesson |
+| --- | --- | --- |
+| Data and split | positives from ratings, a temporal split, a leakage test | [What recommenders do](#/learn/recsys/foundations/what-recommenders-do), [Offline and online evaluation](#/learn/recsys/evaluation/offline-online) |
+| Baselines | popularity, damped means, the bias baseline | [Baselines](#/learn/recsys/foundations/baselines) |
+| Candidate models | item-kNN, matrix factorization or BPR | [Collaborative filtering](#/learn/recsys/similarity/collaborative-filtering), [Matrix factorization](#/learn/recsys/factorization/matrix-factorization), [Implicit feedback](#/learn/recsys/factorization/implicit-feedback) |
+| Metrics | recall@10, NDCG@10, coverage, diversity, novelty | [Ranking metrics](#/learn/recsys/evaluation/ranking-metrics), [Offline and online evaluation](#/learn/recsys/evaluation/offline-online) |
+| Re-ranking | MMR for variety | [Feedback loops and diversity](#/learn/recsys/production/feedback-loops-diversity) |
+| Groups | average and least-misery strategies | this lesson |
+
+### One scorecard for every model
+
+Every model gets the same treatment: trained on interactions before the cut-off, ranked over the full catalog minus the
+user's own training items, and scored on the test period. The scorecard has two halves:
+
+- **Accuracy**: recall@10 (did the films they went on to like make the top 10?) and NDCG@10 (how high?).
+- **Beyond accuracy**: catalog coverage (how much of the catalog anyone sees) and intra-list diversity (how varied each
+  list is), plus novelty in the full project.
+
+Reading them together is the point. A model that wins on recall by recommending the same hits to everyone will show it
+in coverage; a re-ranking that raises diversity will show its cost, or its benefit, in recall.
+
+### Recommending for a group
+
+A movie night needs one film for several people. The model already predicts each member's stars for each film (using
+their real rating where one exists). The question is how to combine several people's scores into one, and there is no
+neutral answer:
+
+- **Average**: pick the film with the highest mean. It maximizes total enjoyment, but one member can be miserable if the
+  others love the film enough.
+- **Least misery**: pick the film with the highest *minimum*. Nobody has a bad night, but a film most of the group
+  loves can lose to one everyone finds merely fine.
+
+These two are the classic strategies in the group recommendation literature (Masthoff, 2011), and many systems blend
+them, for example "average, but veto anything someone would rate 2 or below".
+
+### Reporting it honestly
+
+The test period has fewer users than you would like (in the explorer, 104 users have test interactions after day 45). With
+recall around 0.3, one standard error is about $\sqrt{0.3 \cdot 0.7 / 104} \approx 0.045$. Differences smaller than that
+are ties until more data says otherwise. Dacrema and colleagues (2019) re-ran a set of recent neural recommenders against
+well-tuned simple baselines and found that most of the reported gains did not hold up; the usual cause was weak
+baselines or inconsistent evaluation. The scorecard and the baselines exist to keep your report from becoming one of
+those.
+
+</Section>
+
+<Section kind="visual" title="Try it: the whole pipeline in your browser">
+
+The simulated store from lesson 6 (300 users, 60 items, 3 taste groups), with the track's own code: a candidate model,
+a split, MMR re-ranking of the top 30 candidates, and the scorecard. Diversity here is the share of item pairs in a list
+that come from different taste groups; with three groups, about 0.73 is the most a 10-item list can reach.
+
+<Experiment def={pipeline} title="Pipeline explorer">
+  <RecsysPipeline />
+  <Readout title="Scorecard" />
+  <Code example={pipelineCode} title="pipeline.py" />
+</Experiment>
+
+Things to check before you build your own:
+
+- **The defaults** (item-kNN, temporal split, no re-ranking): recall@10 0.300, NDCG@10 0.241, coverage 52%, diversity
+  0.661, on 104 test users.
+- **Compare models under the temporal split**: popularity 0.266 (coverage 37%), item-kNN 0.300 (52%), BPR 0.352 (82%).
+  BPR leads popularity by 0.086, about two standard errors: a real but not huge result. Here the most accurate model also
+  spreads recommendations most widely.
+- **Switch to the leave-last split**: popularity 0.397, item-kNN 0.407, BPR 0.433. Everything scores higher, and the gap
+  between BPR and popularity shrinks to 0.036. Under this split the comparison is far less clear, which is lesson 8's
+  warning in action.
+- **MMR on popularity** (temporal, λ = 0.7): recall rises from 0.266 to 0.296 and diversity from 0.581 to 0.694.
+  Popularity shows everyone the same mix; spreading its list across taste groups hedges for people it knows nothing
+  about.
+- **MMR on BPR** (temporal, λ = 0.7): recall falls from 0.352 to 0.342 while diversity rises from 0.607 to 0.675. At
+  λ = 0.5, recall is 0.328. BPR already knows each user's group, so forcing in other groups displaces good picks. The
+  same re-ranking helps a model that knows little and costs a model that knows more.
+
+</Section>
+
+<Section kind="code" title="Movie night: average or least misery?">
+
+Lesson 5's matrix factorization, trained on the whole movie club, predicts every unrated film. Known ratings are kept as
+they are. Two groups pick films with both strategies.
+
+<PythonRunner example={groupPy} title="movie_night.py" />
+
+For Ana, Chloe and Gus, the average strategy's top 3 includes Orbit Nine (average 3.67) although Chloe rated it 1 star:
+Ana's and Gus's 5 stars outvote her. Least misery drops it and puts Deep Time first: Gus rated it 4, and the model expects
+Ana and Chloe to find it decent (3.7 and 3.3). Midnight Chase, the average strategy's first pick, is predicted at only
+2.7 stars for Chloe.
+
+For Chloe, Ema and Hana, who share a taste for romance and drama, both strategies pick the same three films. Group
+strategies only disagree when the group does; finding groups where they disagree, and measuring how often each strategy
+leaves someone with a film they would rate 2 or below, is part of the brief.
+
+One way to organise the full project:
+
+<Code example={layout} title="movie-night/" />
+
+</Section>
+
+<Section kind="practice" title="The brief">
+
+<Project brief={brief} />
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={capstoneExercise}>
+  Write the two group strategies and see where they disagree.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain of this capstone: a recommender is a **pipeline** (data and split, baselines, candidate models, re-ranking),
+and it is only as good as the **evaluation** around it. Fix the protocol first (a **temporal split** with a leakage test,
+**full-catalog ranking**, metrics tested against hand-worked values), run **popularity** end to end as the zero line,
+then add models and judge every gain against the **noise**. Read **accuracy and beyond-accuracy** metrics together:
+here BPR was both the most accurate and the widest-reaching, and **MMR** helped the model that knew least while costing the
+one that knew most. Groups need an explicit choice of what "best" means: **average** maximizes total enjoyment, **least
+misery** protects the unhappiest member.
+
+That completes the track: from the shape of feedback data and honest baselines, through similarity, factorization and
+ranking metrics, to the funnel of retrieval and ranking, sequence models, cold start, and the feedback loop that every
+deployed recommender lives inside.
+
+</Section>

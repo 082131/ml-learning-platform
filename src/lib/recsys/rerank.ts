@@ -14,9 +14,18 @@ export function genreJaccard(a: number, b: number): number {
 
 /**
  * Greedy MMR: repeatedly add the candidate with the highest λ·relevance − (1 − λ)·(max similarity to anything
- * already chosen). λ = 1 is plain ranking by relevance; smaller λ trades relevance for variety.
+ * already chosen). λ = 1 is plain ranking by relevance; smaller λ trades relevance for variety. With
+ * `redundancy: 'mean'` the penalty is the average similarity to the chosen items instead of the maximum, which keeps
+ * the trade-off graded when similarity is only 0 or 1 (with 'max', every candidate is equally penalized once each
+ * group has appeared once).
  */
-export function mmr(relevance: readonly number[], sim: (a: number, b: number) => number, lambda: number, k: number): { list: number[]; scores: number[] } {
+export function mmr(
+  relevance: readonly number[],
+  sim: (a: number, b: number) => number,
+  lambda: number,
+  k: number,
+  redundancy: 'max' | 'mean' = 'max',
+): { list: number[]; scores: number[] } {
   const chosen: number[] = [];
   const scores: number[] = [];
   const left = new Set(relevance.map((_, i) => i));
@@ -24,8 +33,9 @@ export function mmr(relevance: readonly number[], sim: (a: number, b: number) =>
     let best = -1;
     let bestScore = -Infinity;
     for (const i of left) {
-      const redundancy = chosen.length === 0 ? 0 : Math.max(...chosen.map((j) => sim(i, j)));
-      const s = lambda * relevance[i]! - (1 - lambda) * redundancy;
+      const sims = chosen.map((j) => sim(i, j));
+      const penalty = sims.length === 0 ? 0 : redundancy === 'max' ? Math.max(...sims) : sims.reduce((a, b) => a + b, 0) / sims.length;
+      const s = lambda * relevance[i]! - (1 - lambda) * penalty;
       if (s > bestScore + 1e-12 || (Math.abs(s - bestScore) <= 1e-12 && i < best)) {
         best = i;
         bestScore = s;
