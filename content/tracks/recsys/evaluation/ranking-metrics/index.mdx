@@ -1,0 +1,241 @@
+import { metrics, metricsCode, metricsPy } from './code';
+import { ndcgExercise, questions } from './quiz';
+
+<Section kind="intuition" title="Grading a shelf, not a guess">
+
+Picture a friend who recommends films. You could grade them in two ways. One way: ask them to guess how many stars you
+will give *every* film, and measure how far off they are on average. The other way: ask for their five best picks for
+tonight, and check how many of those five you actually enjoy, and whether the best one was at the top.
+
+Lessons 2 to 5 used the first way (<Term id="rmse">RMSE</Term> on star ratings). But a recommender never shows anyone a
+table of predicted stars. It shows a **short, ordered shelf**: a top 10, a row of tiles, one autoplay slot. A model that
+predicts every rating within half a star but puts a dud in position 1 is a worse product than a model that is fuzzy about
+films nobody will see but gets the top 3 right. And with implicit data (lesson 6) there are no stars to predict at all.
+
+So this lesson grades the shelf. The mental model is simple: **hide some things each person really liked, ask the model
+for its top k, and look at where the hidden items land.** Every metric below is a different way of turning "where they
+landed" into one number, and each one answers a slightly different question about the shelf.
+
+</Section>
+
+<Section kind="technical" title="From one list to one number">
+
+### The setup: hidden items and a cut-off
+
+For each user we hide some of their real interactions (lesson 6 hid the last one; lesson 8 discusses how to choose). The
+model ranks every item the user has *not* already interacted with in training, and we keep the first $k$. The hidden
+items are the **relevant** items for that user. In the simplest case relevance is yes or no; when we know more (a 5-star
+rating versus a 4-star one, a purchase versus a click), each relevant item gets a
+<Term id="relevance-grade">relevance grade</Term>, such as 2 for "loved" and 1 for "liked".
+
+The **cut-off k** matters because people only look at the top of a list. An item at position 40 is not a recommendation
+anyone sees, so the metrics ignore everything after position $k$. Choose $k$ to match the product: 10 for a results page,
+5 for a row of tiles, 1 for autoplay.
+
+The running example below is one user's top 10, with grades 0 (not relevant) to 3 (perfect):
+
+| position | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| grade | 0 | 3 | 0 | 1 | 0 | 0 | 2 | 0 | 0 | 0 |
+
+Three relevant items made the list, and one more relevant item exists that the model ranked below position 10. So this
+user has **4** relevant items in total. We use $k = 5$.
+
+### Metrics that only ask "is it in the top k?"
+
+**<Term id="precision-at-k">Precision@k</Term>** asks: how much of the shelf was useful? Count the relevant items in the
+first $k$ and divide by $k$. Positions 2 and 4 are relevant, so precision@5 $= 2/5 = 0.4$.
+
+**<Term id="recall-at-k">Recall@k</Term>** asks the opposite question: how much of what was useful made it onto the
+shelf? Divide the same count by the number of relevant items the user has, including the ones the list missed. Recall@5
+$= 2/4 = 0.5$.
+
+These two pull against each other as $k$ changes. Raise $k$ to 10 and the item at position 7 comes in: recall rises to
+$3/4 = 0.75$, but precision falls to $3/10 = 0.3$, because the shelf got longer faster than it got better. Precision
+cares about wasting the user's attention; recall cares about missing things they would have liked.
+
+**<Term id="hit-rate">Hit rate@k</Term>** asks the bluntest question: did the shelf contain *anything* useful? It is 1 or
+0 per user. Here it is 1. When each user has exactly one hidden item (leave-last-out), recall@k and hit@k are the same
+number, which is why some papers call it HR@10 and others recall@10.
+
+All three are blind to order. Swap position 2 with position 5 and none of them changes, yet the user now has to scroll
+past four duds to reach the perfect pick. The next metrics fix that.
+
+### Metrics that also ask "how high?"
+
+**Reciprocal rank** asks: how far down is the *first* good item? It is $1/\text{position}$ of the first relevant item, or 0
+if none is in the top $k$. Here the first hit is at position 2, so it is $1/2 = 0.5$. Averaged over users it is the
+<Term id="mean-reciprocal-rank">mean reciprocal rank (MRR)</Term>. It suits products where the person takes the first good
+option and stops: one autoplay suggestion, one "you might also like" link, a search box.
+
+**<Term id="average-precision">Average precision</Term>** asks: are *all* the hits near the top? Walk down the list, and at
+every relevant position write down the precision so far. Then divide the sum by the number of relevant items (at most $k$).
+
+1. Position 2 is relevant; precision so far is $1/2$.
+2. Position 4 is relevant; precision so far is $2/4$.
+3. Sum: $0.5 + 0.5 = 1.0$. Divide by $\min(4, 5) = 4$: AP@5 $= 0.25$.
+
+Why this works: a hit at position 1 records a precision of 1, a hit at position 4 records only about $1/4$ to $1/2$. So
+lists whose hits come early collect bigger numbers. Dividing by the number of relevant items means hits the list missed
+count as zeros. The mean of AP over users is MAP.
+
+### Graded relevance: DCG and NDCG
+
+The metrics so far treat a "perfect" pick and a "fine" pick the same. **<Term id="discounted-cumulative-gain">Discounted
+cumulative gain</Term>** uses the grades, and it is built from two ideas.
+
+- **Gain**: how much a relevant item is worth. The usual choice is $2^{\text{grade}} - 1$, so grades 1, 2 and 3 are worth
+  1, 3 and 7. The doubling makes one perfect item worth more than several mediocre ones.
+- **Discount**: how much less an item is worth lower down. The usual choice divides by $\log_2(\text{position} + 1)$,
+  which is 1 at position 1, 1.585 at position 2, 2 at position 3 and 3.32 at position 9. It falls fast at the top and
+  slowly afterwards, which matches how attention drops off: the gap between first and second place matters more than
+  the gap between eighth and ninth.
+
+$$
+\text{DCG@}k = \sum_{\text{pos}=1}^{k} \frac{2^{\text{grade}_\text{pos}} - 1}{\log_2(\text{pos} + 1)}
+$$
+
+For our list: position 2 contributes $7 / 1.585 = 4.416$ and position 4 contributes $1 / 2.322 = 0.431$, so
+DCG@5 $= 4.847$.
+
+But 4.847 has no meaning on its own: a user with ten relevant items can reach a far higher DCG than a user with one. So
+we divide by the best DCG this user could possibly get, the **ideal** list that puts all their relevant grades in order
+from high to low. This user's grades are 3, 2, 1 and 1 (the missed item counts as grade 1):
+
+$$
+\text{ideal DCG@5} = \frac{7}{1} + \frac{3}{1.585} + \frac{1}{2} + \frac{1}{2.322} = 9.824
+$$
+
+**<Term id="ndcg">NDCG</Term>@5** $= 4.847 / 9.824 = 0.493$. Read it as "this list collected 49% of the discounted gain
+the best possible list would have". Every user is now on the same 0-to-1 scale, which is why NDCG is the most common
+headline metric for ranked recommendations.
+
+### Which question does each metric answer?
+
+| Metric | Question | Uses order? | Uses grades? | Good fit |
+| --- | --- | --- | --- | --- |
+| Precision@k | How much of the shelf was useful? | no | no | short shelves where every slot costs attention |
+| Recall@k / hit@k | Did the useful items make the shelf? | no | no | retrieval stages, "is it in the candidate set" |
+| MRR | How far to the first good item? | yes (first hit only) | no | one-click or autoplay |
+| MAP | Are all the hits near the top? | yes | no | lists people scan in order |
+| NDCG | How much of the best possible discounted gain did we get? | yes | yes | headline metric for ranked lists |
+
+The table explains why two metrics can disagree. A model that gets *something* into everyone's top 5, but low down, wins
+on hit rate and recall. A model that nails position 1 for most people but misses a few people entirely wins on MRR and
+NDCG. The Python example below has exactly this pair.
+
+### Averaging over users, and noise
+
+Each metric above is computed **per user**, then averaged with every user weighted equally. (Pooling all users' hits
+into one big count would let heavy users with many hidden items dominate.) That average is a sample mean, so it has
+noise. A rough standard error is the standard deviation of the per-user values divided by $\sqrt{\text{number of users}}$.
+Lesson 6 used this: with 300 users and recall near 0.4, one standard error is about 0.028.
+
+When comparing two models on the **same** users, look at the per-user *differences* (a paired comparison): many users
+cancel out their own difficulty, so the noise is smaller than comparing two independent averages. The
+[A/B test analysis lesson](#/learn/stats/experiments/ab-test-analysis) covers this reasoning in full.
+
+</Section>
+
+<Section kind="visual" title="Try it: grade one list">
+
+Set the relevance grade of each of the ten positions, the cut-off $k$, and how many relevant items the list missed
+entirely. Every metric updates, and the table shows each position's gain, discount and contribution to DCG.
+
+<Experiment def={metrics} title="Ranking metrics explorer">
+  <RecsysMetrics />
+  <Readout title="Metrics for this user" />
+  <Code example={metricsCode} title="this_user.py" />
+</Experiment>
+
+Things to try:
+
+- **The defaults**: precision@5 0.400, recall@5 0.500, reciprocal rank 0.500, AP@5 0.250, NDCG@5 0.493.
+- **Move the perfect pick to the top** (position 1 to grade 3, position 2 to grade 0). Precision, recall and hit do not
+  move at all. Reciprocal rank doubles to 1.000, AP rises to 0.375 and NDCG to 0.756. Only the order-aware metrics notice
+  that the user no longer has to skip a dud.
+- **Put a grade-1 item first and the grade-3 item second** (grades 1, 3, 0, 0, 0, ...): AP is 0.500 and NDCG 0.551.
+  Swap them (3, 1, ...): AP stays 0.500, because AP does not see grades, but NDCG rises to 0.777, because it does.
+- **Raise k from 5 to 10** with the default grades: recall rises from 0.500 to 0.750 and precision falls from 0.400 to
+  0.300. NDCG rises from 0.493 to 0.595, because the grade-2 item at position 7 now counts.
+- **Set "missed entirely" to 0**: recall@5 rises to 0.667 and NDCG@5 to 0.516. The list did not change; the user's
+  ideal list got smaller. Every metric that divides by "what was possible" depends on knowing what was relevant.
+
+</Section>
+
+<Section kind="code" title="Two models, five metrics, opposite verdicts">
+
+Two models produce a top 5 for six movie-club users. "Broad" gets something relevant into every list, but low down.
+"Sharp" puts a relevant item at position 1 for four users and misses the other two completely.
+
+<PythonRunner example={metricsPy} title="metrics.py" />
+
+Broad wins on hit@5 (1.000 against 0.667) and recall@5 (1.000 against 0.417). Sharp wins on MRR (0.667 against 0.292),
+MAP@5 (0.417 against 0.315) and NDCG@5 (0.580 against 0.452). Neither is "the better model" until you say what the shelf
+is for. For an autoplay slot, sharp is clearly better: four of six people get a good film immediately. For a page of five
+tiles that people scan fully, broad may be better: nobody leaves empty-handed.
+
+The per-user lines show why averages need care. Sharp's advantage comes from four users gaining about 0.4 each, and its
+weakness from two users losing 0.431 each. With six users, the mean difference (+0.127) is smaller than the spread of
+the differences, so this toy comparison would not convince anyone; with thousands of users it could.
+
+</Section>
+
+<Section kind="mistakes" title="Ranking metric mistakes">
+
+<CommonMistake
+  title="Leaving already-seen items in the ranking"
+  wrong={'top10 = scores.argsort()[::-1][:10]   # includes items the user interacted with in training'}
+  error="(no error) the top 10 fills with items the user already has, and every model looks worse, unevenly"
+  cause="Training interactions are not candidates: recommending them is pointless and they are not in the hidden set."
+  fix="Exclude each user's training items before taking the top k (as topK(scores, k, exclude) does in metrics.ts)."
+/>
+
+<CommonMistake
+  title="Dividing NDCG by the ideal of the list shown, not of all relevant items"
+  wrong={'ideal = dcg(sorted(shown_grades, reverse=True))   # ignores relevant items the model missed'}
+  error="(no error) a list that misses most relevant items can still score NDCG = 1.0"
+  cause="The ideal must come from everything relevant for this user, not only what the model happened to retrieve."
+  fix="Build the ideal list from all of the user's hidden grades, then cut it at k."
+/>
+
+<CommonMistake
+  title="Comparing numbers computed with different definitions"
+  wrong="Our NDCG@10 is 0.41 and the paper's is 0.33, so we beat the paper."
+  error="(misconception) gain (2^g − 1 or g), k, the split and the candidate set all change the number"
+  cause="Ranking metrics have several conventions, and the evaluation protocol matters as much as the formula."
+  fix="Re-run the baseline under your exact protocol and compare within it. Lesson 8 shows how much the protocol moves the numbers."
+/>
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={ndcgExercise}>
+  Write NDCG@k with graded relevance, including the ideal list built from all of the user's relevant items.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain: a recommender shows a short **ordered shelf**, so we grade the shelf, not rating guesses. We hide items each
+user really liked, take the model's **top k**, and ask where the hidden items landed. **Precision** asks how much of the
+shelf was useful, **recall** and **hit rate** ask whether the useful items made the shelf; all three ignore order.
+**Reciprocal rank** asks how far down the first good item is, **average precision** whether all the hits came early, and
+**NDCG** adds grades: gains $2^g - 1$, discounted by $\log_2(\text{pos}+1)$, divided by the ideal list's total. Because
+each metric answers a different question, they can rank models in opposite orders, so the metric must match the product.
+Metrics are averaged per user and carry noise, so compare models on the same users and look at the spread.
+
+All of this assumed the hidden items were a fair test. Which items you hide, and when they happened, can change the
+numbers more than the choice of model. That is next.
+
+Next: [Offline and online evaluation](#/learn/recsys/evaluation/offline-online).
+
+</Section>

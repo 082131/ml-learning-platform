@@ -1,0 +1,200 @@
+import { seq, seqCode, sessionsPy } from './code';
+import { markovExercise, questions } from './quiz';
+
+<Section kind="intuition" title="The basket tells a story">
+
+Watch someone shop. They pick up tortillas, then tomatoes, then cheese. What will they reach for next? Avocado and lime
+are good bets: this looks like taco night. Now watch a different shopper pick up pasta, tomatoes and cheese. Same last
+two items, but garlic and basil are now the better bets.
+
+Every model so far described a person by **what** they interacted with, as an unordered set gathered over months. That
+misses two things the shopper is telling us right now. First, **recency**: what someone is doing in this visit is a
+much stronger hint about the next click than what they did last spring. Second, **order and context**: the same item
+("cheese") means different things depending on what came before it.
+
+<Term id="sequential-recommendation">Sequential recommendation</Term> asks "what comes next?" instead of "what does this
+person like?". It powers the next song in a playlist, the next video in autoplay, and "people who added this also
+added" in a shopping basket. It also works with no long-term history at all: an anonymous visitor's first three clicks
+are enough to start.
+
+</Section>
+
+<Section kind="technical" title="From the last item to the whole history">
+
+### The task
+
+The training data is a set of sessions, each an ordered list of items. To train or test, we cut a session after any
+position: the items so far are the **history**, the next item is the **target**. A model scores every candidate item
+given the history, and we check whether the target is in its top k (hit@k, lesson 7). Items already in the history are
+excluded, since a grocery basket rarely contains the same item twice. (For music, repeats are normal and this rule
+changes.)
+
+When the history is only the current visit, this is
+<Term id="session-based-recommendation">session-based recommendation</Term>. When it spans months of one user's
+activity, the same models apply to a longer sequence.
+
+### Model 1: popularity
+
+Suggest the most common items, ignoring the history. It is the floor every sequence model must beat.
+
+### Model 2: the last item only (a Markov chain)
+
+Count, over all training sessions, how often item b came **right after** item a. To predict, look up the row of the most
+recent item and suggest its most frequent followers. This is a
+<Term id="markov-chain-recommender">Markov chain recommender</Term>: it assumes the
+<Term id="markov-property">Markov property</Term>, that the present (the last item) is all you need to predict the next
+step.
+
+It is cheap and often strong: it captures "what usually comes next" directly. Its weakness is the shopper above. After
+"cheese", both pasta and taco baskets continue, so the Markov model gives the same answer to both shoppers, and that
+answer follows whichever recipe is more common.
+
+### Model 3: the whole basket, with recency weights
+
+Let **every** item in the history vote, and weight the votes by how recent they are. In the explorer the most recent
+item votes for what comes **right after** it (its Markov row), and each earlier item votes for what comes **later** in
+sessions that contain it. The weights are $\text{decay}^{\text{steps back}}$, normalized to sum to 1:
+
+- With decay 0.5 and three items, the weights are 0.143, 0.286 and 0.571 (oldest to newest).
+- Decay 0 gives the last item all the weight: the Markov model again.
+- Decay 1 gives every item the same weight: order no longer matters, only membership.
+
+Now "tortillas", two steps back, still pulls the prediction toward taco items. The decay is a hand-set dial for "how much
+does the past matter?". The neural models below learn that dial from data, separately for every situation.
+
+### Neural sequence models
+
+**RNNs.** GRU4Rec (Hidasi et al., 2016) reads the session one item at a time with a
+<Term id="recurrent-neural-network">recurrent neural network</Term>, keeping a running summary (the hidden state) and
+predicting the next item from it after every step. The summary can, in principle, remember "this is taco night" from the
+first item. In practice long-range memory is hard for RNNs, as the [RNN lesson](#/learn/nlp/sequence/rnns-lstms)
+explains.
+
+**Self-attention.** <Term id="sasrec">SASRec</Term> (Kang and McAuley, 2018) applies the transformer idea from the
+[attention lesson](#/learn/ml/deep/attention). At each position, the current item asks "which earlier items are relevant
+to me?" and takes a weighted mix of them, with weights computed from the data rather than a fixed decay. After "cheese",
+attention can learn to look back at "tortillas" and ignore an unrelated impulse buy in between. Three details matter:
+
+1. **Item embeddings** play the role of word embeddings: each item is a learned vector.
+2. **Position embeddings** tell the model the order, because attention on its own treats the history as a set.
+3. A <Term id="causal-mask">causal mask</Term> stops each position from attending to later positions. Training predicts
+   the next item at every position at once, and without the mask, position 3 could simply read the answer at position
+   4.
+
+BERT4Rec (2019) is a variant that hides random items in the history and predicts them from both sides, like BERT does
+with words.
+
+### A warning from the research
+
+Ludewig and Jannach (2018) compared neural session models with simple ones under the same evaluation, and found that
+neighbourhood methods such as <Term id="session-knn">session kNN</Term> (find past sessions that share items with this
+one and let them vote) often matched or beat the neural models of the time. Later work on attention models reported
+clearer gains, especially with long histories and lots of data, but the lesson stands: build the simple baselines, tune
+them, and evaluate everything the same way (full-catalog ranking, time-based split; lesson 8) before trusting a complex
+model.
+
+</Section>
+
+<Section kind="visual" title="Try it: predict the next grocery item">
+
+600 simulated shopping sessions train the models; 300 more test them. Each session follows one of three recipes (pasta
+night, taco night, breakfast) in a loose order, with occasional swaps, early stops and random extra items. Tomatoes and
+cheese belong to both pasta and taco night. Build a basket and compare the models.
+
+<Experiment def={seq} title="Next-item explorer">
+  <RecsysSeq />
+  <Readout title="Suggestions and test hit rates" />
+  <Code example={seqCode} title="next_item.py" />
+</Experiment>
+
+Things to try:
+
+- **The defaults** (pasta, tomatoes, cheese; whole basket, decay 0.5): garlic (0.394), avocado (0.246), basil (0.185).
+- **Change the first item to tortillas**: the last-item model does not move at all (garlic 0.401, avocado 0.311, basil
+  0.121), because it only sees "cheese". The basket model switches to avocado (0.326), garlic (0.314), lime (0.169).
+- **Compare the test hit rates**: hit@1 is 0.444 for popularity, 0.585 for the last item and 0.673 for the whole basket
+  at decay 0.5. Hit@3 is 0.657, 0.881 and 0.925.
+- **Move the decay**: hit@1 is 0.585 at decay 0 (exactly the Markov model), 0.601 at 0.25, 0.673 at 0.5 and 0.699 at 1.
+  Here, older items help as much as recent ones, because the first item already fixes the recipe for the whole session.
+  That is a property of this simulated data; in sessions where intent drifts, a lower decay wins.
+- **A one-item basket** (pasta, then nothing): tomatoes 0.648, cheese 0.273. With one item, every model that reads the
+  history is just the Markov model.
+
+</Section>
+
+<Section kind="code" title="Session kNN against the Markov model">
+
+The same kind of grocery sessions, generated in Python, and three models: popularity, the last item (Markov), and
+session kNN, which finds the 50 training sessions most similar to the basket and lets them vote.
+
+<PythonRunner example={sessionsPy} title="sessions.py" />
+
+Session kNN wins on both hit@1 (0.656 against 0.624 for Markov and 0.327 for popularity) and hit@3 (0.941 against 0.894
+and 0.636). The last four lines show why: after "pasta, tomatoes, cheese", both models suggest garlic, but after
+"tortillas, tomatoes, cheese", the Markov model gives exactly the same answer (it only sees "cheese"), while session kNN
+switches to avocado and lime, because the most similar past sessions are taco nights.
+
+Session kNN uses no training at all, only a similarity search over past sessions. That is why it makes such a good
+baseline: if a neural model cannot beat it, the neural model is not reading the sequence any better than "find
+similar baskets" does.
+
+</Section>
+
+<Section kind="mistakes" title="Sequence model mistakes">
+
+<CommonMistake
+  title="Shuffling the history before training"
+  wrong={'history = list(set(user_items))   # order lost'}
+  error="(no error) the model can no longer tell what is recent, and recency is the strongest signal"
+  cause="Sets and many dataframe operations do not preserve order."
+  fix="Sort each user's or session's interactions by timestamp and keep them as ordered lists."
+/>
+
+<CommonMistake
+  title="Training an attention model without a causal mask"
+  wrong={'scores = Q @ K.T / sqrt(d)   # every position sees every other, including later ones'}
+  error="(no error) training loss is near zero, and serving accuracy is poor"
+  cause="Each position can read the next item, which is its own label."
+  fix="Mask out attention to later positions (or use BERT4Rec-style masked training)."
+/>
+
+<CommonMistake
+  title="Testing on random sessions from the same period"
+  wrong={'train, test = train_test_split(sessions, test_size=0.2)'}
+  error="(no error) trends from the test period leak into training, and offline gains look larger than they are"
+  cause="Sessions from the same days share the same trends and new items."
+  fix="Use the most recent days as the test set (lesson 8), and compare against session kNN and Markov baselines under that split."
+/>
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={markovExercise}>
+  Build the last-item (Markov) recommender from raw sessions: count transitions, then suggest.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain: what someone wants next depends on what they are doing **now**, in what **order**, which an unordered history
+cannot capture. **Popularity** ignores the session; a **Markov chain** reads only the last item, which is cheap and
+strong but blind when the last item is shared by different intents (cheese for pasta or tacos). Letting the **whole
+history** vote, with recency weights, resolves that (hit@1 0.585 to 0.673 here), and **session kNN** does it by finding
+similar past sessions. **RNNs** and **self-attention** models (SASRec, BERT4Rec) learn how much each past item matters
+instead of using a fixed decay, with **position embeddings** for order and a **causal mask** so training cannot peek at
+the answer. Simple baselines are hard to beat, so they come first.
+
+Every model so far learned from interactions. A brand-new item, or a brand-new user, has none. How do you recommend what
+nobody has touched yet, without wasting too many slots finding out? That is next.
+
+Next: [Cold start and bandits](#/learn/recsys/production/cold-start-bandits).
+
+</Section>

@@ -1,0 +1,206 @@
+import { knn, knnCode, knnPy } from './code';
+import { pearsonExercise, questions } from './quiz';
+
+<Section kind="intuition" title="Ask the people who agree with you">
+
+You want a film for tonight. You could ask everyone you know, but some of your friends have taste you trust and some
+always love what you hate. So you ask the two or three friends whose opinions have matched yours in the past, and you
+weight their advice by how often they have been right for you.
+
+That is <Term id="collaborative-filtering">collaborative filtering</Term>: people "collaborate", without knowing it,
+by leaving ratings, and each person's recommendations come from the people whose ratings look most like theirs.
+
+It fixes both gaps of the last lesson. It needs **no item features**: it never asks what a film is about, only who
+liked it. And it can **surprise**: if the people who share your love of sci-fi also loved a comedy, you will be offered
+that comedy, even though nothing in your own history points to comedy.
+
+</Section>
+
+<Section kind="technical" title="From similar people to a predicted rating">
+
+We will predict one cell of the movie club, Ana's rating of *Iron Harbor*, step by step. The chain is: measure who is
+similar to Ana, pick the most similar people who rated the film, and average their opinions, weighted by similarity.
+
+### Step 1: similarity can only use co-rated films
+
+To compare Ana and Ben we line up their rows and keep only the films both rated, their
+<Term id="co-rated-items">co-rated items</Term>. Ana rated films 0, 1, 3, 4, 6, 8; Ben rated 0, 1, 2, 5, 7, 9. They
+overlap on two films: *Orbit Nine* (Ana 5, Ben 4) and *Robot Dawn* (Ana 4, Ben 5). A missing rating is not a zero, so
+it must never enter the comparison.
+
+Notice how little evidence that is: two films. In a real catalog, most pairs of people share no rated items at all.
+This is sparsity (lesson 1) biting directly.
+
+### Step 2: why raw cosine fails, and how centering fixes it
+
+The obvious similarity is the cosine of the two co-rated vectors (lesson 3). But star ratings are all positive, 1 to 5,
+so every rating vector points into the same corner of the space, and the cosine of any two of them is positive. Ana and
+Hana co-rated three films and disagreed on all of them (Ana gave *Letters from Lyon* 1★ and Hana 5★; on *Pixel Pets* it
+was 4★ against 2★), yet their raw cosine is **0.683**, as if they were fairly similar.
+
+The fix is <Term id="mean-centering">mean-centering</Term>: first subtract each person's own average rating, so every
+rating becomes "above or below what this person usually gives". Ana's average is 20 / 6 = 3.33, so her 1★ becomes
+−2.33 and her 4★ becomes +0.67. Now disagreement produces opposite signs, and Ana–Hana similarity becomes **−0.95**,
+strong disagreement. Cosine of mean-centered vectors is the <Term id="pearson-correlation">Pearson correlation</Term>
+(computed here with each person's overall mean).
+
+Centering also removes generosity. A strict rater's 4★ and a generous rater's 5★ may mean the same thing; after
+centering, both are "clearly above my usual". This is the same idea as the user bias of lesson 2.
+
+### Step 3: choose the neighbours
+
+Among the people who rated *Iron Harbor*, we keep the $k$ with the highest positive similarity to Ana. With $k = 3$ and
+centering: Gus (0.892, 3 co-rated films), Ben (0.646, 2) and Dev (0.632, 3). Hana and Chloe also rated the film, but
+their similarity to Ana is negative, so they are left out. This is
+<Term id="k-nearest-neighbours">k-nearest neighbours</Term> applied to people.
+
+### Step 4: the weighted average of deviations
+
+Each neighbour tells us how much they liked the film *compared with their own average*; we weight that by similarity
+and add it to Ana's average:
+
+$$
+\hat{r}_{ui} = \bar{r}_u + \frac{\sum_{v \in N} \text{sim}(u, v)\,(r_{vi} - \bar{r}_v)}{\sum_{v \in N} \text{sim}(u, v)}
+$$
+
+Read it piece by piece. $\bar{r}_u$ is Ana's own average (3.33), the starting point. Each neighbour $v$ contributes
+$r_{vi} - \bar{r}_v$, their enthusiasm for the film. The weights are similarities, divided by their sum so the result
+is a weighted average.
+
+The numbers: Gus rated it 4 against his average of 3.8 (+0.20), Ben 4 against 3.5 (+0.50), Dev 5 against 3.33
+(+1.67). So the prediction is
+
+$$
+3.33 + \frac{0.892 \cdot 0.20 + 0.646 \cdot 0.50 + 0.632 \cdot 1.67}{0.892 + 0.646 + 0.632} = 3.33 + \frac{1.555}{2.170} = 4.05
+$$
+
+All three like-minded people rated it above their own average, so Ana's prediction is well above hers. For *Paris in
+Spring* the same procedure gives 1.41, because her neighbours Ben and Dev rated it far below their averages.
+
+### User-based or item-based?
+
+Everything above is <Term id="user-based-cf">user-based</Term>: neighbours are people. Flip the matrix and you get
+<Term id="item-based-cf">item-based</Term> collaborative filtering: to predict Ana × *Iron Harbor*, find the films most
+similar to *Iron Harbor* (similar = the same people rated them alike) among the films Ana rated, and average Ana's own
+ratings of them, weighted by similarity. Same formula, rows and columns swapped.
+
+| | User-based | Item-based |
+| --- | --- | --- |
+| Neighbours are | people like you | items like the target |
+| Explanation it gives | "people like you loved it" | "because you liked *Orbit Nine*" |
+| What changes fastest | people's neighbours change with every rating | item similarities are stable |
+| Precompute? | hard: there are many users | easy: an item–item table, refreshed nightly |
+
+Amazon's 2003 paper popularized item-to-item collaborative filtering ("customers who bought this also bought") for
+exactly the scaling reason in the last two rows: with millions of customers, item similarities can be computed offline
+once, and a page request only looks up neighbours of the few items in the customer's history.
+
+### Where neighbourhood methods struggle
+
+- **Tiny overlaps.** A similarity from two co-rated films is mostly luck. Practical systems shrink it by the overlap, for
+  example multiplying by $n / (n + 10)$, or require a minimum overlap.
+- **Sparsity.** If nobody similar has rated the film, there is no prediction at all.
+- **Out-of-range predictions.** Adding deviations to a mean can overshoot: item-based Ana × *Paris in Spring* comes out
+  at 0.40 stars. Clip to the scale for display; the order is still informative.
+- **Cost.** Comparing a user with every other user, or every item with every item, grows with the square of the
+  numbers involved.
+
+The next lesson replaces "compare with everyone" by learning a small taste vector for each person and each item, which
+handles sparsity and scale far better.
+
+</Section>
+
+<Section kind="visual" title="Try it: predict any cell from its neighbours">
+
+The matrix shows the cell being predicted (blue outline) and the neighbours used (green). Below it: every candidate
+with its similarity, and the formula with the real numbers.
+
+<Experiment def={knn} title="Neighbourhood explorer">
+  <RecsysKnn />
+  <Readout title="Prediction" />
+  <Code example={knnCode} title="settings.py" />
+</Experiment>
+
+Things to try:
+
+- **The defaults** (Ana × *Iron Harbor*, user-based, k = 3, centered): 4.05, exactly the hand calculation.
+- **Switch centering off**: Hana and Chloe now look similar to Ana (0.68 and 0.51) and the prediction rises to 4.33
+  because raw ratings dominate. Then pick *Paris in Spring*: raw cosine predicts 2.33, centered 1.41.
+- **Switch to item-based**: *Orbit Nine* (0.955) and *Midnight Chase* (0.933) are the films most like *Iron Harbor*,
+  and the prediction is 3.86. Then *Paris in Spring*, item-based: 0.40, below the scale, from a single neighbour.
+- **Femi × *Orbit Nine***: Femi's taste is unusual (comedy of any kind), so few people resemble him and the prediction
+  leans on one neighbour. Sparse rows are where neighbourhood methods are weakest.
+- **Change k**: with k = 1 the prediction is one person's opinion; with k = 7 nobody extra joins, because only
+  positive similarities count.
+
+</Section>
+
+<Section kind="code" title="User-based neighbours in Python">
+
+The same matrix, both similarity versions, and the prediction formula.
+
+<PythonRunner example={knnPy} title="knn.py" />
+
+The output tells the story of this lesson in six lines. Raw cosine calls Ana and Hana similar (0.683) and picks Ema,
+who loves romance, as a neighbour for *Paris in Spring*. Centering flips Ana–Hana to −0.95, drops Ema, and gives the
+predictions 4.050 and 1.411 that match what we know about Ana's taste.
+
+</Section>
+
+<Section kind="mistakes" title="Neighbourhood mistakes">
+
+<CommonMistake
+  title="Filling missing ratings with 0 before comparing"
+  wrong={'a = [x or 0 for x in R["Ana"]]; b = [x or 0 for x in R["Ben"]]; sim = cosine(a, b)'}
+  error="(no error) a missing rating counts as a strong dislike"
+  cause="0 is far below the 1–5 scale, so every film one person skipped looks like a disagreement."
+  fix="Compare only co-rated positions, or, after mean-centering, treat missing as 0 deviation."
+/>
+
+<CommonMistake
+  title="Comparing raw ratings"
+  wrong={'sim = cosine(raw_a, raw_b)   # 1-5 stars, never negative'}
+  error="(no error) people with opposite taste look similar"
+  cause="All-positive vectors always have a positive cosine."
+  fix="Mean-center first (Pearson correlation) so disagreement gives negative similarity."
+/>
+
+<CommonMistake
+  title="Trusting similarity from a tiny overlap"
+  wrong="Two co-rated films and both agreed: similarity 1.0, so this is your best neighbour."
+  error="(misconception) one or two shared ratings are mostly chance"
+  cause="The similarity formula does not know how much evidence it was computed from."
+  fix="Shrink similarity by overlap size, e.g. sim · n / (n + 10), or require a minimum overlap."
+/>
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={pearsonExercise}>
+  Write the centered similarity over co-rated items and the user-based prediction.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain: **collaborative filtering** recommends from other people's behaviour, so it needs no item features and can
+surprise. To predict a cell, measure **similarity** over the **co-rated** items, after **mean-centering** so that
+disagreement shows up as a negative number. Keep the **k most similar** people who rated the item and add their
+**similarity-weighted deviations** to the person's own average. **Item-based** neighbours swap rows and columns and
+scale better because item similarities are stable. All neighbourhood methods suffer when overlaps are tiny and the
+matrix is sparse.
+
+What if, instead of comparing everyone with everyone, we gave each person and each film a short list of learned
+numbers, a taste vector, and predicted a rating from how well the two vectors match? That idea won the Netflix Prize.
+
+Next: [Matrix factorization](#/learn/recsys/factorization/matrix-factorization).
+
+</Section>

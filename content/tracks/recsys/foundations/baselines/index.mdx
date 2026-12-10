@@ -1,0 +1,208 @@
+import { bias, biasCode, baselinesPy, damp, dampCode } from './code';
+import { dampedExercise, questions } from './quiz';
+
+<Section kind="intuition" title="Before anything clever, the obvious answer">
+
+Suppose a friend asks you for a film and you know nothing about their taste. You would not guess at random. You would
+name something that many people enjoyed: a popular, well-rated film. That answer is not personal, but it is far
+better than random, and it is right surprisingly often.
+
+That obvious answer has a name in this field: a **baseline**. It matters for a simple reason. A recommender is only
+worth building if it does better than the obvious answer, so you must know how good the obvious answer is first.
+Published research has repeatedly found complex models that, measured carefully, lose to a well-tuned simple
+baseline: Ferrari Dacrema and colleagues (2019) re-ran recent neural recommenders and found that 6 of the 7 they could
+reproduce were beaten by simple, tuned nearest-neighbour or graph-based methods. This lesson builds three baselines and finds a trap in each.
+
+</Section>
+
+<Section kind="technical" title="Three baselines, each fixing the last one's problem">
+
+### Baseline 1: popularity
+
+The <Term id="popularity-baseline">popularity baseline</Term> recommends to everyone the items with the most
+interactions, skipping what they already have. It needs no ratings at all, only counts, so it works on implicit data
+too. It is what a shop's "bestsellers" shelf does. Every later lesson reports this baseline next to the model, because
+it answers the question "did personalization add anything?"
+
+Counting interactions says how much an item is *used*, not how much it is *liked*. With star ratings we can do
+better: rank by average rating. That is where the first trap is.
+
+### Baseline 2: average rating, and why it needs damping
+
+Rank books by average rating and a book with a single 5-star review beats a book with 900 reviews averaging 4.5.
+Nobody believes the first book is really better: one rating is too little evidence. The plain average treats a lucky
+single vote as certain.
+
+The fix is to pull each average toward a sensible default until it has earned the right to move away. The
+<Term id="damped-mean">damped mean</Term> does it by pretending every item starts with $k$ extra ratings equal to a
+prior $p$ (usually the average of all ratings in the shop):
+
+$$
+\text{damped}(i) = \frac{\text{sum of ratings of } i + k \cdot p}{\text{number of ratings of } i + k}
+$$
+
+Read it as a tug of war. The real ratings pull toward the item's own average; the $k$ imaginary ones pull toward
+the prior. With 1 real rating and $k = 10$, the imaginary ones win almost completely. With 900 real ratings, they
+barely matter.
+
+A worked example from the bookshop below, where the prior is 4.428 and $k = 10$:
+
+- *Hidden Gem*, one rating of 5: $(5 + 10 \cdot 4.428) / (1 + 10) = 49.28 / 11 = 4.480$.
+- *Bestseller*, 900 ratings averaging 4.5: $(4050 + 44.28) / 910 = 4.499$.
+
+So *Bestseller* now ranks above *Hidden Gem*. Nothing was hidden; the score simply admits how little one rating
+proves. (This is also called a Bayesian average: the prior is a belief and the ratings update it.)
+
+### Baseline 3: biases, to predict a rating rather than rank items
+
+Damped averages rank items, but they give everyone the same prediction. Rating prediction needs one more idea:
+people use the star scale differently. Gus gives 4 or 5 to anything he likes; Ema is stricter. The
+<Term id="bias-baseline">bias baseline</Term> models that with three numbers per prediction:
+
+$$
+\hat{r}_{ui} = \mu + b_u + b_i
+$$
+
+- $\mu$ (mu) is the global average rating: 3.41 in the movie club.
+- $b_u$ is the **user bias**: how much person $u$ rates above or below average, once film quality is accounted for.
+- $b_i$ is the **item bias**: how much film $i$ is rated above or below average, once rater generosity is accounted for.
+
+Each bias is the average "leftover" after the other terms. The film bias is the average of $r - \mu - b_u$ over the
+film's ratings; the user bias is the average of $r - \mu - b_i$ over the person's ratings. Each depends on the other,
+so we alternate: compute all film biases, then all user biases, and repeat a few times until they settle.
+
+One more ingredient, the same idea as damping. A film rated by only two people would get a large, unreliable bias.
+So each average is divided by $\lambda + n$ instead of $n$ (λ, lambda, is a <Term id="regularization">regularization</Term>
+strength). With few ratings, λ shrinks the bias toward 0, which means "assume average until proven otherwise".
+
+### Measuring a rating predictor: RMSE and leave-one-out
+
+To score rating predictions we compare each prediction with the true rating. The usual measure is
+<Term id="rmse">RMSE</Term>, root mean squared error:
+
+$$
+\text{RMSE} = \sqrt{\frac{1}{n}\sum (\hat{r} - r)^2}
+$$
+
+Square each error (so misses in both directions count, and big misses count extra), average, then take the square
+root to get back to stars. An RMSE of 1.5 means predictions are typically about one and a half stars off.
+
+The scoring must use ratings the model did not see, or the model could just memorize them. The movie club has only
+44 ratings, so we use <Term id="leave-one-out">leave-one-out</Term> evaluation: hide one rating, fit the model on the
+other 43, predict the hidden one, and repeat 44 times. Every rating becomes a test case exactly once.
+
+### The honest result
+
+On the movie club, the bias baseline **loses** to the plain global mean: leave-one-out RMSE 1.753 (λ = 5) against
+1.485. Why? Look at *Orbit Nine*: 5, 4 and 5 stars from the sci-fi fans, 1 and 2 from the others. Its "bias" is the
+average of two camps, which describes nobody. The club was built with two strong taste groups, and biases cannot see
+taste, only generosity and general quality. With 4 to 6 ratings per film the offsets are also noisy, and noise costs
+more than the little signal they carry here.
+
+On large real datasets, biases usually help a lot. Koren, Bell and Volinsky (2009) note that much of the variation in
+ratings comes from user and item effects alone. The lesson is not "biases are useless". It is: **every term in a model
+has to earn its place on held-out data**, and when the data is split into camps, the next step has to be
+personalization: who likes what kind of thing. That is lessons 3 to 5.
+
+</Section>
+
+<Section kind="visual" title="Try it: damping and shrinkage">
+
+First the bookshop: six invented books with very different numbers of ratings.
+
+<Experiment def={damp} title="Damped average explorer">
+  <RecsysDamped />
+  <Readout title="Ranking" />
+  <Code example={dampCode} title="settings.py" />
+</Experiment>
+
+- **k = 0** is the plain average: *Two Fans* and *Hidden Gem* tie at 5.0 on top (the tie goes to more ratings).
+- **k = 10**: *Cult Classic* (15 ratings, 4.8) leads, and *Bestseller* has passed *Hidden Gem*.
+- **k = 50**: *Bestseller* moves above *Two Fans*. Notice *Divisive Debut* rising from 3.60 to 4.06: damping pulls
+  low scores up too, toward the prior.
+
+Now the bias baseline on the movie club. Slide λ and watch the bars shrink toward the centre line.
+
+<Experiment def={bias} title="Bias explorer">
+  <RecsysBiases />
+  <Readout title="Fit and error" />
+  <Code example={biasCode} title="settings.py" />
+</Experiment>
+
+- **λ = 0**: *Midnight Chase* gets +0.79. It was rated only by people who chose to watch an action film, so its
+  ratings are high: a hint that who rates an item is not random, a theme that returns in lesson 13.
+- The training error barely changes with λ (1.40 to 1.44), but the leave-one-out error falls from 2.267 (λ = 0) to
+  1.560 (λ = 25). Shrinking noisy offsets helps; it still does not beat the global mean's 1.485 here.
+
+</Section>
+
+<Section kind="code" title="The baselines in Python">
+
+The same movie club as a list of (user, movie, stars), a damped average, the alternating bias fit, and leave-one-out
+scoring.
+
+<PythonRunner example={baselinesPy} title="baselines.py" />
+
+The output repeats the chain of this lesson. *Midnight Chase* has the highest plain average (4.25), but with only four
+ratings damping (k = 5) brings it to 3.78. Then the bias baseline improves steadily as λ grows (2.267, 1.753, 1.560),
+yet the plain global mean (1.485) still wins on this polarized club. If you see a result like this in real work,
+believe it and look for the cause, rather than tuning until the model wins.
+
+</Section>
+
+<Section kind="mistakes" title="Baseline mistakes">
+
+<CommonMistake
+  title="Ranking by plain average"
+  wrong={'top = sorted(items, key=lambda i: mean(ratings[i]), reverse=True)'}
+  error="(no error) items with one perfect rating fill the top of the list"
+  cause="A mean of one or two ratings is mostly luck."
+  fix="Rank by a damped mean, or require a minimum number of ratings and still damp."
+/>
+
+<CommonMistake
+  title="Scoring on the ratings the model was fitted to"
+  wrong={'rmse(fit_biases(R, 0), R)   # 1.40, looks better than the mean'}
+  error="(misconception) training error rewards memorizing noise"
+  cause="With λ = 0 the biases soak up noise in exactly the ratings being scored."
+  fix="Score on held-out ratings: a test set, or leave-one-out when data is tiny."
+/>
+
+<CommonMistake
+  title="Skipping the baseline"
+  wrong="Our model gets recall@10 = 0.31. Ship it."
+  error="(misconception) no reference point"
+  cause="Without the popularity number on the same split, 0.31 could be worse than doing nothing clever."
+  fix="Always report popularity (and, for ratings, the global mean and bias baseline) next to every model."
+/>
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={dampedExercise}>
+  Rank items by damped average, with the prior computed from all ratings.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain: every recommender needs a **baseline** to beat. **Popularity** counts use; **average rating** measures
+liking but trusts tiny samples, so we **damp** it toward a prior with $k$ imaginary ratings. To predict a rating we
+add **biases**: the global mean, plus how generous the person is, plus how well liked the item is, each shrunk by λ.
+We score predictions with **RMSE** on ratings the model never saw (**leave-one-out** when data is tiny). On the
+polarized movie club biases lose to the plain mean, because they cannot see *who likes what*.
+
+Seeing "who likes what" is the next step, and the simplest version uses what we know about the items themselves:
+if you liked two sci-fi films, try a third.
+
+Next: [Content-based recommendation](#/learn/recsys/similarity/content-based).
+
+</Section>

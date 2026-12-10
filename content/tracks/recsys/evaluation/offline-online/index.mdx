@@ -1,0 +1,219 @@
+import { sampledPy, splitCode, splits } from './code';
+import { questions, splitExercise } from './quiz';
+
+<Section kind="intuition" title="A practice exam that leaks the answers">
+
+A teacher writes a practice exam from last year's paper and hands it to a class. Half the class saw last year's answers.
+Their scores look great, and they tell the teacher nothing about how they will do on this year's real exam.
+
+Evaluating a recommender offline has the same trap. Lesson 7 gave us metrics; this lesson is about the **exam** we use
+them on. In production the model is trained on everything up to today and must guess what people do *tomorrow*. An
+offline test is only honest if it recreates that situation: the model may only learn from what happened before the
+moments it is tested on. Break that rule and the model quietly gets to peek at the future, and its score goes up without
+the model getting any better.
+
+Then there is a second, deeper gap. Even an honest offline test replays what people did with the **old** system's
+recommendations. It cannot show what they would have done with yours. Only a live test can, which is the second half of
+this lesson.
+
+</Section>
+
+<Section kind="technical" title="Honest offline tests, then live ones">
+
+### The big picture
+
+Teams use evaluation as a funnel, cheap and fast first, expensive and true last:
+
+1. **Offline** (<Term id="offline-evaluation">offline evaluation</Term>): score many model ideas on logged data in
+   minutes. Its job is to throw out the bad ideas, not to prove the good ones.
+2. **Online**: show the survivors to real users in an A/B test or an interleaving test, and measure what they do.
+3. **Long term**: watch slow outcomes (people returning next month, unsubscribing) that short tests cannot see.
+
+Each step is more expensive and more trustworthy than the one before. The rest of this lesson goes through what can go
+wrong at each step.
+
+### Step 1: choose the split
+
+A split decides which logged interactions are training data and which are hidden for the test. Three are common:
+
+- **Random split**: hide a random 20% of all interactions. Simple, and the default in many tutorials. But a hidden click
+  from day 10 can sit in the test set while clicks from day 50 sit in training, so the model trains on the future of its
+  own test cases.
+- **<Term id="leave-last-out">Leave-last-out</Term>**: hide each user's most recent interaction. This respects each
+  user's own timeline: nobody is tested on something older than their training data. But users live on different
+  timelines. User A's test click might be on day 20, while user B's training clicks run to day 59, so the model still
+  learns from the world's future (which items became hits later).
+- **<Term id="temporal-split">Temporal split</Term>**: pick a cut-off day; everything before it is training, everything
+  on or after it is the test. This is the production situation: the past predicts the future. The cost is that fewer
+  users have test interactions, and the model must handle items and tastes that drifted.
+
+Why does the future help so much? Because recommendation data changes over time. New items launch and are hot for a few
+weeks; tastes shift; a show's second season sends people back to the first. A model that can count interactions from
+after the test moment has, in effect, read the answer key. This is <Term id="data-leakage">data leakage</Term>, the same
+idea as in any ML project, but easy to miss here because "a random 20%" sounds so innocent.
+
+The simulated store in the explorer has exactly this behaviour: two thirds of its 60 items launch at different times
+during the 60 days, and each item gets more attention while it is new.
+
+### Step 2: choose what the hidden item competes against
+
+Lesson 7's metrics rank the hidden item against **every** other item the user has not interacted with. On a large
+catalog that is slow, so many papers used a shortcut: rank the hidden item against **100 randomly sampled** items and
+report hit rate or NDCG on that list of 101. That is a <Term id="sampled-metric">sampled metric</Term>.
+
+It sounds like a harmless approximation, but it is not. Sampling keeps only about one in ten of the items that were
+ranked above the hidden one (100 of 999 in the Python example), so a model that puts the item at rank 60 of 1,000 is
+credited with roughly rank 7 of 101: a "hit". A model that is usually middling suddenly looks excellent, and one that is
+often exactly right but sometimes badly wrong gains little. Krichene and Rendle (2020) showed this can **reverse** the
+order of models, and recommended computing metrics on the full ranking. The Python example below reproduces the reversal.
+
+### Step 3: look beyond accuracy
+
+A model can score well on hidden items by recommending the same popular items to everyone. Logged data rewards this,
+because popular items are what most people interacted with. Three checks catch it:
+
+- **<Term id="catalog-coverage">Catalog coverage</Term>**: what share of the catalog appears in anyone's list? If 60
+  items exist and only 9 are ever recommended, 85% of the catalog is invisible.
+- **<Term id="intra-list-diversity">Intra-list diversity</Term>**: are the items within one list different from each
+  other? Ten action films in a row are a narrow shelf even if each is a good guess.
+- **<Term id="novelty">Novelty</Term>**: are the items likely to be new to the person? A common measure is
+  $-\log_2(p)$, where $p$ is the share of users who interacted with the item: an item half the users know
+  scores 1 bit, one in a thousand scores about 10 bits.
+
+None of these is a goal on its own: a random recommender has perfect coverage and is useless. They are **guardrails**
+next to the accuracy metric. When a model gains a little accuracy and loses a lot of coverage, it is probably leaning on
+popularity, and the capstone lesson puts all of these numbers side by side.
+
+### Step 4: why offline is never the last word
+
+Every logged interaction happened on items the **old** system chose to show. If the old system never showed a niche
+film, nobody clicked it, so an offline test has no way to reward a new model for finding the people who would have loved
+it. Offline evaluation is biased toward models that agree with the old one. Lesson 13 returns to this "feedback loop" and
+to ways of correcting for it. For now, the conclusion is: offline results filter ideas; they do not prove them.
+
+### Step 5: online tests
+
+An **<Term id="ab-test">A/B test</Term>** splits live users at random: group A keeps the current recommender, group B
+gets the new one. Because the groups were split by a coin, any difference in what they do (watch time, purchases,
+return visits) is caused by the recommender. The [A/B test design](#/learn/stats/experiments/ab-test-design) and
+[analysis](#/learn/stats/experiments/ab-test-analysis) lessons cover sample size and significance. Two points matter
+especially for recommenders:
+
+- **Pick the success metric before the test and add <Term id="guardrail-metric">guardrail metrics</Term>.** Clicks
+  are easy to raise with clickbait; a guardrail such as "complaints", "hides" or "unsubscribes" stops a "win" that
+  hurts people.
+- **Short tests miss slow effects.** A more diverse recommender may lose a little engagement in week one and keep more
+  users in month three. Long-running holdout groups exist for this.
+
+The problem with A/B tests is sensitivity. Users differ hugely (some watch ten hours a day, some ten minutes a month), and
+that natural variation hides small improvements unless the test is large and long. **<Term id="interleaving">Interleaving</Term>**
+attacks this. For each user, the two rankers' lists are merged into one, and each click is credited to the ranker that
+contributed the clicked item. In **team-draft interleaving** the rankers take turns, like captains picking teams: a coin
+decides who picks first in each round, and each adds its highest-ranked item not already in the list. If users click
+ranker B's items more often, B wins that session. Because every user compares both rankers inside the same session, the
+differences between users cancel out, as in a paired comparison. Netflix reported that interleaving reached the same
+conclusions as A/B tests with roughly 100 times fewer users. The catch: interleaving tells you which ranker users
+prefer, not what shipping it would do to revenue or retention, so it is used to pick candidates for a final A/B test.
+
+</Section>
+
+<Section kind="visual" title="Try it: same models, different splits">
+
+The simulated store's 4,800 interactions, split three ways. The models do not change: popularity counts and item-kNN
+(lessons 2 and 4), both scored with recall@10 on whatever the split hides.
+
+<Experiment def={splits} title="Split explorer">
+  <RecsysSplit />
+  <Readout title="Train, test and scores" />
+  <Code example={splitCode} title="split.py" />
+</Experiment>
+
+Things to try:
+
+- **Random split** (the default): popularity 0.551, item-kNN 0.592. 9.4% of the training rows come from day 45 or later,
+  the period the test is meant to represent.
+- **Leave-last**: popularity 0.397, item-kNN 0.407. Each user's own timeline is respected, but 7.7% of the training rows
+  still come from day 45 or later.
+- **Temporal at day 45**: no future rows at all. Popularity falls to 0.266 and item-kNN to 0.300. The same two models,
+  scored honestly, are worth about half what the random split claimed.
+- **Temporal at day 36 to 54**: the later the cut-off, the fewer users have test interactions (188 users at day 36, 104
+  at day 45, 50 at day 50, 23 at day 54). At day 50, popularity (0.230) overtakes item-kNN (0.212); at day 45 kNN led.
+  With 50 users, one standard error of recall is about 0.06, so neither ordering means much. A realistic split needs
+  enough test users to be trusted.
+
+</Section>
+
+<Section kind="code" title="How sampled metrics reverse a verdict">
+
+2,000 users and a 1,000-item catalog. We skip the model and simulate only where each model ranks the user's hidden item:
+model A is often spot on and sometimes badly wrong, model B is always somewhere between position 5 and 70.
+
+<PythonRunner example={sampledPy} title="sampled.py" />
+
+On the full catalog, A is clearly better: 43.7% of users find their item in A's top 10, against 8.6% for B. Ranked
+against 100 sampled negatives instead, B scores 0.976 and A 0.466. Sampling removed about nine in ten of the items above
+B's hidden item, turning its ranks of 5 to 70 into ranks of about 1 to 8. A barely changes, because its hits were already
+in the top 8 and its misses at ranks 50 to 900 stay misses most of the time. Users see the full ranking, never the
+sampled one, so the sampled verdict is simply wrong here.
+
+</Section>
+
+<Section kind="mistakes" title="Evaluation mistakes">
+
+<CommonMistake
+  title="Splitting interactions at random"
+  wrong={'train, test = train_test_split(interactions, test_size=0.2)   # ignores time'}
+  error="(no error) the model trains on interactions from after its test cases, and scores look far better than in production"
+  cause="Popularity, trends and tastes change over time, and a random split lets the model see the future."
+  fix="Split by time (or at least leave-last), and fit every preprocessing step (counts, vocabularies, normalizers) on training rows only."
+/>
+
+<CommonMistake
+  title="Reporting sampled metrics as if they were full-catalog ones"
+  wrong="HR@10 = 0.97 (100 sampled negatives), so 97% of users see their item in the top 10."
+  error="(misconception) the sampled list of 101 is not the list users see"
+  cause="Sampling shrinks every rank roughly tenfold, inflating scores and favouring middling models."
+  fix="Rank the full catalog. If you must sample, say so and never compare sampled numbers with full ones."
+/>
+
+<CommonMistake
+  title="Shipping on an offline win alone"
+  wrong="Offline NDCG went up 3%, so the new model goes to everyone on Monday."
+  error="(misconception) the log only contains reactions to what the old system showed"
+  cause="Offline replay cannot reward items the old system never showed, and cannot see slow effects."
+  fix="Treat offline as a filter, then confirm with interleaving or an A/B test, with guardrail metrics."
+/>
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={splitExercise}>
+  Build the leave-last-out split used in lessons 6 and 7, including the tie and single-interaction cases.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain: a metric is only as honest as the **exam** it is computed on. In production the model learns from the past
+and predicts the future, so the test must do the same. A **random split** lets the model see the future (9.4% of its
+training rows here) and doubles its score; **leave-last** respects each user's timeline but not the world's; a
+**temporal split** is honest but leaves fewer test users, so its noise must be checked. Ranking against a **sample** of
+items shrinks every rank and can reverse verdicts, so rank the full catalog. **Coverage, diversity and novelty** catch
+models that win by showing everyone the same hits. Even then, logged data only shows reactions to the old system, so
+offline is a filter, and **A/B tests** (with guardrails) and **interleaving** (paired, far more sensitive) decide.
+
+With a way to judge models honestly, we can now look at the models used at large scale. The first problem is speed:
+scoring millions of items for every request is too slow, so systems first retrieve a few hundred candidates. That is
+next.
+
+Next: [Two-tower retrieval](#/learn/recsys/deep/two-tower-retrieval).
+
+</Section>

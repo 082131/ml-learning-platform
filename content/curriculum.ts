@@ -1094,4 +1094,75 @@ export const tracks: Track[] = [
       },
     ],
   },
+  {
+    id: 'recsys',
+    title: 'Recommender Systems',
+    code: 'T.17',
+    summary:
+      'Learn how products choose what to show you: feedback data and baselines, content-based and collaborative filtering, matrix factorization for ratings and clicks, ranking metrics and honest offline evaluation, two-tower retrieval, ranking models, sequence models, cold start with bandits, and feedback loops and diversity. Interactive recommenders throughout.',
+    chapters: [
+      {
+        id: 'foundations',
+        title: 'What a recommender does',
+        level: 'beginner',
+        lessons: [
+          { id: 'recsys/foundations/what-recommenders-do', status: 'written' },
+          { id: 'recsys/foundations/baselines', status: 'written' },
+        ],
+      },
+      {
+        id: 'similarity',
+        title: 'Recommending by similarity',
+        level: 'beginner',
+        lessons: [
+          { id: 'recsys/similarity/content-based', status: 'written' },
+          { id: 'recsys/similarity/collaborative-filtering', status: 'written' },
+        ],
+      },
+      {
+        id: 'factorization',
+        title: 'Matrix factorization',
+        level: 'intermediate',
+        lessons: [
+          { id: 'recsys/factorization/matrix-factorization', status: 'written' },
+          { id: 'recsys/factorization/implicit-feedback', status: 'written' },
+        ],
+      },
+      {
+        id: 'evaluation',
+        title: 'Measuring recommendations',
+        level: 'intermediate',
+        lessons: [
+          { id: 'recsys/evaluation/ranking-metrics', status: 'written' },
+          { id: 'recsys/evaluation/offline-online', status: 'written' },
+        ],
+      },
+      {
+        id: 'deep',
+        title: 'Deep recommenders',
+        level: 'advanced',
+        lessons: [
+          { id: 'recsys/deep/two-tower-retrieval', status: 'written' },
+          { id: 'recsys/deep/ranking-models', status: 'written' },
+          { id: 'recsys/deep/sequential-recommendation', status: 'written' },
+        ],
+      },
+      {
+        id: 'production',
+        title: 'Recommenders in the real world',
+        level: 'advanced',
+        lessons: [
+          { id: 'recsys/production/cold-start-bandits', status: 'written' },
+          { id: 'recsys/production/feedback-loops-diversity', status: 'written' },
+        ],
+      },
+      {
+        id: 'capstone',
+        title: 'Capstone',
+        level: 'advanced',
+        project: 'recsys/capstone/movie-night-recommender',
+        lessons: [{ id: 'recsys/capstone/movie-night-recommender', status: 'written' }],
+      },
+    ],
+  },
 ];

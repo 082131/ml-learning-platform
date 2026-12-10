@@ -1,0 +1,200 @@
+import { mf, mfCode, mfPy } from './code';
+import { questions, sgdExercise } from './quiz';
+
+<Section kind="intuition" title="Describe everyone with a few sliders">
+
+Imagine describing every film with two sliders: how much **action** it has, and how much **romance**. Now describe
+every person with the same two sliders: how much they *enjoy* action, and how much they enjoy romance. To guess how
+much Ana will like a film, multiply her action taste by the film's action amount, do the same for romance, and add
+the two. An action lover meets an action film: big number. An action lover meets a love story: small number.
+
+That is the whole idea of <Term id="matrix-factorization">matrix factorization</Term>. The twist is that **nobody sets
+the sliders by hand**. The model starts with random slider positions for every person and every film, and nudges them,
+rating by rating, until the products match the ratings we know. The sliders it invents are called
+<Term id="latent-factor">latent factors</Term>: "latent" because they are hidden, found rather than given. On the
+movie club, the first factor it discovers turns out to be close to "action and sci-fi versus romance and drama",
+though it was never told what any film is about.
+
+Why does this help after the last lesson? Neighbourhood methods compare people directly, so two people with no
+co-rated films can never inform each other. A taste vector for each film is learned from *everyone* who rated it, so
+information flows through shared films to everyone, even without direct overlap.
+
+</Section>
+
+<Section kind="technical" title="The model, the loss and the update">
+
+### The prediction
+
+Give every person $u$ a vector $\mathbf{p}_u$ of $k$ numbers and every film $i$ a vector $\mathbf{q}_i$ of $k$
+numbers. The predicted rating is
+
+$$
+\hat{r}_{ui} = \mu + b_u + b_i + \mathbf{p}_u \cdot \mathbf{q}_i
+$$
+
+You already know the first three terms from lesson 2: the global mean and the two biases (they are optional, and the
+explorer lets you switch them off). The new part is the **dot product** $\mathbf{p}_u \cdot \mathbf{q}_i =
+p_{u1} q_{i1} + \dots + p_{uk} q_{ik}$: for each factor, the person's taste times the film's amount, all added up. That
+is the "sliders" picture in symbols. It is personal (it depends on *this* person and *this* film together), which is
+exactly what the bias baseline lacked.
+
+Why "factorization"? Stack all person vectors as rows of a matrix $P$ (8 × $k$) and all film vectors as rows of $Q$
+(10 × $k$). Then $PQ^\top$ is an 8 × 10 matrix whose cell $(u, i)$ is $\mathbf{p}_u \cdot \mathbf{q}_i$. We are
+writing the big, mostly empty rating matrix as the product of two thin matrices. With $k = 2$ that is
+$(8 + 10) \times 2 = 36$ numbers to describe 80 cells, and the compression is the point: the model cannot memorize each
+cell separately, so it has to find shared patterns. In the language of earlier tracks, $\mathbf{p}_u$ and
+$\mathbf{q}_i$ are <Term id="embedding">embeddings</Term> of users and items.
+
+### The loss: match the known cells, keep the vectors small
+
+We learn $P$ and $Q$ only from the cells we know (never from the empty ones; filling them with zeros would teach the
+model that unseen means disliked). The loss is:
+
+$$
+L = \sum_{(u,i)\ \text{known}} \bigl(r_{ui} - \hat{r}_{ui}\bigr)^2 \;+\; \lambda \sum_u \lVert \mathbf{p}_u \rVert^2 \;+\; \lambda \sum_i \lVert \mathbf{q}_i \rVert^2
+$$
+
+Two forces, in a tug of war. The first sum says "match every known rating". The second and third say "keep the
+vectors short". Without the second force, a model with enough factors can match every training rating exactly,
+including the noise in it, and then predict new cells badly: <Term id="overfitting">overfitting</Term>.
+<Term id="regularization">Regularization</Term> with strength λ only lets a vector grow when many ratings agree that it
+should.
+
+### The update: stochastic gradient descent
+
+We minimize $L$ with <Term id="stochastic-gradient-descent">stochastic gradient descent</Term>: visit the known ratings
+one at a time in random order, and after each one move the two vectors involved a small step downhill. For one rating,
+compute the error $e = r_{ui} - \hat{r}_{ui}$, then
+
+$$
+\mathbf{p}_u \leftarrow \mathbf{p}_u + \eta\,(e\,\mathbf{q}_i - \lambda\,\mathbf{p}_u) \qquad
+\mathbf{q}_i \leftarrow \mathbf{q}_i + \eta\,(e\,\mathbf{p}_u - \lambda\,\mathbf{q}_i)
+$$
+
+where η (eta) is the learning rate. Read the first rule as a sentence: if the prediction was too low ($e > 0$), move
+the person's vector toward the film's vector, so their dot product grows; if too high, move it away; and always shrink
+it slightly ($-\lambda \mathbf{p}_u$). The film's vector gets the mirror-image update. (These are minus the gradients
+of $L$ for this one rating, up to a factor of 2 absorbed into η.)
+
+A step by hand. Suppose $\mu = 3$, $\mathbf{p} = [0.1, 0.2]$, $\mathbf{q} = [0.3, -0.1]$, the true rating is 4,
+$\eta = 0.1$ and $\lambda = 0$. The prediction is $3 + 0.03 - 0.02 = 3.01$, so $e = 0.99$. Then
+$p_1 \leftarrow 0.1 + 0.1 \cdot 0.99 \cdot 0.3 = 0.1297$, and in the same way $\mathbf{p} = [0.1297, 0.1901]$ and
+$\mathbf{q} = [0.3099, -0.0802]$. The new prediction is 3.025: a little closer to 4. Thousands of such small steps, over
+all ratings, are the training.
+
+One pass over all known ratings is an **epoch**. Vectors start as small random numbers: if they all started at 0,
+every gradient would be 0 and nothing would move.
+
+### Two knobs and what they do
+
+- **k, the number of factors.** Too few (k = 1) and the model cannot express two separate tastes: it underfits, with
+  high error everywhere. More factors can express more, but each one adds 18 numbers to fit from the same 36 ratings.
+- **λ, regularization.** Too little and large k memorizes; too much and every vector is crushed toward 0, so every
+  prediction drifts back to the mean.
+
+The way to choose them is the same as everywhere in ML: hold some ratings out, and pick the settings with the lowest
+error on those, never on the training ratings. With so little data, also try several random starts: the result moves
+with the seed, and you should report that spread.
+
+</Section>
+
+<Section kind="visual" title="Try it: train matrix factorization in your browser">
+
+8 of the 44 ratings (one per person) are held out as a test set. The chart shows training and test error after every
+epoch; the scatter shows each film's learned vector; the matrix shows every predicted cell.
+
+<Experiment def={mf} title="Matrix factorization explorer">
+  <RecsysMf />
+  <Readout title="Errors" />
+  <Code example={mfCode} title="settings.py" />
+</Experiment>
+
+Things to try, in this order:
+
+- **The defaults** (k = 2, λ = 0.20, no biases, seed 1): training 0.377, test 0.808, against 1.167 for always guessing
+  the mean. In the scatter, the action and sci-fi films sit on one side of factor 1 and the romance, comedy and drama
+  films on the other, with *Pixel Pets* (animation, comedy and sci-fi) near the middle. Nobody told the model genres.
+- **λ = 0**: training error drops to 0.249, test error rises to 1.493, worse than guessing the mean. Overfitting.
+- **k = 8, λ = 0**: training error goes to 0.002 (memorized), while test error was lowest around epoch 15 (0.934) and
+  ends at 1.157. Stopping early would help, which is why early stopping is a regularizer too.
+- **k = 1**: one factor cannot hold two tastes; test error is 2.000, far worse than the mean.
+- **λ = 1**: the vectors are crushed; training error stays at 1.151.
+- **Seeds 1 to 5** at the defaults: test error 0.808, 0.766, 0.911, 0.755, 0.992. Then k = 4: 0.798, 0.709, 0.748,
+  0.784, 0.722, lower *and* steadier. Judge settings by several seeds, never one.
+- **Learn biases**: test error rises to 0.997 at the defaults. As in lesson 2, on this polarized club the bias terms
+  fit noise; on large datasets they usually help.
+
+</Section>
+
+<Section kind="code" title="Matrix factorization from scratch in Python">
+
+The same model and updates, in plain Python, averaged over five random starts per setting.
+
+<PythonRunner example={mfPy} title="mf.py" />
+
+Read the output top to bottom. Guessing the mean scores 1.167. One factor underfits (1.041). Two factors with no
+regularization memorize (training 0.231) and generalize badly (1.650 on average, as bad as 2.13 for one seed).
+λ = 0.2 helps on average but swings from 0.77 to 1.19 with the seed. λ = 1.0 is stable but has crushed the vectors
+(training 1.151). Four factors with λ = 0.2 is the best and steadiest here (0.812). The last line shows factor 1 for
+seed 1: positive for the sci-fi and action films, negative for the romance, comedy and drama films. Python's random
+numbers differ from the browser's, so individual values differ from the explorer while the pattern is the same.
+
+</Section>
+
+<Section kind="mistakes" title="Matrix factorization mistakes">
+
+<CommonMistake
+  title="Training on the empty cells as zeros"
+  wrong={'R_filled = [[r or 0 for r in row] for row in R]; train on every cell'}
+  error="(no error) every prediction is dragged toward 0 stars"
+  cause="A missing rating is not a rating of 0; with 45% missing, zeros dominate the loss."
+  fix="Sum the loss only over known ratings (for implicit data, see the next lesson for a principled alternative)."
+/>
+
+<CommonMistake
+  title="Updating p, then using the new p for q"
+  wrong={'p[f] += lr * (e * q[f] - lam * p[f])\nq[f] += lr * (e * p[f] - lam * q[f])   # p[f] is already updated'}
+  error="(no error) a slightly different, unintended update"
+  cause="Both gradients are defined at the old point."
+  fix="Save the old values first: pf, qf = p[f], q[f], then update both from pf and qf."
+/>
+
+<CommonMistake
+  title="Tuning k and λ on the test ratings"
+  wrong="Try 40 settings, keep the one with the best test RMSE, report that RMSE."
+  error="(misconception) the reported error is optimistic"
+  cause="Choosing among many settings by test error fits the test set."
+  fix="Tune on a validation split, then report the test error once; with tiny data, report the spread over seeds."
+/>
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={sgdExercise}>
+  Write one SGD step of matrix factorization.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain: give every person and every item a short **taste vector**; predict a rating as **μ + biases + the dot
+product** of the two. Learn the vectors from the **known ratings only**, by minimizing squared error plus a
+**regularization** term that keeps vectors small, one rating at a time with **SGD**: move both vectors along the error,
+shrink them a little. The number of factors **k** sets what the model can express and **λ** sets how much evidence it
+needs; choose both on held-out ratings, over several seeds. The factors it finds are interpretable after the fact, and
+information flows between people who never rated the same film.
+
+Everything so far assumed star ratings. Most real data is clicks and purchases, with no stars and no dislikes, only
+actions. The next lesson adapts matrix factorization to that world.
+
+Next: [Implicit feedback: learning from clicks](#/learn/recsys/factorization/implicit-feedback).
+
+</Section>

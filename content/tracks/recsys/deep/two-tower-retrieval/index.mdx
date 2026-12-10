@@ -1,0 +1,218 @@
+import { annPy, tower, towerCode } from './code';
+import { inBatchExercise, questions } from './quiz';
+
+<Section kind="intuition" title="A librarian and a shortlist">
+
+Imagine asking a librarian in a library of ten million books for "something I'll love tonight". They cannot read every
+book's summary and weigh it against your taste; you would be waiting for weeks. What a good librarian does instead is
+fast and rough: "you like slow science fiction, so let's walk to *that* shelf". Then, with thirty books in front of them,
+they look carefully at each one, think about your mood, and pick the best five.
+
+Large recommenders work the same way, in stages. Every model in lessons 2 to 6 scored **every** item for every user. On
+the movie club's 10 films or the simulated store's 60 items that is instant. A video site with 100 million videos and
+thousands of requests a second cannot afford it, and the models it would like to use (lesson 10) are far too slow to run
+100 million times per request.
+
+So the first stage is the walk to the right shelf: quickly pull a few hundred promising candidates out of the whole
+catalog. This lesson is about the most common model for that stage, the **two-tower model**, how it is trained, and the
+index that makes "find the nearest items" fast.
+
+</Section>
+
+<Section kind="technical" title="The funnel, the towers and the training trick">
+
+### The big picture: a funnel of stages
+
+A <Term id="multi-stage-recommender">multi-stage recommender</Term> passes each request through stages that see fewer
+items and spend more effort on each:
+
+1. **Retrieval** (<Term id="candidate-generation">candidate generation</Term>): millions of items to a few hundred, in a
+   few milliseconds. Often several retrievers run side by side (two-tower, item-to-item from recent views, trending) and
+   their candidates are merged.
+2. **Ranking**: a richer model scores each of the few hundred carefully (lesson 10).
+3. **Re-ranking**: rules and adjustments on the final list: remove what is out of stock, mix in variety (lesson 13).
+
+Because each stage has a different job, each is judged differently. Retrieval is judged on **recall at a large k**: did
+the items the user wants survive into the candidate set? An item lost at retrieval can never be shown, however good the
+ranker is. Order inside the candidates matters little, because the ranker re-sorts them.
+
+### The two-tower model
+
+A <Term id="two-tower-model">two-tower model</Term> has two separate networks:
+
+- The **user tower** reads everything known about the request (user id, recent history, country, device, time of day)
+  and outputs a vector, say 64 numbers.
+- The **item tower** reads everything known about an item (id, category, text, creator, age) and outputs a vector of the
+  same length.
+
+The score is the dot product of the two vectors, exactly as in matrix factorization (lesson 5). In fact matrix
+factorization *is* a two-tower model whose towers are simple lookups: user id to vector, item id to vector. The towers
+add the ability to use features, so a brand-new item with a title and a category gets a sensible vector on day one.
+
+Why keep the towers apart, when a single network reading user and item features together could learn richer
+interactions? Because of what happens at serving time. The item vectors do not depend on the user, so they can be
+computed **once, ahead of time**, for the whole catalog. A request then needs one pass through the user tower and one
+search for "the item vectors with the largest dot product with this vector". A joint network would need one pass per
+(user, item) pair: 100 million passes per request.
+
+### Finding the nearest vectors fast
+
+Even with precomputed vectors, computing 100 million dot products per request is too slow. An
+<Term id="ann-index">approximate nearest-neighbour (ANN) index</Term> finds *most* of the top-scoring items while
+scoring only a small share of them. The [vector search lesson](#/learn/ai/rag/vector-db-eval) in the AI engineering
+track covers indexes in depth; here is the idea of the simplest one, the <Term id="ivf-index">IVF index</Term>:
+
+1. Ahead of time, group the item vectors into buckets with k-means, so similar items share a bucket.
+2. For a request, score only the bucket centres (say 50 of them), and open the few buckets whose centres score highest.
+3. Score the items in those buckets exactly and keep the top k.
+
+The setting "how many buckets to open" is the trade-off: open more and you find more of the true top k, but you score
+more items. Graph-based indexes such as <Term id="hnsw">HNSW</Term> make the same trade with a different structure. The
+Python example builds an IVF index and measures the trade-off.
+
+### Training: a softmax over the catalog, approximated with the batch
+
+What should training optimize? For a logged pair (user, item they chose), we want the chosen item to score higher than
+everything else in the catalog. Written as a probability:
+
+$$
+P(\text{item } i \mid \text{user } u) = \frac{e^{\,\mathbf{u} \cdot \mathbf{v}_i / \tau}}{\sum_{j \in \text{catalog}} e^{\,\mathbf{u} \cdot \mathbf{v}_j / \tau}}
+$$
+
+The top is the chosen item's score; the bottom adds up every item's. Training maximizes this for every logged pair, which
+pushes the chosen item up and every other item down. The <Term id="temperature">temperature</Term> τ controls how
+sharply: a small τ makes the softmax focus on the hardest competitors.
+
+The catch is the sum over the whole catalog. With 100 million items, one training step would need 100 million scores.
+The standard shortcut is <Term id="in-batch-negatives">in-batch negatives</Term>: training uses batches of, say, 32 logged
+(user, item) pairs, and for each row, the **other 31 rows' items** act as the competitors. One batch gives every row 31
+negatives at no extra cost, because those item vectors were computed anyway.
+
+### The bias in-batch negatives create, and the logQ fix
+
+Batch items are logged interactions, so they are drawn in proportion to popularity. An item with 5% of all interactions
+fills about 5% of the negative slots; an item with 0.01% almost never appears. So popular items are pushed down in
+nearly every batch, and the model learns "popular items are wrong for everyone", which is the opposite of the truth.
+
+The <Term id="logq-correction">logQ correction</Term> (Yi et al., 2019, used at YouTube) subtracts the log of each item's
+sampling probability $q_j$ from its logit during training:
+
+$$
+\text{logit}_{uj} = \frac{\mathbf{u} \cdot \mathbf{v}_j}{\tau} - \ln q_j
+$$
+
+For a popular item with $q = 0.05$, $-\ln q = +3.0$; for a rare one with $q = 0.001$, $+6.9$. The rare item gets the
+bigger boost, which cancels the fact that it is sampled far less often as a negative. The correction is a training-time
+adjustment only: at serving time the plain dot product is used.
+
+### Recap of the trade-offs
+
+| Choice | Gain | Cost |
+| --- | --- | --- |
+| Separate towers | item vectors precomputed, fast ANN search | no direct user–item feature interactions |
+| In-batch negatives | many free negatives per step | negatives biased toward popular items (fix: logQ) |
+| ANN index | scores a small share of the catalog | misses some true top items (tune the probe count) |
+
+</Section>
+
+<Section kind="visual" title="Try it: train a two-tower model with and without logQ">
+
+The simulated store again, with each user's last item hidden. Each tower is an 8-number embedding per id (the simplest
+towers), trained with an in-batch softmax at τ = 0.5. The chart shows recall@10 after each epoch, against the popularity
+baseline.
+
+<Experiment def={tower} title="Two-tower explorer">
+  <RecsysTower />
+  <Readout title="Retrieval quality" />
+  <Code example={towerCode} title="settings.py" />
+</Experiment>
+
+Things to try:
+
+- **The defaults** (batch 32, logQ off, seed 1): recall@10 ends at 0.380, below popularity's 0.397. Only 1.9% of the
+  recommended slots go to the 6 most popular items, though 15.3% of the real next items are among them. The model has
+  learned to avoid popular items.
+- **Turn logQ on**: recall@10 rises to 0.440 and the popular items get 14.6% of the slots, close to the true 15.3%. Same
+  model, same data; only the training bias was removed.
+- **Seeds 1 to 5**: without logQ the runs end at 0.380, 0.393, 0.370, 0.373 and 0.390, every one below popularity. With
+  logQ they end at 0.440, 0.420, 0.410, 0.420 and 0.460, every one above it. A consistent gap across seeds is far more
+  convincing than one run.
+- **Batch 16 or 64**: the pattern holds (without logQ 0.333 and 0.367, with it 0.423 and 0.427). The loss values differ
+  between batch sizes because a bigger batch is a harder softmax with more competitors, so compare recall, not loss.
+- **12 epochs with logQ**: recall peaks at 0.440 around epoch 8 and drifts to about 0.41 by epoch 12. On 300 users that
+  wobble is within noise, but it is a reminder to pick the stopping point on validation data.
+
+</Section>
+
+<Section kind="code" title="An IVF index: scoring fewer items, finding most of the best">
+
+5,000 item vectors with topic structure (as a trained item tower would produce) and 40 users. The index groups items
+into 50 buckets with k-means; each query opens the best 1, 3 or 10 buckets.
+
+<PythonRunner example={annPy} title="ann.py" />
+
+Opening 1 bucket scores only 124 of 5,000 items (about 2.5%) and finds 75.7% of the true top 10. Opening 3 scores 304
+items (about 6%) and finds 98.5%. Opening 10 finds all of them while still skipping over 80% of the catalog. Production
+indexes over hundreds of millions of items make the same trade, with the probe count chosen so the retrieval stage's
+recall loss is small next to the model's own errors.
+
+</Section>
+
+<Section kind="mistakes" title="Retrieval mistakes">
+
+<CommonMistake
+  title="In-batch negatives without a popularity correction"
+  wrong={'logits = U @ V.T / tau   # batch items drawn from the interaction log'}
+  error="(no error) popular items are pushed down in almost every batch, and the model under-recommends them"
+  cause="In-batch negatives are sampled in proportion to popularity."
+  fix="Subtract log(sampling probability) from each column's logits during training (the logQ correction), or mix in uniformly sampled negatives."
+/>
+
+<CommonMistake
+  title="Treating a duplicate item in the batch as a negative"
+  wrong={'# two rows in the batch share item 17; row 1 is told item 17 is wrong for user 1'}
+  error="(no error) a positive is trained as a negative: an 'accidental hit'"
+  cause="Popular items often appear in several rows of one batch."
+  fix="Mask logits where the column's item equals the row's own positive item (other than the diagonal)."
+/>
+
+<CommonMistake
+  title="Judging the retrieval stage by the final list's metric"
+  wrong="Our retriever's NDCG@10 is low, so it is bad."
+  error="(misconception) the ranker re-sorts the candidates, so the retriever's own order hardly matters"
+  cause="Each funnel stage has its own job."
+  fix="Measure retrieval with recall at the candidate count (for example recall@300), and the final list with NDCG@10."
+/>
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={inBatchExercise}>
+  Write the in-batch softmax loss, with the optional logQ correction, that trains the explorer's towers.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain: scoring every item for every request is impossible at scale, so recommenders work as a **funnel**, and the
+first stage only has to pull a few hundred good **candidates** out of millions, judged on recall. A **two-tower model**
+turns the user and each item into vectors and scores with a dot product; because item vectors do not depend on the user,
+they are precomputed and searched with an **ANN index**, which trades a little recall for scoring a tiny share of the
+catalog. Training wants a softmax over the whole catalog, approximated with **in-batch negatives**; those are drawn by
+popularity, which unfairly pushes popular items down, and the **logQ correction** cancels that (here recall 0.380 to
+0.440, popular share 1.9% to 14.6%).
+
+The towers bought speed by never letting user and item features meet. The next stage has only a few hundred candidates,
+so it can afford a model that looks at every feature of the user, the item and the context together. That is next.
+
+Next: [Ranking models](#/learn/recsys/deep/ranking-models).
+
+</Section>
