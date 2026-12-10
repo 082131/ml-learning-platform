@@ -1,0 +1,229 @@
+import { aipwCode, dr, simRunner } from './code';
+import { drExercise, questions } from './quiz';
+
+<Section kind="intuition" title="Two models, two chances to be right">
+
+The adjustment chapter gave us two ways to remove measured confounding, and each had its own way to fail.
+
+- **Regression adjustment** models the **outcome**: how the outcome depends on the confounders. If that model has the
+  wrong shape (a straight line where the truth curves), confounding leaks through, as lesson 6 showed.
+- **Propensity weighting** models the **treatment**: who was likely to be treated. If that model is wrong, the
+  weights do not balance the groups and confounding leaks through again.
+
+Each method bets everything on one model. Doubly robust estimation asks a simple question: what if we use both, in a
+way that only one of them needs to be right?
+
+Here is the intuition. Start from the outcome model's answer. It might be biased. But we can **measure** that bias:
+look at how wrong the outcome model's predictions are for the people we can observe (its residuals), and average those
+errors in a way that represents the whole population. The tool for "averaging in a way that represents the whole
+population" is exactly propensity weighting. So: the outcome model's estimate, plus a propensity-weighted average of
+its mistakes.
+
+If the outcome model is right, its mistakes are just noise and average to zero, so the propensity model does not
+matter. If the outcome model is wrong but the propensity model is right, the weighted average of its mistakes is
+exactly its bias, and adding it fixes the estimate. Two models, two chances. That is
+<Term id="doubly-robust">doubly robust</Term> estimation, and it is the backbone of how modern ML is used for causal
+questions.
+
+</Section>
+
+<Section kind="technical" title="AIPW, its standard error, and double machine learning">
+
+### The AIPW estimator
+
+The standard doubly robust estimator is <Term id="aipw">augmented inverse probability weighting</Term> (AIPW). It
+needs three predictions for every unit $i$:
+
+- $\hat{\mu}_1(x_i)$: the outcome model's prediction **with** treatment,
+- $\hat{\mu}_0(x_i)$: its prediction **without** treatment,
+- $\hat{e}(x_i)$: the propensity model's probability of treatment.
+
+From these it computes one **score** per unit:
+
+$$
+\psi_i = \underbrace{\hat{\mu}_1(x_i) - \hat{\mu}_0(x_i)}_{\text{outcome model's guess}} + \underbrace{\frac{T_i\,(Y_i - \hat{\mu}_1(x_i))}{\hat{e}(x_i)} - \frac{(1 - T_i)\,(Y_i - \hat{\mu}_0(x_i))}{1 - \hat{e}(x_i)}}_{\text{weighted correction for its errors}}
+$$
+
+and the estimate of the ATE is the plain average of the scores, $\hat{\tau} = \frac{1}{n}\sum_i \psi_i$.
+
+Read the score in two parts, matching the intuition. The first part is regression adjustment for one unit: predicted
+outcome with treatment minus without. The second part looks at each unit's actual outcome. For a treated unit we
+observe $Y(1)$, so $Y_i - \hat{\mu}_1(x_i)$ is how wrong the outcome model was about it; dividing by $\hat{e}$ makes
+that unit stand in for all similar units, treated or not, just as in IPW. The untreated units do the same for
+$\hat{\mu}_0$.
+
+### Why either model being right is enough
+
+- **Outcome model right**: the residuals $Y - \hat{\mu}$ are pure noise with average zero in every group, whatever
+  weights multiply them. The correction averages to zero, and we are left with a correct regression estimate.
+- **Propensity model right**: the weighted residuals are an unbiased estimate of the outcome model's average error for
+  the whole population. Adding them cancels the bias of the first part exactly, as IPW would.
+- **Both wrong**: no guarantee. The correction is computed with wrong weights, so it fixes the wrong amount.
+
+The explorer runs 40 studies of 800 users in which engagement affects both opting in and the outcome through
+engagement and engagement squared. A model is "wrong" when it leaves out the square. With the truth at 2:
+
+| outcome model | propensity model | regression | IPW | AIPW |
+| --- | --- | --- | --- | --- |
+| right | right | 1.99 | 2.08 | 1.99 |
+| right | wrong | 1.99 | 3.00 | 1.99 |
+| wrong | right | 2.85 | 2.08 | 2.04 |
+| wrong | wrong | 2.85 | 3.00 | 3.07 |
+
+AIPW is close to 2 in every row where at least one model is right, and only the last row defeats it.
+
+### A standard error for free
+
+Because the estimate is just an average of per-unit scores, its standard error is the familiar one for a mean:
+$\text{SE} = \text{sd}(\psi) / \sqrt{n}$. That sounds trivial, but it is a big practical advantage. With a regression
+you get standard errors only if the model is right; with matching or IPW, correct standard errors need extra work. For
+AIPW (with cross-fitting, below) this simple formula is valid even when the models are random forests or boosted trees.
+
+Notice the price, too: when the outcome model is wrong, the correction term carries the weighting's noise. In the
+explorer, AIPW's study-to-study SD is 0.065 when the outcome model is right and 0.205 when it is wrong. Being rescued
+by the propensity model costs precision.
+
+### Double machine learning
+
+If either model being right is enough, the natural move is to make both models as good as possible with flexible ML:
+gradient-boosted trees, random forests, neural networks. That is the idea behind
+<Term id="double-machine-learning">double machine learning</Term> (DML, Chernozhukov and coauthors, 2018). Two ideas
+make it work.
+
+**1. Errors multiply instead of add.** A subtle and important property of the AIPW score: its bias is roughly the
+outcome model's error **times** the propensity model's error. If each is 10% off, the estimate is off by about 1%.
+That is why imperfect ML models, which are never exactly right, can still give an accurate effect.
+
+**2. Cross-fitting.** Flexible models overfit. A model that has memorized each training user's outcome predicts
+their outcome almost perfectly, so its residuals on those users are near zero, and the correction term thinks there
+is nothing to correct. <Term id="cross-fitting">Cross-fitting</Term> fixes this: split the data into folds, fit the
+models on all but one fold, predict only on the held-out fold, and rotate so every unit gets predictions from models
+that never saw it. It is the same "never evaluate on training data" rule as cross-validation in the ML track, used
+here to keep the residuals honest.
+
+DML also has a second popular form, **partialling out**: predict the outcome from the confounders and keep the
+residual, predict the treatment from the confounders and keep its residual, then regress the outcome residual on the
+treatment residual. The slope is the effect. It is the regression version of the same idea: remove what the
+confounders explain from both sides, then look at what is left. The `DoubleML` and `econml` packages implement both.
+
+### What doubly robust methods do not fix
+
+They are still adjustment methods. They need every confounder **measured**: no amount of modeling recovers a column
+you do not have. And they need **overlap**: the correction divides by $\hat{e}$ and $1 - \hat{e}$, so users with
+propensities near 0 or 1 get huge weights, exactly as in lesson 7. Clip or trim propensities and report it.
+
+</Section>
+
+<Section kind="visual" title="Try it: break one model, then the other">
+
+Forty seeded studies of 800 users each. Choose which model is wrong and compare the three estimators' averages and
+spreads across studies.
+
+<Experiment def={dr} title="Doubly robust explorer">
+  <DoublyRobustView />
+  <Readout title="Average estimate across studies (truth: the true effect)" />
+</Experiment>
+
+Things to try:
+
+- **The defaults** (outcome wrong, propensity right): regression 2.85, IPW 2.08, AIPW 2.04. The propensity model
+  rescues AIPW.
+- **Outcome right, propensity wrong**: regression 1.99, IPW 3.00, AIPW 1.99. Now the outcome model carries it.
+- **Both right**: all three near 2, with AIPW about as precise as regression (SD 0.065) and IPW the noisiest (0.27).
+- **Both wrong**: AIPW 3.07. Two chances, both used up.
+- **Change the true effect**: the pattern of which estimators are right does not depend on its size.
+
+</Section>
+
+<Section kind="code" title="AIPW in code">
+
+The AIPW score, with the model features you choose in the explorer:
+
+<Experiment def={dr} title="aipw.py, linked to the explorer" controls={false}>
+  <Code example={aipwCode} title="aipw.py" />
+  <Readout title="Average estimate across studies" />
+</Experiment>
+
+A complete cross-fitted AIPW on 8,000 simulated users, where engagement affects both opting in and the outcome through
+wiggly curves no straight line can follow. A simple flexible model (averages in 25 bins of engagement) stands in for
+gradient boosting.
+
+<PythonRunner example={simRunner} title="aipw_crossfit.py" />
+
+The naive difference (3.88) and a straight-line regression (3.46) both miss the true 2, because the confounding is
+curved. The flexible outcome model alone already gets close (2.04), and AIPW gives 2.00 with a 95% interval of 1.94 to
+2.06 from the simple sd/√n formula. Here the flexible outcome model happens to be good enough on its own; AIPW's value
+is the insurance when it is not, plus an interval you can trust.
+
+</Section>
+
+<Section kind="mistakes" title="Doubly robust pitfalls">
+
+<CommonMistake
+  title="Fitting and predicting on the same users"
+  wrong={'mu1 = model.fit(X[t == 1], y[t == 1]).predict(X)  # including the training users'}
+  error="(no error) residuals near zero, a correction that corrects nothing"
+  cause="A flexible model memorizes its training data, so its errors there understate its real errors."
+  fix="Cross-fit: predict each unit with models trained on other folds."
+/>
+
+<CommonMistake
+  title="Believing two models protect against everything"
+  wrong={'# "we used DML with 300 features, so the estimate is causal"'}
+  error="(no error) confounding by anything not in the 300 features remains"
+  cause="Doubly robust means robust to one wrong model, not to missing confounders or post-treatment features."
+  fix="Choose features from a causal graph (pre-treatment confounders only) and run a sensitivity analysis for unmeasured ones."
+/>
+
+<CommonMistake
+  title="Ignoring extreme propensities"
+  wrong={'score = mu1 - mu0 + t * (y - mu1) / e - (1 - t) * (y - mu0) / (1 - e)  # e = 0.001 for some users'}
+  error="(no error) a few users dominate the estimate and its interval"
+  cause="The correction divides by e and 1 − e, so poor overlap explodes it just as it explodes IPW."
+  fix="Check the propensity histogram, clip or trim propensities, and report the population that remains."
+/>
+
+</Section>
+
+<Section kind="practice" title="Where you will use this">
+
+- **Observational effect estimates** with many measured confounders (user history, device, region): DML with boosted
+  trees is a common default in tech companies' causal toolkits.
+- **Variance reduction in A/B tests**: in a randomized test the propensity is known (0.5), so AIPW can never be
+  biased by it, and a good outcome model built from pre-experiment data shrinks the noise. This is closely related to
+  CUPED, the variance-reduction method many experimentation platforms use.
+- **Off-policy evaluation** in recommenders and RL, where "doubly robust" evaluation of a new policy from logged data
+  combines a reward model and the logging propensities in exactly this way.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={drExercise}>
+  Compute AIPW scores, the estimate and its standard error.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+Regression bets on the outcome model, weighting bets on the propensity model, and AIPW combines them: the outcome
+model's estimate plus a propensity-weighted average of its errors. If the outcome model is right the correction
+averages to zero; if the propensity model is right the correction is exactly the outcome model's bias; only when both
+are wrong does it fail (3.07 against a truth of 2 in the explorer). Because its bias is a product of the two models'
+errors and the estimate is an average of per-unit scores, flexible ML models with cross-fitting give accurate
+estimates with simple, valid confidence intervals: double machine learning. It still needs every confounder measured
+and the groups to overlap.
+
+You now have the full toolkit: graphs to decide what to adjust for, experiments, adjustment by strata, regression,
+propensities and both together, and three designs for when confounders are not measured. The capstone puts them
+together on one realistic question, from the graph to the final report:
+[Capstone: did study reminders cause more active days?](#/learn/causal/capstone/causal-analysis).
+
+</Section>

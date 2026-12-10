@@ -1,0 +1,256 @@
+/* Causal inference track visualizations. Colors come from tokens; every status also has a text label, a shape or a
+   pattern, never color alone. Charts reuse the Statistics track's Plot. */
+.verdict {
+  margin: 0 0 var(--s-2);
+  font-weight: 600;
+}
+.verdict[data-ok='true'] {
+  color: var(--ok);
+}
+.verdict[data-ok='false'] {
+  color: var(--err);
+}
+.muted {
+  margin: var(--s-1) 0 0;
+  color: var(--ink-2);
+  font-size: var(--fs-13);
+}
+.grid2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: var(--s-3);
+}
+.panelHead {
+  margin: 0 0 var(--s-1);
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+/* Horizontal bars with a label and value */
+.bars {
+  display: grid;
+  gap: var(--s-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.barRow {
+  display: grid;
+  grid-template-columns: minmax(110px, 38%) 1fr auto;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: var(--fs-13);
+  min-width: 0;
+}
+.barLabel {
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.barTrack {
+  position: relative;
+  height: 14px;
+  background: var(--surface-2, var(--surface));
+  border: 1px solid var(--line);
+  min-width: 0;
+}
+.barZero {
+  position: absolute;
+  top: -3px;
+  bottom: -3px;
+  width: 0;
+  border-left: 1.5px dashed var(--ink-2);
+}
+.barFill {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: var(--accent);
+}
+.barFill[data-tone='muted'] {
+  background: var(--line-strong);
+}
+.barFill[data-tone='err'] {
+  background: repeating-linear-gradient(
+    45deg,
+    var(--err) 0 3px,
+    color-mix(in srgb, var(--err) 55%, transparent) 3px 6px
+  );
+}
+.barFill[data-tone='ok'] {
+  background: var(--ok);
+}
+.barValue {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink);
+  white-space: nowrap;
+}
+
+/* Toggle chips (controls a learner switches on and off) */
+.toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin: 0 0 var(--s-3);
+}
+.toggle {
+  font: inherit;
+  font-size: var(--fs-13);
+  padding: 4px 10px;
+  border: 1px solid var(--line-strong);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+}
+.toggle[aria-pressed='true'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  font-weight: 600;
+}
+.toggle:focus-visible {
+  outline: 2px solid var(--focus, var(--accent));
+  outline-offset: 2px;
+}
+
+/* Tables inside visuals */
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-13);
+}
+.table th,
+.table td {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--line);
+  text-align: right;
+  font-family: var(--font-mono);
+}
+.table th:first-child,
+.table td:first-child {
+  text-align: left;
+  font-family: inherit;
+}
+.table th {
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.hidden {
+  color: var(--ink-2);
+}
+.scroll {
+  overflow-x: auto;
+  min-width: 0;
+}
+
+/* Causal graph */
+.dag {
+  width: 100%;
+  max-width: 560px;
+  height: auto;
+  display: block;
+}
+.dagNode rect {
+  fill: var(--surface);
+  stroke: var(--line-strong);
+  stroke-width: 1.5;
+}
+.dagNode[data-controlled] rect {
+  fill: var(--accent-soft);
+  stroke: var(--accent);
+  stroke-width: 2.5;
+  stroke-dasharray: 5 3;
+}
+.dagNode[data-role='treatment'] rect,
+.dagNode[data-role='outcome'] rect {
+  stroke: var(--ink);
+  stroke-width: 2;
+}
+.dagNode text {
+  fill: var(--ink);
+  font-size: 12px;
+  text-anchor: middle;
+  dominant-baseline: middle;
+}
+.dagEdge {
+  stroke: var(--ink-2);
+  stroke-width: 1.5;
+  fill: none;
+}
+.arrowHead {
+  fill: var(--ink-2);
+}
+.paths {
+  margin: var(--s-2) 0 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 4px;
+  font-size: var(--fs-13);
+}
+.paths li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  align-items: baseline;
+}
+.pathLabel {
+  font-family: var(--font-mono);
+}
+.tag {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 0 6px;
+  border: 1px solid var(--line-strong);
+  color: var(--ink-2);
+}
+.tag[data-tone='err'] {
+  border-color: var(--err);
+  color: var(--err);
+}
+.tag[data-tone='ok'] {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+
+/* Scatter marks */
+.dot {
+  fill: var(--ink-2);
+  opacity: 0.55;
+}
+.dot[data-treated] {
+  fill: var(--accent);
+  opacity: 0.75;
+}
+.square {
+  fill: var(--accent);
+  opacity: 0.75;
+}
+.fit {
+  fill: none;
+  stroke: var(--ink);
+  stroke-width: 2.5;
+}
+.fit[data-treated] {
+  stroke: var(--accent);
+  stroke-dasharray: 7 4;
+}
+.ci {
+  stroke: var(--ink-2);
+  stroke-width: 3;
+}
+.ci[data-tone='err'] {
+  stroke: var(--err);
+}
+.ci[data-tone='ok'] {
+  stroke: var(--ok);
+}
+.ciDot {
+  fill: var(--ink);
+}
+.axisText {
+  fill: var(--ink);
+  font-size: 12px;
+}

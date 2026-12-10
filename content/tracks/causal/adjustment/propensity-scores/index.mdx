@@ -1,0 +1,207 @@
+import { ps, simRunner, weightCode } from './code';
+import { psExercise, questions } from './quiz';
+
+<Section kind="intuition" title="Model who gets treated, not what happens">
+
+Regression adjustment, last lesson, modelled the **outcome**: how the exam score depends on engagement. When that
+model had the wrong shape, the estimate was wrong, and with many confounders the shape gets harder to get right.
+
+There is another thing we could model instead: **who gets the treatment**. Each user, given their engagement, device,
+age and so on, had some probability of opting in to a feature. A very engaged user might have had a 90% chance; a
+casual user 10%. That probability is the user's <Term id="propensity-score">propensity score</Term>.
+
+Here is why it is useful. Take all users who had a 30% chance of opting in. Among them, some opted in and some did not,
+and since they all had the same 30% chance, which ones did is, as far as the measured confounders go, like a weighted
+coin flip. Inside that group, we have a small randomized experiment. So instead of matching users on ten confounders
+at once, we can match them on one number. And as a bonus, a chart of propensity scores shows at a glance whether the
+groups overlap at all, the condition that silently broke regression in the last lesson.
+
+</Section>
+
+<Section kind="technical" title="Propensities, weights, matches and overlap">
+
+### The propensity score
+
+Formally, the propensity score is $e(x) = P(T = 1 \mid x)$: the probability of treatment given the measured
+confounders $x$. In practice we estimate it with a classifier, usually logistic regression (the ML track's
+[logistic regression](#/learn/ml/classical/logistic-regression) lesson), with treatment as the label and the
+confounders as features.
+
+The key result, from Rosenbaum and Rubin in 1983, is the **balancing property**: among users with the same propensity
+score, the measured confounders have the same distribution in the treated and untreated groups. So if comparing
+users with the same $x$ removes confounding, comparing users with the same $e(x)$ does too. Ten confounders collapse
+into one number.
+
+Two warnings come with that promise. It is only about **measured** confounders: the propensity can only balance what
+went into it. And it needs **overlap**: users at every propensity level in both groups.
+
+### Weighting: rebuild two balanced populations
+
+<Term id="inverse-probability-weighting">Inverse probability weighting</Term> (IPW) uses the score to re-weight the
+data so that both groups look like the whole population.
+
+The idea in one example. Suppose 10 users each had a 20% chance of opting in. On average 2 opted in and 8 did not. The 2
+who opted in are the only treated representatives of all 10 such users, so each should count as $1 / 0.2 = 5$ users.
+The 8 who did not opt in represent the same 10, so each counts as $1 / 0.8 = 1.25$. After weighting, both groups
+contain "10 users of this type", and that holds for every propensity level. The weighted treated group and the
+weighted untreated group now have the same mix of everything that went into the score, just as two halves of a
+randomized experiment would.
+
+The estimate is the weighted mean outcome of the treated minus the weighted mean of the untreated, which targets the
+ATE. In the explorer's default setting, the naive difference is 10.25, IPW gives 4.54, and the truth is 4.
+
+### Matching: find each treated user a twin
+
+<Term id="propensity-matching">Propensity score matching</Term> takes each treated user and finds the untreated user
+with the closest propensity, then averages the outcome differences. Because it starts from the treated users, it
+estimates the ATT, the effect on users who actually opted in. In the explorer it gives 3.95. (Here everyone has the
+same effect, so ATT and ATE are both 4; with heterogeneous effects they would differ.)
+
+Matching is easy to explain to a stakeholder ("we compared each opted-in user with a similar user who did not opt
+in"), which is part of its popularity. It throws away unmatched controls, though, and the matches are only as similar
+as the available controls allow.
+
+### Overlap and extreme weights
+
+Now the trap, and the reason propensity methods are as much a diagnostic as an estimator. Look at the propensity
+histograms in the explorer: opted-in users above the line, the rest below. With moderate selection, both groups
+appear across the whole range, which is good overlap. Push the selection slider up and the groups separate: almost
+everyone above 0.9 opted in, almost everyone below 0.1 did not.
+
+What happens to the weights then? An untreated user with $e = 0.97$ gets weight $1 / 0.03 \approx 33$. A handful of
+such users now carry the untreated side for all highly engaged users. The estimate becomes noisy and very sensitive
+to those few people. The <Term id="effective-sample-size">effective sample size</Term> measures this: with weights $w$
+it is $(\sum w)^2 / \sum w^2$, which equals $n$ when all weights are equal. At the default selection, 1,000 users are
+worth about 597; at strong selection (3.0), about 282, with a largest weight of 38, and the IPW estimate drifts to 5.41.
+
+This is the same <Term id="overlap">overlap</Term> problem regression had. Regression hid it by extrapolating along
+its line; propensity methods expose it as extreme weights. That visibility is valuable: it tells you that the data
+cannot answer the question for some users.
+
+### What to do about poor overlap
+
+- **Trim**: drop users with propensities outside, say, 0.05 to 0.95. In the explorer at strong selection that keeps
+  675 of 1,000 users and brings IPW back to 3.80. The price: the answer now describes only users who could plausibly
+  have gone either way. Say so in the report.
+- **Use matching or the ATT**: if the question is about the treated users, you only need controls that resemble them.
+- **Combine with an outcome model**: doubly robust estimation (lesson 12) uses both models and is more stable.
+- **Accept that some questions cannot be answered** from this data, and run an experiment for that population.
+
+### Checking balance
+
+After weighting or matching, check that it worked: compare the mean of each confounder in the two groups, weighted or
+matched. A common rule is a standardized mean difference below 0.1 for every confounder. If balance is poor, the
+propensity model is probably missing a term (a square, an interaction), and you improve it the way you would any
+classifier, except that the goal is balance, not accuracy.
+
+</Section>
+
+<Section kind="visual" title="Try it: watch overlap disappear">
+
+One seeded sample of 1,000 users. Engagement drives both opting in and the outcome; the true effect is shown in the
+bars. The top chart shows estimated propensities: opted-in users above the line, the rest below.
+
+<Experiment def={ps} title="Propensity scores, weights and matches">
+  <PropensityView />
+  <Readout title="Estimates" />
+</Experiment>
+
+Things to try:
+
+- **The defaults** (selection 1.5): naive 10.25, IPW 4.54, matching 3.95. ESS 597 of 1,000, largest weight 26.4.
+- **Selection 0**: everyone has a propensity near 0.43 and all three methods agree with each other and the naive
+  difference: there is no confounding to remove.
+- **Selection 3.0**: the histograms pull apart. IPW drifts to 5.41 with an ESS of 282; matching (3.59) holds up
+  better because it only needs controls for the treated.
+- **Then trim**: 675 users kept, IPW 3.80. Better, but now about a different population.
+- **Selection 4.0 without trimming**: the largest weight passes 90.
+
+</Section>
+
+<Section kind="code" title="Weighting in code">
+
+The weighting step as the explorer runs it; the trimming line follows your choice.
+
+<Experiment def={ps} title="ipw.py, linked to the explorer" controls={false}>
+  <Code example={weightCode} title="ipw.py" />
+  <Readout title="Estimates" />
+</Experiment>
+
+The full pipeline on 5,000 simulated users with NumPy only: fit the propensity model by Newton's method, weight, match
+and measure the effective sample size. In a real project the first step would be scikit-learn's `LogisticRegression`.
+
+<PythonRunner example={simRunner} title="propensity.py" />
+
+Both estimates land within about 0.4 of the truth; the remaining gap is sampling noise in one sample of 5,000 users
+with some large weights (the largest is 65). Run it with another seed to see them move around 4.
+
+</Section>
+
+<Section kind="mistakes" title="Propensity pitfalls">
+
+<CommonMistake
+  title="Tuning the propensity model for accuracy"
+  wrong={'propensity_model = XGBClassifier().fit(X, t)  # 0.98 AUC, great!'}
+  error="(no error) propensities near 0 and 1, exploding weights"
+  cause="A propensity model that separates the groups perfectly is a sign of no overlap, not of a good model. The goal is balance on the confounders."
+  fix="Check balance (standardized mean differences) and overlap, not AUC. A very high AUC is a warning."
+/>
+
+<CommonMistake
+  title="Putting post-treatment variables in the propensity model"
+  wrong={'X = df[["engagement", "sessions_after_opt_in"]]'}
+  error="(no error) the score balances a consequence of the treatment"
+  cause="Same rule as lesson 3: variables the treatment affects are mediators or colliders."
+  fix="Use only pre-treatment confounders chosen from the causal graph."
+/>
+
+<CommonMistake
+  title="Trimming silently"
+  wrong={'df = df[(df.e > 0.05) & (df.e < 0.95)]  # then report "the effect of the feature"'}
+  error="(no error) the result is about a narrower population than the report claims"
+  cause="Trimming removes the users with the most extreme engagement, so the answer no longer applies to them."
+  fix="Report how many users were dropped and describe the population the estimate covers."
+/>
+
+</Section>
+
+<Section kind="practice" title="Where you will use this">
+
+- **Observational feature analyses** where many user attributes drive opt-in: one propensity model replaces a pile of
+  strata, and its histogram tells you up front whether the comparison is feasible.
+- **Off-policy evaluation in recommenders and RL**: re-weighting logged data by the logging policy's probability of
+  each action is the same 1/e idea (the RL track's off-policy lessons use it too).
+- **Survey and sampling weights**: weighting respondents by the inverse of their chance of responding is IPW for
+  non-response.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={psExercise}>
+  Compute a normalized IPW estimate and the effective sample size of its weights.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+A propensity score is each unit's probability of treatment given its measured confounders, and units with the same
+score have the same confounder mix in both groups, so one number can stand in for many strata. Weighting by 1/e and
+1/(1 − e) rebuilds two groups that both look like the whole population (the ATE), and matching on the score finds each
+treated unit a comparable untreated one (the ATT); both pulled the naive 10.25 back to about 4. The same scores also
+expose overlap: when the groups separate, a few users get huge weights, the effective sample size collapses and the
+estimate drifts, which trimming fixes at the cost of answering for a narrower population.
+
+We now have two models that can each remove confounding: one for the outcome (regression) and one for the treatment
+(propensity). Each fails if its own model is wrong. Before combining them (lesson 12), we look at designs that do not
+need to measure the confounders at all, starting with comparisons over time:
+[Difference-in-differences: before, after, and a comparison group](#/learn/causal/quasi/difference-in-differences).
+
+</Section>

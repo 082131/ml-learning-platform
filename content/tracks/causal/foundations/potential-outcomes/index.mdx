@@ -1,0 +1,222 @@
+import { allRunner, decompCode, po } from './code';
+import { poExercise, questions } from './quiz';
+
+<Section kind="intuition" title="Two versions of every week">
+
+Ana is one of our users. This week the app showed her a new "watch next" widget, and she watched 20 minutes. Did
+the widget work for her?
+
+To answer, you would need a second number: how many minutes Ana would have watched **this same week** without the
+widget. If that number is 12, the widget gave her 8 extra minutes. If it is 25, the widget cost her 5. Everything
+about the answer lives in a number that never happened.
+
+That is the whole problem of causal inference in one picture. Every user has two versions of the week, one with the
+treatment and one without, and reality only ever plays one of them. The other is a
+<Term id="counterfactual">counterfactual</Term>: a "what if" that we can reason about but never measure. You cannot
+fix this by measuring more carefully or waiting longer; Ana's week without the widget simply does not exist.
+
+So we give up on individual effects and aim for **averages over groups**, which we can sometimes estimate. This lesson
+builds the precise language for that, the potential outcomes framework, and uses it to explain exactly what goes
+wrong in a naive comparison and exactly why a coin flip fixes it.
+
+</Section>
+
+<Section kind="technical" title="Potential outcomes, effects and the bias in a naive comparison">
+
+### Two numbers per user
+
+For each user $i$, write the two <Term id="potential-outcomes">potential outcomes</Term>:
+
+- $Y_i(1)$: the outcome if user $i$ gets the treatment (minutes watched with the widget);
+- $Y_i(0)$: the outcome if they do not.
+
+The user's causal effect is the difference $Y_i(1) - Y_i(0)$. Both numbers are defined before anyone decides who gets
+the widget; the decision only chooses **which one we get to see**. If user $i$ is treated ($T_i = 1$) we observe
+$Y_i(1)$, otherwise $Y_i(0)$. The missing one is the counterfactual. This is often called the fundamental problem of
+causal inference: for every unit, half the data is missing, and it is always the half you would need.
+
+The explorer below uses eight users whose potential outcomes we made up, so that, unlike in real life, we can see both
+columns. Ana goes from 12 to 20 minutes (effect +8), Ben from 18 to 25 (+7), and so on down to Hana, a heavy viewer
+who goes from 70 to 73 (+3). Light viewers gain more than heavy viewers, which is common: there is more room to grow.
+
+### Averages we can aim for
+
+Because individual effects are out of reach, we define averages:
+
+- The <Term id="average-treatment-effect">average treatment effect</Term> (ATE) averages $Y_i(1) - Y_i(0)$ over
+  **everyone**. In our table the eight effects are 8, 7, 6, 7, 4, 3, 2 and 3, which sum to 40, so the ATE is
+  $40 / 8 = 5$ minutes. It answers "what would happen to average watching time if we gave the widget to everybody,
+  compared with nobody?"
+- The <Term id="att">average effect on the treated</Term> (ATT) averages the effect over only the users who actually
+  got the treatment. It answers "did the widget help the people who used it?"
+
+The two differ whenever the treated users benefit more or less than others. If the four heavy viewers (Eli, Fay, Gus,
+Hana) are the ones who turn the widget on, the ATT is $(4 + 3 + 2 + 3) / 4 = 3$ minutes, smaller than the ATE,
+because heavy viewers gain less. Which one you want depends on the decision: a rollout to everyone needs the ATE; a
+"should we keep it for the people who opted in?" question needs the ATT.
+
+### What the data actually give us
+
+From real data you can compute only the naive difference: the average observed outcome of treated users minus that
+of untreated users. With heavy viewers treated, that is the average of their $Y(1)$ values,
+$(46 + 53 + 63 + 73) / 4 = 58.75$, minus the average of the light viewers' $Y(0)$ values,
+$(12 + 18 + 25 + 30) / 4 = 21.25$: a naive difference of **37.5 minutes**, seven times the ATE.
+
+### Splitting the naive difference
+
+Here is the most useful identity in this track. Add and subtract the treated users' unseen $Y(0)$ average:
+
+$$
+\underbrace{\bar Y_T(1) - \bar Y_C(0)}_{\text{naive}} =
+\underbrace{\bar Y_T(1) - \bar Y_T(0)}_{\text{ATT}} +
+\underbrace{\bar Y_T(0) - \bar Y_C(0)}_{\text{selection bias}}
+$$
+
+where $\bar Y_T(1)$ means "average of $Y(1)$ over treated users" and so on. Read the parts:
+
+- The **ATT** is the effect we would like: treated users with the widget against the same users without it.
+- The <Term id="selection-bias">selection bias</Term> asks: **without any widget at all**, how differently would the
+  treated group have behaved from the untreated group? For heavy viewers against light viewers it is
+  $(42 + 50 + 61 + 70) / 4 - 21.25 = 55.75 - 21.25 = 34.5$ minutes.
+
+So $37.5 = 3 + 34.5$. The naive comparison mostly measures who chose the widget, not what it did. This is the same
+story as the confounded notifications in the last lesson, now written as an equation: the confounder (being a heavy
+viewer) shows up as selection bias.
+
+The identity holds for any assignment, and it tells you exactly what any causal method must do: argue that selection
+bias is zero, or remove it.
+
+### Why a coin flip removes selection bias
+
+Suppose a coin decides who gets the widget, independently of everything about the user. Then the treated group is a
+random half of the users, and so is the untreated group. A random half has, on average, the same $Y(0)$ values as the
+other random half, so the selection bias is **zero on average**, and the naive difference is right on average.
+
+We can check this exactly. With 8 users and 4 treated, there are 70 possible assignments (the number of ways to
+choose 4 of 8). Each user is treated in exactly half of them. Averaging the naive difference over all 70 gives
+exactly 5.0, the ATE: the program below does it.
+
+Notice the words "on average". Any **single** random assignment can still be unlucky. With only 8 users, the 70
+possible naive differences range from −27.5 to +37.5, and only 20 of the 70 land within 5 minutes of the truth.
+Randomization removes bias, the systematic error; it does not remove noise, the random error. Noise shrinks with
+more users, which is exactly what the sample-size calculations in the Statistics track plan for
+([Designing an A/B test](#/learn/stats/experiments/ab-test-design)).
+
+### Assumptions hiding in the notation
+
+Writing "$Y_i(1)$" quietly assumes two things, together called SUTVA (the stable unit treatment value assumption):
+one user's outcome depends only on **their own** treatment, not on who else was treated, and there is only one
+version of "the treatment". A marketplace where treated sellers steal sales from untreated ones breaks the first;
+a widget that looks different on every phone strains the second. Lesson 4 shows what happens to an experiment when
+SUTVA fails.
+
+</Section>
+
+<Section kind="visual" title="Try it: assign the widget yourself">
+
+The table shows the eight users. In "only what we observe" mode, the counterfactual column shows "?". Switch the
+display to both potential outcomes to see what the data hide, then try different assignments: pick one from the list
+or click a user to switch them.
+
+<Experiment def={po} title="Eight users, two potential outcomes each">
+  <PotentialOutcomesView />
+  <Readout title="Decomposition" />
+</Experiment>
+
+Things to try:
+
+- **Heavy users choose it** (the default): naive +37.50 = ATT +3.00 + selection bias +34.50.
+- **Light users choose it**: naive −27.50 = ATT +7.00 + selection bias −34.50. Every user's effect is positive, yet
+  the naive difference is strongly negative. Selection bias has no fixed sign.
+- **Coin flip, draw 3**: selection bias is exactly 0, and the naive difference (+5.50) equals the ATT.
+- **Coin flip, draw 2**: naive +0.75, with selection bias −4.00. A fair coin can still produce an unlucky split
+  with 8 users.
+- **Click users** to build an assignment where the naive difference is close to 5 while the selection bias is far
+  from 0. (Hint: the ATT can move too.)
+
+</Section>
+
+<Section kind="code" title="The decomposition in code">
+
+The current assignment from the explorer, as a program. In a real dataset you could run only the `naive` line: the
+other two need the counterfactual column.
+
+<Experiment def={po} title="decompose.py, linked to the table" controls={false}>
+  <Code example={decompCode} title="decompose.py" />
+  <Readout title="Decomposition" />
+</Experiment>
+
+And every possible coin-flip experiment on the same eight users at once:
+
+<PythonRunner example={allRunner} title="all_assignments.py" />
+
+</Section>
+
+<Section kind="mistakes" title="Confusions about effects">
+
+<CommonMistake
+  title="Reporting the ATT as if it were the ATE"
+  wrong={'# effect among users who opted in = 3 min  =>  "rolling out to everyone adds 3 min per user"'}
+  error="(no error) the rollout adds 5 minutes per user on average, not 3"
+  cause="Users who opted in are heavy viewers who gain less. The users you would add by rolling out are different people with different effects."
+  fix="Say which population an effect is for. For a rollout, estimate the effect on the users who would newly get the treatment."
+/>
+
+<CommonMistake
+  title="Treating one randomized split as the truth"
+  wrong={'# 8 users, coin flip, naive = 0.75  =>  "the widget does nothing"'}
+  error="(no error) an unbiased but extremely noisy estimate"
+  cause="Randomization removes bias, not noise. With 8 units, chance differences between groups are large."
+  fix="Report an interval, and size the experiment so that the interval is narrow enough to decide."
+/>
+
+<CommonMistake
+  title="Looking for each user's effect in the data"
+  wrong={'df["effect"] = df["minutes"] - df["minutes"].mean()  # "how much the widget did for each user"'}
+  error="(no error) a column that has nothing to do with causal effects"
+  cause="Each user's effect needs both potential outcomes, and only one is observed."
+  fix="Estimate average effects, or average effects for groups of similar users (lesson 11 on uplift)."
+/>
+
+</Section>
+
+<Section kind="practice" title="Where you will use this">
+
+- **Writing up any analysis**: say which effect you estimated (ATE, ATT, effect on new users) and over whom. Readers
+  will otherwise assume the one that flatters the result.
+- **Arguing about bias**: "selection bias = how differently the treated would have done without treatment" is the
+  question to ask about any observational comparison. If you can name a reason it is not zero, the comparison is
+  biased in that direction.
+- **Interview questions**: "why does randomization work?" has a precise answer now: it makes the treated and
+  untreated groups exchangeable, so selection bias is zero on average.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={poExercise}>
+  Compute ATE, ATT, the naive difference and selection bias from both potential outcome columns.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+Every unit has two potential outcomes, $Y(1)$ and $Y(0)$, and its causal effect is their difference, but only one is
+ever observed, so we aim for averages: the ATE over everyone or the ATT over the treated. The data give only the naive
+difference, which always splits into ATT plus selection bias, the difference the groups would have shown without any
+treatment. When heavy viewers chose the widget, 34.5 of the 37.5 naive minutes were selection bias. A coin flip makes
+the groups random halves of the same users, so selection bias is zero on average (exactly 5.0 over all 70 possible
+assignments), while any single small experiment still carries noise.
+
+Here the selection bias came from one obvious variable. Real problems have many candidate variables, and controlling
+for the wrong one can create bias instead of removing it. To decide what to control for, we need to draw our
+assumptions: [Causal graphs: drawing your assumptions](#/learn/causal/foundations/causal-graphs).
+
+</Section>

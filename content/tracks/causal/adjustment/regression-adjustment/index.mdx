@@ -1,0 +1,208 @@
+import { fitCode, reg, simRunner } from './code';
+import { questions, regExercise } from './quiz';
+
+<Section kind="intuition" title="Stratification with a ruler">
+
+Last lesson, we compared the chatbot and the humans inside each ticket type and then averaged. That works when the
+confounder has two values. Now suppose the confounder is **engagement**, measured as a number: minutes a week, logins,
+a score. There are no neat "easy" and "hard" boxes, just a smooth range of values, and almost no two users share
+exactly the same one. You cannot compare "users with exactly 37.2 minutes a week" because there are none.
+
+Regression solves this by drawing a line instead of making boxes. It fits a line for how the outcome rises with
+engagement, and then asks: **at the same point on that line**, how far apart are users who took the course and users
+who did not? That vertical gap is the adjusted effect. It is the same "compare like with like" idea, with the line
+doing the matching for us.
+
+That convenience has a price that is easy to forget. The line is an **assumption** about the shape of the relationship.
+If the truth is curved and the line is straight, the line misjudges where each group "should" be, and the gap between
+the groups absorbs the error. This is especially dangerous when the two groups live in different parts of the range,
+because then the model has to guess. This lesson shows both the power and the trap, with a model you can switch.
+
+</Section>
+
+<Section kind="technical" title="What the coefficient means, and when it lies">
+
+### The scenario
+
+An online platform offers an optional exam-prep course. We want its effect on the exam score. The confounder is
+engagement before the course (standardized, so 0 is average and 1 is one standard deviation above). Engaged users
+score higher anyway, about 8 points per standard deviation, and they are far more likely to take the course: in the
+explorer, mostly users above +1 take it. The true effect of the course is 3 points.
+
+### Three regressions
+
+Write $t$ for "took the course" (1 or 0) and $x$ for engagement.
+
+1. **Naive**: $\text{score} = a + b\,t$. The coefficient $b$ is simply the average score of takers minus non-takers:
+   the confounded comparison from lesson 1. In the explorer it is about 12.2, four times the truth.
+2. **Adjusted, straight line**: $\text{score} = a + b\,t + c\,x$. Now the model explains score with engagement too.
+   The coefficient $b$ is the vertical gap between two parallel lines, one for takers and one for non-takers: the
+   difference **at the same engagement**. This is <Term id="regression-adjustment">regression adjustment</Term>, and
+   it is what people mean by "we controlled for engagement".
+3. **Adjusted, curved**: $\text{score} = a + b\,t + c\,x + d\,x^2$. The same idea, with a curve instead of a line.
+
+Why does adding $x$ remove the confounding? Because the model already "explains" the part of the score that
+engagement causes, using everyone's data, and the coefficient on $t$ only has to explain what is left. If engagement's
+effect is captured correctly, what is left between takers and non-takers is the course.
+
+### When the line is the right shape
+
+In the explorer's default world, engagement raises the score along a straight line. The straight-line regression
+estimates 2.47 ± 0.98, and the interval covers 3. The naive 12.2 is gone: about 9.7 points of it were confounding.
+The curved model gives almost the same answer (2.41 ± 1.00), because a curve can also fit a straight line.
+
+### When the line is the wrong shape
+
+Now switch the world to "a curve": the score rises faster for very engaged users. The straight-line model now
+estimates **5.56 ± 1.64**, and its 95% interval (3.9 to 7.2) does not contain 3. What happened?
+
+Follow the chain. The straight line is fitted mostly to non-takers, who are mostly average users in the flat middle
+of the curve. Takers are mostly very engaged users, out where the curve bends upwards. At high engagement, the line
+**underestimates** how well anyone would score, so takers sit above it, and the model credits that height to the
+course. The bias comes from the <Term id="functional-form">functional form</Term>: the right variable in the wrong
+shape still leaves confounding behind. The curved model, whose shape matches the truth, gets 2.41 ± 1.00 again.
+
+Notice that the wrong model's interval is narrow and confidently wrong. The ± covers sampling noise only. It
+assumes the model is correct, so it has nothing to say about misspecification.
+
+### Overlap: the condition behind the trap
+
+Now set the self-selection slider to 0, so the course is taken at random. With the curve still on, the straight-line
+model gives about 3.1, close to the truth. The shape is still wrong, so why does it not matter now?
+
+Because both groups now cover the same range of engagement. At every engagement level there are takers and
+non-takers, and the comparison is made locally, where both exist. The wrong shape hurts both groups equally and
+cancels. With strong self-selection, there are almost no very engaged non-takers, so for the takers the model has to
+**extrapolate**: it predicts what engaged non-takers would have scored from a line fitted elsewhere. Whatever shape you
+assumed becomes the answer.
+
+This condition has a name: <Term id="overlap">overlap</Term>, also called positivity. Every kind of user needs some
+chance of being in either group. Where overlap fails, every adjustment method is guessing; regression just guesses
+silently. Next lesson's propensity scores make overlap visible.
+
+### The two assumptions of regression adjustment
+
+Put together, the coefficient on the treatment is a causal effect when:
+
+1. **The controls are the right variables**: they block every backdoor path and include nothing the treatment
+   causes (lesson 3). You cannot check this from data.
+2. **The model has the right shape** in the region where treated and untreated units overlap. You **can** check this:
+   plot the outcome against each confounder for both groups, try more flexible terms, and look at overlap.
+
+A habit that helps: if adding flexibility (squares, splines, interactions) changes the estimate a lot, the simpler
+model was not trustworthy.
+
+</Section>
+
+<Section kind="visual" title="Try it: switch the world and the model">
+
+Each dot is a user who did not take the course and each square a user who did. The solid line is the chosen model's
+prediction without the course and the dashed line with it; the gap between them is the estimated effect. The readout
+lists all three models at once, marked by whether their 95% interval covers the true effect.
+
+<Experiment def={reg} title="Course effect on exam score">
+  <RegressionView />
+  <Readout title="Estimates (± 95%)" />
+</Experiment>
+
+Things to try:
+
+- **The defaults** (straight world, straight model): 2.47 ± 0.98. Covers 3.
+- **Switch to "a curve"**: the straight model jumps to 5.56 ± 1.64 and misses; select the quadratic model and it
+  returns to 2.41 ± 1.00. Look at where the squares sit: at the right, where the curve bends.
+- **Keep the curve, set self-selection to 0**: the straight model gives about 3.1. With overlap, the wrong shape barely
+  matters.
+- **Choose the naive model** in any setting with selection: around 12 to 14. No control, no adjustment.
+- **Set the true effect to 0** with the curve and the straight model: it still reports a sizeable "effect" of about
+  2.5. A course that does nothing looks useful.
+
+</Section>
+
+<Section kind="code" title="The regression in code">
+
+The model the explorer is showing, as code: the column list changes with your model choice.
+
+<Experiment def={reg} title="fit.py, linked to the explorer" controls={false}>
+  <Code example={fitCode} title="fit.py" />
+  <Readout title="Estimates (± 95%)" />
+</Experiment>
+
+A fresh simulated sample with the curved world, fitting all three models, with standard errors computed by hand. The
+last two lines check overlap: course takers reach engagement 3.13, and only 5 non-takers have engagement above 1.5,
+so the models are mostly guessing about the most engaged users.
+
+<PythonRunner example={simRunner} title="adjust.py" />
+
+The numbers differ from the explorer's because this is a different random sample (seed 6, not 42), but the pattern is
+the same: naive far off, straight-line adjustment still off, curved adjustment close to 3.
+
+</Section>
+
+<Section kind="mistakes" title="Trusting a coefficient too much">
+
+<CommonMistake
+  title="Assuming 'controlled for X' means 'X is handled'"
+  wrong={'smf.ols("score ~ took + engagement", df).fit().params["took"]  # "the course adds 5.6 points"'}
+  error="(no error) a confidently biased estimate"
+  cause="Engagement entered as a straight line, but its effect is curved. Course takers are where the line is wrong."
+  fix="Plot the outcome against each control by group; try flexible terms (squares, splines) and check whether the estimate moves."
+/>
+
+<CommonMistake
+  title="Ignoring poor overlap"
+  wrong={'# 95% of treated users have engagement > 1; 3% of controls do. Fit the regression anyway.'}
+  error="(no error) the estimate is an extrapolation of the model's shape"
+  cause="With few comparable untreated units, the model invents their outcomes."
+  fix="Check overlap first (histograms of the confounder by group, or propensity scores). Restrict to the overlapping region if needed, and say so."
+/>
+
+<CommonMistake
+  title="Reading the interval as covering all uncertainty"
+  wrong={'# 5.56 ± 1.64, so the effect is definitely between 3.9 and 7.2'}
+  error="(no error) the true effect, 3, is outside the interval"
+  cause="Standard errors assume the model and the adjustment set are correct."
+  fix="Treat the interval as noise-only; assess bias separately with design checks, robustness to the model, and sensitivity analysis (capstone)."
+/>
+
+</Section>
+
+<Section kind="practice" title="Where you will use this">
+
+- **"We controlled for X" in reports**: ask how X entered the model and whether the groups overlap in X. Those two
+  questions catch most misleading regressions.
+- **Feature effect estimates from ML models**: a gradient-boosted model is flexible about shape, which helps with
+  assumption 2, but it does nothing for assumption 1, and its "importance" scores are not effects.
+- **A/B test analysis** uses regression adjustment too (CUPED-style variance reduction): there the controls are
+  pre-experiment metrics, and randomization guarantees overlap, so the shape matters much less.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={regExercise}>
+  Fit y = a + b·t + c·x with the standard library and return the adjusted effect b.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+Regression adjustment replaces strata with a model of how the confounders drive the outcome; the coefficient on the
+treatment is then the gap between treated and untreated users at the same confounder values. It removed the 9.7
+points of confounding in the straight-line world, but in a curved world the straight-line model left 2.5 points of
+bias behind, with a confident interval that missed the truth, because course takers sat where the line was wrong. The
+damage depended on overlap: when both groups spanned the same engagement range, the wrong shape barely mattered;
+when they did not, the model had to extrapolate and its shape became the answer. So regression needs the right
+controls and the right shape where the groups overlap.
+
+Getting the outcome model's shape right gets harder with many confounders. The next method models something
+different, who gets treated, and makes overlap visible on one chart:
+[Propensity scores: matching and weighting](#/learn/causal/adjustment/propensity-scores).
+
+</Section>

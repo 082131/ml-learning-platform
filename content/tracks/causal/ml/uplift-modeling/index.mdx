@@ -1,0 +1,226 @@
+import { simRunner, targetCode, uplift } from './code';
+import { questions, upliftExercise } from './quiz';
+
+<Section kind="intuition" title="Send the coupon to the people it changes, not the people who buy">
+
+A shop has 10,000 customers and a budget for 2,000 discount coupons. The data science team already has an excellent
+model that predicts who will buy next month. The natural plan: send coupons to the 2,000 customers the model ranks
+highest.
+
+Stop and ask what the coupon is for. It is supposed to cause purchases that would not otherwise happen. The customers
+the model ranks highest are the ones most likely to buy, and many of them would buy anyway. For them the coupon only
+gives away margin. Meanwhile, a customer with a 10% chance to buy who jumps to 60% with a coupon sits far down the
+ranking and never gets one.
+
+So the question that matters for each customer is not "will they buy?" but **"how much does the coupon change whether
+they buy?"** That change is the treatment effect for that customer, and it differs from person to person. Predicting
+it, and ranking customers by it, is <Term id="uplift-modeling">uplift modeling</Term>.
+
+Marketers describe four kinds of customers this way:
+
+- **Persuadables** buy only if they get the coupon. This is where the money is.
+- **Sure things** buy either way. A coupon is wasted on them.
+- **Lost causes** do not buy either way. Also wasted.
+- **Sleeping dogs** are put off by contact: the email reminds them they meant to cancel. A coupon loses their purchase.
+
+A purchase model puts sure things first. An uplift model puts persuadables first and sleeping dogs last. The rest of
+this lesson is how to estimate that ranking, and how to check it when no customer's uplift can ever be observed.
+
+</Section>
+
+<Section kind="technical" title="From one average effect to an effect per customer">
+
+### From ATE to CATE
+
+Every effect in this track so far has been an **average** over a population: the ATE, the ATT, the effect at a
+cutoff, the effect for compliers. Averages answer "should we launch this for everyone?". Targeting asks something
+finer: "for **this kind** of customer, what is the effect?" That is the
+<Term id="cate">conditional average treatment effect</Term> (CATE): the average effect among units with given
+characteristics $x$,
+
+$$
+\tau(x) = E[Y(1) - Y(0) \mid X = x]
+$$
+
+Read it as: take all customers who look like $x$ (say, few visits and a history of using discounts), and ask how much
+the coupon changes their purchase rate on average. It is the same potential-outcomes idea from lesson 2, applied to a
+slice of the population instead of all of it.
+
+The averages hide a lot. In the explorer's segments, the coupon's average effect is $0.3 \times 2 + 0.15 \times 50 +
+0.45 \times 2 + 0.1 \times (-30) = 6$ percentage points. Nobody actually gains 6 points: persuadables gain 50, sure
+things and lost causes about 2, and sleeping dogs lose 30.
+
+### Why a purchase model is the wrong tool
+
+A purchase model estimates $P(\text{buy} \mid x)$, or, trained on customers who got coupons, $P(\text{buy} \mid x,
+\text{coupon})$. Neither is the uplift: uplift is the **difference** between buying with and without the coupon. A
+customer can score 0.82 with a coupon and 0.80 without (a sure thing: uplift 0.02) or 0.60 and 0.10 (a persuadable:
+uplift 0.50). Ranking by the first number puts the sure thing first; ranking by the difference puts the persuadable
+first.
+
+In the explorer, with 2,000 coupons:
+
+- **Purchase model** ranking: all 2,000 go to sure things, causing **40** extra purchases.
+- **Random**: a mix of everyone, **120** extra purchases.
+- **Uplift** ranking: all 1,500 persuadables, then 500 sure things, causing **760** extra purchases.
+
+The "great" purchase model does worse than picking at random, because it actively seeks out the customers the coupon
+cannot help.
+
+### Estimating uplift: meta-learners
+
+We cannot train a model on uplift directly, because no customer's uplift is ever observed: each customer either got a
+coupon or did not (the fundamental problem from lesson 2). <Term id="meta-learner">Meta-learners</Term> are recipes
+that build an uplift estimate out of ordinary prediction models:
+
+- **T-learner** ("two models"): train one purchase model on customers who got a coupon and another on customers who
+  did not. A customer's estimated uplift is the first model's prediction minus the second's. Simple and the usual
+  starting point.
+- **S-learner** ("single model"): one model with "got coupon" as a feature; predict each customer twice, with the
+  feature set to 1 and to 0, and subtract. Risk: a regularized model may mostly ignore the coupon feature and shrink
+  every uplift towards zero.
+- **X-learner** and others refine these, for example when one group is much smaller than the other. Libraries such
+  as `causalml` and `econml` implement them, and uplift trees split directly on differences in effect.
+
+Any classifier works inside these recipes: logistic regression, gradient-boosted trees (the ML track's
+[trees and ensembles](#/learn/ml/classical/trees-ensembles) lesson), and so on.
+
+### The data must be (close to) an experiment
+
+Here is the connection to everything earlier in the track. The T-learner's two models are only comparable if the
+customers who got coupons and those who did not are alike. If past coupons went to loyal customers, the "with coupon"
+model learns about loyal customers and the difference mixes loyalty with the coupon's effect: confounding, at the
+level of every single customer. That is why uplift projects almost always start with a **randomized pilot**: send
+coupons to a random subset, then fit the models on that data. With observational data you need the adjustment tools
+from the adjustment chapter, and the estimates are only as good as that adjustment.
+
+### Evaluating without ground truth: the uplift curve
+
+How do you test a model whose target is never observed? With randomized test data, at the level of **groups**. Take
+the 10% of test customers the model ranks highest. Inside that group, some got a coupon and some did not, at random,
+so the difference in their purchase rates is a valid estimate of that group's average uplift. Repeat for the top 20%,
+30% and so on, and plot the cumulative extra purchases against the share targeted. That is the
+<Term id="uplift-curve">uplift curve</Term>.
+
+The explorer draws one for each strategy. Random targeting is a straight line. A good uplift model rises steeply at
+first (persuadables), flattens (sure things and lost causes), and turns **down** at the end (sleeping dogs): treating
+everyone gives 600 extra purchases, treating the best 90% gives 900. A purchase model's curve rises slowly, because
+it spends its first coupons on sure things. The area between a model's curve and the random line summarizes it in one
+number (the Qini coefficient is a close variant).
+
+### Honest limits
+
+Individual uplift estimates are noisy: an effect is a difference of two predictions, so the errors of both models add
+up. Use them to **rank** customers into groups, not as precise per-person numbers. Validate on fresh randomized data,
+and keep a random holdout in every campaign so you can keep measuring.
+
+</Section>
+
+<Section kind="visual" title="Try it: spend the coupon budget three ways">
+
+10,000 customers in the four segments, with known purchase probabilities, so every number is exact. Choose how many
+coupons to send and how to pick the customers.
+
+<Experiment def={uplift} title="Uplift targeting explorer">
+  <UpliftView />
+  <Readout title="Campaign result" />
+</Experiment>
+
+Things to try:
+
+- **The defaults** (20%, purchase model): 40 extra purchases, and all 2,000 coupons go to customers who buy anyway.
+- **Switch to the uplift model**: 760 extra purchases from the same budget.
+- **Uplift model at 15%**: 750. The last 500 coupons at 20% added only 10, a sign to stop at 15%.
+- **Random at 20%**: 120, three times the purchase model.
+- **Any strategy at 100%**: 600, while the uplift model at 90% gives 900. Contacting sleeping dogs costs 300 purchases.
+
+</Section>
+
+<Section kind="code" title="Uplift in code">
+
+The targeting step, using the explorer's budget and ranking:
+
+<Experiment def={uplift} title="target.py, linked to the explorer" controls={false}>
+  <Code example={targetCode} title="target.py" />
+  <Readout title="Campaign result" />
+</Experiment>
+
+A fuller example: a randomized coupon pilot of 40,000 simulated customers with two features. Less active deal seekers
+respond to coupons; active customers who do not use discounts are put off by them. The code fits a T-learner (two
+logistic regressions) on half the data, then evaluates the purchase ranking and the uplift ranking on the other half,
+using only the randomized coupons, never the true uplift.
+
+<PythonRunner example={simRunner} title="uplift_pilot.py" />
+
+On the held-out half, the top 20% by uplift gain 0.323 purchases per customer from a coupon; the top 20% by purchase
+probability only 0.168, because many of them are active customers who buy anyway or are put off. The correlation of
+1.00 between estimated and true uplift is a luxury: the two logistic models here have exactly the right shape. With
+real data and flexible models, expect a rougher match, and rely on the uplift curve, not on per-customer numbers.
+
+</Section>
+
+<Section kind="mistakes" title="Uplift pitfalls">
+
+<CommonMistake
+  title="Targeting with a response model"
+  wrong={'targets = customers.nlargest(2000, "p_buy")'}
+  error="(no error) coupons go to sure things"
+  cause="The probability of buying is not the change the coupon causes."
+  fix="Rank by estimated uplift, P(buy | coupon) − P(buy | no coupon), from experimental data."
+/>
+
+<CommonMistake
+  title="Training on historical campaigns"
+  wrong={'# past coupons went to "high value" customers; fit the T-learner on that'}
+  error="(no error) the two models describe different kinds of customers"
+  cause="Who got coupons was chosen, so the with/without difference is confounded by the selection rule."
+  fix="Run a randomized pilot (or adjust for the selection rule, with all the caveats of observational data)."
+/>
+
+<CommonMistake
+  title="Checking the uplift model against individual outcomes"
+  wrong={'roc_auc_score(bought, predicted_uplift)'}
+  error="(no error) a meaningless number"
+  cause="A purchase is one potential outcome; uplift is a difference of two, never observed for one person."
+  fix="Evaluate groups on randomized hold-out data: uplift by decile, uplift curve, Qini coefficient."
+/>
+
+</Section>
+
+<Section kind="practice" title="Where you will use this">
+
+- **Marketing and retention**: who gets a discount, a retention call or a win-back email.
+- **Product nudges**: which users see an upgrade prompt or onboarding tip, without annoying those it would put off.
+- **Personalized policies** in recommenders and medicine (which treatment for which patient), where the same CATE
+  ideas appear under the name "heterogeneous treatment effects".
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={upliftExercise}>
+  Measure a model's uplift among its top-ranked customers using randomized data.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+Targeting needs the effect for each kind of customer (the CATE), not the chance that they act: a purchase model ranks
+sure things first and, in the explorer, turns 2,000 coupons into 40 extra purchases, while ranking by uplift turns the
+same budget into 760. We estimate uplift with meta-learners such as the T-learner, one model with the treatment and one
+without, which only works if the treatment was randomized (or carefully adjusted), and we evaluate it on randomized
+hold-out groups with an uplift curve, because no individual uplift is ever observed. The curve's downturn at the end is
+the sleeping dogs: sometimes the best campaign is the one that leaves some customers alone.
+
+Uplift models plug flexible ML into causal questions with randomized data. The next lesson does the same for
+observational data, combining an outcome model and a propensity model so that either one being right is enough:
+[Doubly robust estimation and double machine learning](#/learn/causal/ml/doubly-robust).
+
+</Section>

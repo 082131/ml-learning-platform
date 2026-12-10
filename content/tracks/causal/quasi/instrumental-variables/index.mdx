@@ -1,0 +1,237 @@
+import { iv, simRunner, waldCode } from './code';
+import { ivExercise, questions } from './quiz';
+
+<Section kind="intuition" title="When you cannot randomize the treatment, randomize a nudge">
+
+A study app has a weekly planner feature. Users who use the planner complete about 3.9 more lessons a month than
+users who do not. The product team wants to know how much of that is the planner. The honest answer, by now, is
+"probably not all of it": motivated users are more likely to open the planner **and** more likely to study anyway.
+Motivation is a confounder, and unlike engagement in earlier lessons, we have no column for it. Regression,
+stratification and propensity scores all need the confounder measured, so they are out.
+
+And we cannot run a normal experiment either: we cannot force half the users to use the planner and forbid the
+others.
+
+What we **can** randomize is a nudge. Send a random half of users an email saying "try the planner". The email does
+not force anyone, but it raises planner use, say from 25% to 55%. Because the email was assigned by coin flip, the
+emailed and non-emailed groups are alike in motivation and everything else. So any difference in lessons between
+them was caused by the email. And if the email can only change lessons **by** changing planner use, then that
+difference in lessons is the planner's effect, diluted across everyone who got the email.
+
+Undo the dilution and you have the planner's effect. That is the whole idea of an
+<Term id="instrumental-variable">instrumental variable</Term>: a randomized (or as-good-as-random) push towards the
+treatment, used to borrow the experiment's cleanliness for a treatment we could not randomize directly.
+
+</Section>
+
+<Section kind="technical" title="The ratio, the three conditions, and who the answer is about">
+
+### Two clean effects and a ratio
+
+Because the email was randomized, we can measure two causal effects of it without any confounding.
+
+1. **The effect of the email on planner use**, called the **first stage**. In the explorer's default, 55% of emailed
+   users used the planner against 25% of the others: a first stage of 0.30. The email moved 30% of users into using
+   the planner.
+2. **The effect of the email on lessons**, which is the
+   <Term id="intention-to-treat">intention-to-treat</Term> effect from lesson 4: 0.6 lessons a month.
+
+Now chain them. The 0.6 is an average over everyone who got the email. But for 70% of them, the email changed nothing
+about planner use, so (if the email works only through the planner) it changed nothing about their lessons. The whole
+0.6 came from the 30% the email moved. Spread over just those users, it is $0.6 / 0.3 = 2$ lessons each. That is the
+**Wald estimator**:
+
+$$
+\hat{\beta}_{IV} = \frac{\bar{Y}_{Z=1} - \bar{Y}_{Z=0}}{\bar{T}_{Z=1} - \bar{T}_{Z=0}} = \frac{\text{effect of the instrument on the outcome}}{\text{effect of the instrument on the treatment}}
+$$
+
+Here $Z$ is the instrument (got the email), $T$ the treatment (used the planner) and $Y$ the outcome (lessons). The
+numerator answers "what did the nudge do to the outcome?", the denominator "what did it do to the treatment?", and the
+ratio "how much outcome per unit of treatment the nudge caused". In the explorer, the naive comparison says 3.875,
+the IV estimate says 2.00, and the true effect is 2.
+
+### The three conditions
+
+The ratio is only the treatment's effect if the instrument meets three conditions. Each one is a link in the chain
+above, so it helps to see which link breaks.
+
+- **Relevance**: the instrument actually moves the treatment (the denominator is not zero or tiny). This one you can
+  check in the data: it is the first stage.
+- **Independence**: the instrument is as good as random, unrelated to the confounders. A randomized email guarantees
+  it. A "natural" instrument (distance to a store, a policy change, the day of the week) has to be argued for.
+- **Exclusion**: the instrument affects the outcome **only through** the treatment. This is the
+  <Term id="exclusion-restriction">exclusion restriction</Term>, and it cannot be checked in the data at all. If the
+  email also contained study tips that help on their own, part of the 0.6 would come from the tips, and the ratio
+  would credit it to the planner, magnified: tips worth 0.15 lessons would add $0.15 / 0.3 = 0.5$ to the estimate.
+
+A quick way to remember them: the instrument must **push the treatment**, be **unrelated to the confounders**, and
+have **no side path** to the outcome. In a causal graph (lesson 3): $Z \to T \to Y$, with no arrow from $Z$ to $Y$
+and nothing that causes both $Z$ and $Y$.
+
+### Who the estimate is about: compliers
+
+Here is a subtle point that changes how you report IV results. Think about how users respond to the email:
+
+- **Always-takers** use the planner with or without the email.
+- **Never-takers** never use it, email or not.
+- **Compliers** use it if emailed and not otherwise.
+
+The email only changes behaviour for compliers. So the ratio can only tell us about them: it estimates the
+<Term id="late">local average treatment effect</Term> (LATE), the average effect **for compliers**. If always-takers
+(often the most motivated users) gain more or less from the planner, IV cannot see that. In the Python example below,
+compliers gain 2 and always-takers 4; IV returns about 2, while the average effect among all planner users is about
+3.2.
+
+This is not a flaw to fix; it is a fact about what the data can show. For some decisions it is exactly the right
+group: "if we send this email to more users, what will the planner do for the users who start using it because of the
+email?" For others ("what is the planner worth to its current users?") it is the wrong group, and you should say so.
+(A fourth assumption, **monotonicity**, rules out "defiers" who would use the planner only if *not* emailed. It is
+usually reasonable for encouragements.)
+
+### Weak instruments
+
+The ratio divides by the first stage, and dividing by a small, noisy number is dangerous. Suppose the email raises
+planner use by only 4 points. Then the ITT is tiny too (0.08), and both are measured with noise. In one study the
+first stage might come out at 0.02, in another 0.06; the ratio swings wildly. The explorer simulates 200 studies of
+1,000 users each and shows the spread: at a first stage of 30 points the IV estimates have an SD of 0.92; at 10 points
+3.25; at 4 points about 34.
+
+A <Term id="weak-instrument">weak instrument</Term> is also **biased** in finite samples, towards the naive estimate,
+so the problem is not only noise. The standard diagnostic is the first-stage F statistic (the squared t-statistic of
+the instrument's effect on the treatment). The old rule of thumb is F above 10; the explorer's 30-point default gives
+94, 10 points gives 12.8 (borderline), and 4 points gives 3.0 (do not trust the estimate).
+
+### Two-stage least squares
+
+With covariates, several instruments or a continuous treatment, the Wald ratio generalizes to **two-stage least
+squares** (2SLS). Stage 1 regresses the treatment on the instrument (and covariates) and keeps the prediction, the
+part of the treatment that the instrument explains. Stage 2 regresses the outcome on that prediction. Because the
+predicted part comes only from the random instrument, it is free of confounding. With one binary instrument and no
+covariates, 2SLS gives exactly the Wald ratio. Use a library (`linearmodels.iv.IV2SLS` in Python) rather than running
+the two stages by hand, because the hand-run second stage reports the wrong standard errors.
+
+</Section>
+
+<Section kind="visual" title="Try it: weaken the nudge">
+
+The explorer computes the four quantities for a large population exactly, then simulates 200 studies of 1,000 users
+to show how much a single study's IV estimate would vary.
+
+<Experiment def={iv} title="Instrumental variables explorer">
+  <IvView />
+  <Readout title="Estimates" />
+</Experiment>
+
+Things to try:
+
+- **The defaults**: naive 3.88, ITT 0.6, first stage 0.30, IV 2.00, true effect 2. Study-to-study SD 0.92, F 94.
+- **Set the motivation gap to 0**: now there is no confounding, and the naive comparison is also 2.00. IV gives the
+  same answer, only with study-to-study noise (SD 0.67): IV pays for its robustness with precision, so when
+  there truly is no confounding, it is the less efficient tool.
+- **Lower the email's push to 10 points**: IV still averages 2, but the SD rises to 3.25 and F drops to 12.8.
+- **Lower it to 4 points**: the histogram smears across the whole axis; SD about 34, F 3.0. One study could report
+  −30 or +40.
+- **Set the true effect to 0**: the naive comparison still shows about 3 (pure confounding), while ITT and IV drop
+  to 0.
+
+</Section>
+
+<Section kind="code" title="IV in code">
+
+The ratio with the explorer's numbers:
+
+<Experiment def={iv} title="wald.py, linked to the explorer" controls={false}>
+  <Code example={waldCode} title="wald.py" />
+  <Readout title="Estimates" />
+</Experiment>
+
+A fuller simulation with 20,000 users of three compliance types and different effects for each type. It computes
+the naive comparison, the Wald ratio, the same estimate as two-stage least squares, and the first-stage F, then prints
+the true effect for compliers and for all planner users.
+
+<PythonRunner example={simRunner} title="iv_email.py" />
+
+The naive comparison (5.13) mixes motivation into the effect. IV gives 1.99, close to the compliers' true 2.0 and far
+from the 3.24 average among everyone who used the planner: the always-takers' larger gains are invisible to the email.
+2SLS reproduces the Wald ratio exactly. The F of 1,873 is huge only because 20,000 users is a big study; the same
+first stage with 1,000 users gives about 94, as in the explorer.
+
+</Section>
+
+<Section kind="mistakes" title="IV pitfalls">
+
+<CommonMistake
+  title="An instrument with a side path"
+  wrong={'# instrument: "user lives near a university" for "uses the planner"'}
+  error="(no error) the estimate includes every other way the location affects studying"
+  cause="Living near a university changes study habits directly, not just through the planner. The exclusion restriction fails and cannot be tested."
+  fix="Prefer instruments you randomized yourself (encouragements). For natural instruments, write down every path from Z to Y and argue each one away."
+/>
+
+<CommonMistake
+  title="Ignoring a weak first stage"
+  wrong={'print(itt / first_stage)  # first_stage = 0.02'}
+  error="(no error) a number that could easily have been 10 times bigger, or negative"
+  cause="Dividing by a small, noisy first stage magnifies noise and pulls the estimate towards the naive answer."
+  fix="Report the first-stage F (aim well above 10) and use weak-instrument-robust confidence intervals (Anderson-Rubin) when it is low."
+/>
+
+<CommonMistake
+  title="Reporting the LATE as the effect for everyone"
+  wrong={'# "The planner adds 2 lessons a month for our users."'}
+  error="(no error) the claim covers users the instrument never moved"
+  cause="IV identifies the effect only for compliers. Always-takers and never-takers may respond differently."
+  fix={'Say "for users who start using the planner because of the email" and, if possible, describe who the compliers are.'}
+/>
+
+<CommonMistake
+  title="Running the second stage by hand"
+  wrong={'sm.OLS(y, sm.add_constant(t_hat)).fit().bse  # reported as the IV standard error'}
+  error="(no error) wrong standard errors"
+  cause="The second stage treats the predicted treatment as if it were data, ignoring that it was estimated."
+  fix="Use an IV routine such as linearmodels' IV2SLS, which computes the standard errors correctly."
+/>
+
+</Section>
+
+<Section kind="practice" title="Where you will use this">
+
+- **Encouragement designs** in products: randomize an email, banner or default setting that nudges users towards a
+  feature you cannot force on them, then estimate the feature's effect.
+- **Experiments with noncompliance**: in lesson 4, many users assigned to a variant never saw it. The assignment is an
+  instrument for actually seeing it, and the Wald ratio turns the ITT into the effect on those who complied.
+- **Natural instruments in economics**, such as draft lotteries for military service or quarter of birth for years of
+  schooling, always with a careful argument about side paths.
+- **Mendelian randomization** in medicine uses genetic variants, assigned at conception, as instruments for exposures
+  like cholesterol levels.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={ivExercise}>
+  Compute the Wald estimator and its first stage, refusing an instrument that does not move the treatment.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+When the confounder cannot be measured and the treatment cannot be randomized, we randomize a nudge instead. The
+nudge's effect on the treatment (the first stage, 0.30) and on the outcome (the ITT, 0.6) are both clean because the
+nudge was random, and if the nudge affects the outcome only through the treatment, the ratio 0.6 / 0.3 = 2 is the
+treatment's effect for the users the nudge moved, the compliers. The chain breaks at three links: a nudge with no
+push (relevance, checked with the first-stage F), a nudge related to the confounders (independence, guaranteed only
+by real randomization), and a nudge with a side path to the outcome (exclusion, which no data can check). And because
+the estimate divides by the first stage, weak nudges give answers so noisy they mean little.
+
+DiD found its natural experiment in time, IV in a nudge. The last design of this chapter finds one in a rule:
+[Regression discontinuity: effects at a cutoff](#/learn/causal/quasi/regression-discontinuity).
+
+</Section>

@@ -1,0 +1,235 @@
+import { jumpCode, rdd, simRunner } from './code';
+import { questions, rddExercise } from './quiz';
+
+<Section kind="intuition" title="A rule with a cutoff is a small experiment in disguise">
+
+An online shop gives customers **Gold status** (free shipping, early access to sales) once they reach 70 loyalty
+points. The marketing team wants to know whether Gold status makes people spend more. Comparing Gold and non-Gold
+customers is hopeless: Gold customers have more points because they already spent more. Loyalty points are a huge
+confounder, and Gold status is entirely determined by them.
+
+But look closely at the cutoff. A customer with 69 points and a customer with 71 points are, for all practical
+purposes, the same kind of customer: a couple of points is one small purchase. Whether someone landed at 69 or 71 is
+close to luck. Yet one of them has Gold and the other does not. So right at the cutoff, the rule has done what a
+randomized experiment would do: split nearly identical customers into treated and untreated.
+
+That is the idea of a <Term id="regression-discontinuity">regression discontinuity</Term> (RDD). Plot spending
+against points. Without Gold status, spending would rise smoothly with points; there is no reason for a sudden step
+at exactly 70. If the data shows a step there, the step is the effect of Gold. The design needs no confounders
+measured, no instrument and no comparison city, only a rule with a cutoff, and such rules are everywhere: credit
+scores, exam grades, age limits, fraud-score thresholds, free-shipping minimums.
+
+The catch is in the word "near". Exactly at 70 there are almost no customers, so we have to use customers some
+distance away and project their spending to the cutoff. How we do that projection, and how far we look, is what this
+lesson is about.
+
+</Section>
+
+<Section kind="technical" title="Lines on each side, bandwidth, and what can break">
+
+### The pieces of the design
+
+- The <Term id="running-variable">running variable</Term> is the score that decides treatment: here, loyalty points.
+- The **cutoff** is the value where treatment switches on: 70.
+- The outcome is what we measure afterwards: next-month spend in dollars.
+
+The key assumption is **continuity**: without the treatment, average spending would change smoothly as points cross
+70. Nothing else jumps at 70. If that holds, any jump we see at 70 is the treatment's.
+
+### Why a simple comparison near the cutoff is biased
+
+The obvious estimate: take customers within 15 points of 70 and compare the average spend of those above (Gold) with
+those below. In the explorer this gives **\$21.41**, against a true effect of \$8. Where do the extra \$13 come from?
+
+From the slope. Spending rises with points even without Gold. The Gold customers in that window average about 77.5
+points and the others about 62.5, so the comparison also includes 15 points' worth of "more points, more spending".
+The narrower the window, the smaller this bias, but it only disappears in the limit of an infinitely narrow window,
+which contains no customers.
+
+### Local linear regression: read both sides off at the cutoff
+
+The fix is to model the slope. Fit a straight line to the customers on each side of the cutoff, separately, and read
+both lines off **at exactly 70**. The estimate is the gap between the two lines there:
+
+$$
+\hat{\tau} = \hat{f}_{\text{right}}(70) - \hat{f}_{\text{left}}(70)
+$$
+
+Each $\hat{f}$ is a line fitted only to one side's customers within the bandwidth. Reading both at 70 means we compare
+"a Gold customer with exactly 70 points" with "a non-Gold customer with exactly 70 points", which is the comparison we
+wanted. Fitting the sides separately matters too: it lets the slope be different above and below the cutoff and never
+lets customers on one side inform the line on the other. In the explorer this **local linear** estimate is
+\$7.40 ± 3.48 with a bandwidth of 15, and the interval covers the true 8.
+
+### The bandwidth: bias against noise
+
+The <Term id="bandwidth">bandwidth</Term> is how far from the cutoff we use data. It is a genuine trade-off, and the
+explorer shows both sides of it:
+
+- **Narrow** (±5 points, 41 customers): the customers are very similar and a straight line is a fine description over
+  such a short range, so there is little bias. But with so few customers the estimate is noisy: \$8.78 ± 5.98.
+- **Medium** (±15, 149 customers): \$7.40 ± 3.48.
+- **Wide** (±40, 351 customers): much less noise (± 2.29), but the line now has to describe spending over 80 points.
+  When spending curves (push the curvature slider to 3), a straight line over that range misses, and the estimate drifts
+  to \$9.48.
+
+Practitioners choose the bandwidth with data-driven rules that balance the two (the `rdrobust` package does this),
+and then show that the answer is stable across a range of bandwidths. An effect that appears only at one particular
+bandwidth is not convincing.
+
+### Why not one big line, or a high-degree polynomial?
+
+A **global** fit uses all customers on each side. It looks efficient: 500 customers, a tight interval. But spending
+is curved, and a straight line through points 0 to 70 is pulled by customers far from the cutoff. In the explorer the
+global estimate is \$12.82 ± 2.17, and the interval misses the true 8 entirely: a confident wrong answer. With
+curvature 3 it reports \$26.69.
+
+The tempting fix, a high-degree polynomial over the whole range, is also discouraged (Gelman and Imbens, 2019): its
+ends wiggle and the estimate at the cutoff, which is the end of each side's curve, becomes erratic. Local, low-degree
+fits are the standard.
+
+### What can break the design
+
+- **Manipulation**: if customers know about the cutoff and can push themselves over it (buying a cheap item at 68
+  points), the ones just above 70 include eager customers who would spend more anyway. Check for a pile-up of
+  customers just above the cutoff in a histogram of the running variable (the McCrary density test).
+- **Other things that change at the cutoff**: if 70 points also triggers a marketing email, the jump is Gold plus the
+  email. Find out what else uses the same threshold.
+- **Covariate jumps**: characteristics fixed before the score (age, signup month) should not jump at the cutoff. If
+  they do, the two sides are not comparable. This is the same "check balance" idea as in lessons 4 and 7.
+- **Placebo cutoffs**: run the same estimate at values where nothing happens (50, 60). Real jumps should appear only
+  at the real cutoff.
+
+### Whose effect is it?
+
+RDD estimates the effect **at the cutoff**: for customers with about 70 points. It says nothing directly about
+customers with 95 points or 20 points. That makes it ideal for questions about the threshold itself ("should Gold
+start at 65?") and weaker for questions about everyone. This is the same kind of "local" answer IV gave for compliers:
+credible, but for a specific group.
+
+When crossing the cutoff only raises the *chance* of treatment (some customers decline Gold, some get it by
+exception), the design is called **fuzzy** RDD. The jump in the outcome is divided by the jump in treatment
+probability, exactly the IV ratio from the previous lesson, with "being above the cutoff" as the instrument.
+
+</Section>
+
+<Section kind="visual" title="Try it: choose a window and a method">
+
+A seeded sample of 500 customers. Each dot is a customer; the lines are the fitted model on each side. The readout
+says whether the 95% interval covers the true jump.
+
+<Experiment def={rdd} title="Regression discontinuity explorer">
+  <RddView />
+  <Readout title="Estimate" />
+</Experiment>
+
+Things to try:
+
+- **The defaults** (local linear, ±15): \$7.40 ± 3.48, covering the true 8.
+- **Switch to difference in means**: \$21.41, with a tight interval nowhere near the truth. Narrow it to ±5 and it
+  shrinks to \$13.32, still biased: the slope does not go away, it only shrinks with the window.
+- **Switch to global linear**: \$12.82 ± 2.17, wrong and confident. Set curvature to 3: \$26.69.
+- **Local linear, bandwidth from 5 to 40**: the estimate wanders between about 6.9 and 8.8 while the interval narrows
+  from ±5.98 to ±2.29.
+- **Curvature 3, bandwidth 40**: \$9.48. The wide window now leans on a straight line over a curve.
+- **True jump 0**: the default estimate is −0.60 ± 3.48, no false discovery.
+
+</Section>
+
+<Section kind="code" title="RDD in code">
+
+The estimate the explorer computes, with your bandwidth and method:
+
+<Experiment def={rdd} title="rdd.py, linked to the explorer" controls={false}>
+  <Code example={jumpCode} title="rdd.py" />
+  <Readout title="Estimate" />
+</Experiment>
+
+A larger simulation with 5,000 customers: the biased difference in means, local linear fits at four bandwidths, and
+the two standard checks (no pile-up at the cutoff, no jump at a placebo cutoff).
+
+<PythonRunner example={simRunner} title="rdd_gold.py" />
+
+The difference in means within 10 points says 17.16, more than double the truth. The local linear fits land between
+7.5 and 9.1 around the true 8, with the widest window furthest off because spending is curved. The counts just below
+and above 70 are nearly equal (219 vs 215), so nobody is piling up above the cutoff, and the placebo cutoff at 50 finds
+a "jump" of −0.46, which is noise.
+
+</Section>
+
+<Section kind="mistakes" title="RDD pitfalls">
+
+<CommonMistake
+  title="Comparing averages on each side"
+  wrong={'df[df.points.between(70, 80)].spend.mean() - df[df.points.between(60, 70)].spend.mean()'}
+  error="(no error) the slope is added to the effect"
+  cause="The two groups sit at different average points, so the comparison includes how spending changes with points."
+  fix="Fit a line on each side and compare their values at the cutoff."
+/>
+
+<CommonMistake
+  title="Fitting one high-degree polynomial to everything"
+  wrong={'np.polyfit(points, spend, 6)  # plus a Gold dummy'}
+  error="(no error) an estimate driven by customers far from the cutoff"
+  cause="High-degree polynomials behave erratically at the ends of their range, which is exactly where the cutoff sits."
+  fix="Use local linear (or quadratic) fits within a bandwidth, and show results for several bandwidths."
+/>
+
+<CommonMistake
+  title="Skipping the manipulation check"
+  wrong={'# "the cutoff is public, but surely nobody games it"'}
+  error="(no error) eager customers bunch just above 70"
+  cause="Anyone who can move their own score across the cutoff breaks the as-good-as-random comparison."
+  fix="Plot a histogram of the running variable around the cutoff and test for a jump in density."
+/>
+
+<CommonMistake
+  title="Generalizing the local effect"
+  wrong={'# "Gold status raises spending by $8 for all Gold customers"'}
+  error="(no error) a claim about customers the design never compared"
+  cause="RDD only compares customers near the cutoff."
+  fix="Report the effect as the effect at 70 points; use other evidence for customers far from it."
+/>
+
+</Section>
+
+<Section kind="practice" title="Where you will use this">
+
+- **Thresholds in your own product**: loyalty tiers, free-shipping minimums, credit or fraud score cutoffs, "show the
+  banner to users with more than 5 sessions". Each is a ready-made experiment for the users near the line.
+- **Evaluating a model's decision threshold**: if a churn model sends offers to users with a score above 0.6, an RDD
+  at 0.6 measures what the offer does for borderline users.
+- **Education and public policy**: scholarships at a grade cutoff, class-size rules, age-based eligibility. Many
+  well-known RDD studies come from these.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={rddExercise}>
+  Estimate a jump at a cutoff with a line on each side.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+A rule that gives treatment above a cutoff splits nearly identical units into treated and untreated right at the
+cutoff, so a jump in the outcome there is the treatment's effect, provided nothing else changes at that point. Because
+there are almost no units exactly at the cutoff, we fit a line on each side and read both off at the cutoff; a plain
+difference in means instead adds the slope (\$21.41 instead of 8), and one global line trusts far-away units too much
+(\$12.82). The bandwidth trades bias against noise, so a credible result is stable across bandwidths, passes the
+manipulation and placebo checks, and is reported as the effect for units near the cutoff.
+
+This chapter found effects without measuring confounders, each design trading generality for credibility. The next
+chapter returns to measured confounders and asks two questions machine learning is built for: who benefits most from
+a treatment, and how to use flexible models without breaking the estimate:
+[Heterogeneous effects and uplift modeling](#/learn/causal/ml/uplift-modeling).
+
+</Section>

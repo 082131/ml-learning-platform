@@ -1,0 +1,205 @@
+import { brief, cap, planCode, simRunner, template } from './code';
+import { capExercise, questions } from './quiz';
+
+<Section kind="intuition" title="One question, from vague to defensible">
+
+A learning app added an optional setting in the first week: daily study reminders. A month later the dashboard says
+users who turned reminders on were active on 17.2 of the next 30 days, against 10.5 for users who did not. The
+product lead asks the question this whole track has been preparing you for: **"So reminders add almost 7 active days.
+Should we turn them on by default?"**
+
+Every lesson so far contributes a piece of the answer. Lesson 1 says the 6.7-day gap is a correlation, and engaged
+users are both likelier to opt in and likelier to be active. Lesson 3 says to draw the graph and pick controls with the
+backdoor criterion, and warns against controlling a consequence of the treatment. Lessons 5 to 7 and 12 give the
+estimators. And the hardest lesson of all is that an observational estimate rests on an assumption (no unmeasured
+confounding) that the data cannot confirm, so a careful analyst attacks their own result before anyone else does.
+
+This capstone walks through that full process on one dataset, in the order a real analysis should run:
+
+1. **Ask a precise question**: which treatment, which outcome, for whom, over what period.
+2. **Draw the graph** and choose the adjustment set from it, not from the data.
+3. **Estimate** the effect with two different estimators.
+4. **Refute**: placebo checks that should show nothing, and a deliberately wrong adjustment to show the choice
+   matters.
+5. **Measure sensitivity**: how strong would a hidden confounder need to be to change the answer?
+6. **Report** it so a decision-maker can act on it.
+
+The explorer below holds the dataset (3,000 simulated users, where we know the true effect is 1.98 days), so you can
+see each step succeed or fail.
+
+</Section>
+
+<Section kind="technical" title="The six steps, applied">
+
+### 1. The precise question
+
+"Do reminders work?" is not yet a question the data can answer. Make every part concrete:
+
+- **Treatment**: turning reminders on during the first week.
+- **Outcome**: active days in the 30 days after the first week.
+- **Population**: new users from one cohort.
+- **Target effect**: the ATE, because the decision ("on by default for everyone") is about all new users. If the
+  decision were "keep reminders for users who want them", the ATT (effect on those who opted in) would be the target.
+
+Writing this down first matters because each choice changes which data and which estimator answer it.
+
+### 2. The graph and the adjustment set
+
+What drives both opting in and being active? From product knowledge, and as the data was built:
+
+- **First-week engagement**: engaged users opt in more and stay active more. A confounder.
+- **Device**: mobile users opt in more (the prompt is more visible on mobile) and are more active. A confounder.
+- **Later sessions** (sessions in the two weeks after opting in): reminders raise them, and they raise active days.
+  A **mediator**, part of the path by which reminders work.
+
+The backdoor criterion (lesson 3) says: control engagement and device, which blocks both backdoor paths, and do not
+control later sessions, because they sit on the causal path. Controlling them would remove the part of the effect that
+works through them.
+
+### 3. Estimate, two ways
+
+With engagement and device controlled, regression adjustment estimates **2.20 days** (95% CI 1.87 to 2.53), and
+AIPW, which also uses a propensity model, gives **2.36** (1.98 to 2.74). IPW alone gives 2.17 with a wider interval.
+The true effect is 1.98, inside the regression and AIPW intervals. The naive 6.72 was more than two-thirds
+confounding.
+
+Why two estimators? Regression relies on the outcome model, IPW on the propensity model, and AIPW is right if either
+is (lesson 12). If they disagree sharply, one of the models is probably wrong, and that is worth knowing before
+anyone sees a number. Agreement is only reassuring when the adjustment set is right, though: with no controls, all
+three give exactly the same biased 6.72.
+
+### 4. Refute: try to break the result
+
+A result that has survived serious attempts to break it is worth more than one that was never tested. Two placebo
+checks are standard:
+
+- **Placebo outcome**: run the same analysis on something the treatment cannot have affected: active days in the 30
+  days **before** reminders launched. It shares the confounders with the real outcome (engaged users were active
+  before too) but cannot contain the effect. With engagement and device controlled, the placebo estimate is 0.25 with
+  an interval covering zero: pass. With engagement alone, it is **0.46 (0.13 to 0.79)**: the analysis claims
+  reminders changed the past, which means some confounding (device) was left in.
+- **Placebo treatment**: shuffle the treatment column at random and rerun. A shuffled treatment has no effect by
+  construction, so a non-zero estimate means the pipeline itself manufactures effects (a leak, a bug, a target
+  variable among the controls). It gives about −0.07: pass.
+
+A third check is to rerun with a deliberately different adjustment set and explain the difference. Adding later
+sessions moves the estimate to **1.69**: close to the direct effect of 1.5 alone, because the mediated part (0.6 × 0.8
+= 0.48) has been controlled away. That confirms the graph's warning in numbers.
+
+Passing every check is not proof. A confounder that only affects activity after launch, such as a motivation boost
+that also makes people turn on reminders, would pass both placebos. That is what the next step is for.
+
+### 5. Sensitivity: how wrong could we be?
+
+We assumed no unmeasured confounding, and we cannot test that directly. What we can do is ask: **how strong would a
+hidden confounder need to be to change the conclusion?** A simple version: suppose a hidden variable is $g$ standard
+deviations higher among opted-in users and adds $b$ active days per SD. Leaving it out biases the estimate by about
+$g \times b$. With the regression estimate of 2.20 and its interval's lower end at 1.87, the conclusion "reminders help"
+survives as long as $g \times b < 1.87$.
+
+A threshold like 1.87 means little on its own, so compare it with a confounder you know. Engagement is 0.94 SD higher
+among opted-in users and is worth about 4 active days per SD, so leaving it out would have caused about 3.8 days of
+bias. A hidden confounder would need to be about **half as strong as engagement** to erase the effect. Is there
+something like that? Motivation is the obvious candidate, partly captured by engagement already. That is a judgment
+call the report should make explicit, and it is where domain knowledge earns its place. More formal versions of the
+same idea are the E-value and the robustness value (see the references).
+
+### 6. Report
+
+The report leads with the answer, its interval and who it applies to; then the design; then the assumptions with the
+graph behind them; then the checks; then how it could be wrong and what would settle it. For a decision as visible as
+"turn reminders on for everyone", a final recommendation is often a cheap randomized test (on by default for 10% of new
+users) to confirm the observational estimate before the full launch: the experiment from lesson 4 is still the gold
+standard whenever it is possible.
+
+</Section>
+
+<Section kind="visual" title="Try it: run the analysis yourself">
+
+One dataset of 3,000 simulated users with a known effect of 1.98 days. Choose the controls and the estimator, then use
+the two sliders to imagine a hidden confounder.
+
+<Experiment def={cap} title="Reminders analysis">
+  <CausalCapstoneView />
+  <Readout title="Analysis" />
+</Experiment>
+
+Work through it in order:
+
+- **No controls**: 6.72 for every estimator, and the placebo outcome shows 4.19: the past "responds" to reminders.
+  Fail.
+- **Engagement only**: 2.38, but the placebo outcome is 0.46 (0.13 to 0.79). Still failing; something is missing.
+- **Engagement and device**: 2.20, placebo 0.25 (covers zero), shuffled −0.07. Both pass. Switch to AIPW: 2.36,
+  placebo 0.08.
+- **Add later sessions**: 1.69. The estimate drops by about the mediated part. A plausible-looking number for the wrong
+  question.
+- **Hidden confounder**: with engagement and device, set gap 0.5 and effect 2: the estimate falls to 1.20, still
+  positive. Raise the effect to 3.75: 0.32. The readout's last line says how much bias it would take to push the
+  interval's lower end to zero.
+
+</Section>
+
+<Section kind="code" title="The analysis in code">
+
+The plan, as the explorer runs it:
+
+<Experiment def={cap} title="analysis.py, linked to the explorer" controls={false}>
+  <Code example={planCode} title="analysis.py" />
+  <Readout title="Analysis" />
+</Experiment>
+
+The whole pipeline on a fresh NumPy simulation of the same story: naive gap, regression and AIPW, the wrong
+adjustment, both placebos and the sensitivity benchmark.
+
+<PythonRunner example={simRunner} title="reminders_analysis.py" />
+
+In this sample, regression gives 1.98 and AIPW 1.99 against the true 1.98; controlling the mediator gives 1.50, the
+direct effect alone; the placebos sit at −0.22 and 0.08 with intervals covering zero. A hidden confounder would need
+to cause more than 1.65 days of bias, against 3.85 for engagement, to make the effect indistinguishable from zero.
+
+Finally, a one-page report written from those numbers:
+
+<Code example={template} title="report.md" />
+
+</Section>
+
+<Section kind="practice" title="The brief">
+
+<Project brief={brief} />
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={capExercise}>
+  Turn an estimate, its standard error and a hypothetical confounder into a sensitivity verdict.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+A causal analysis starts before the data: a precise question fixes the treatment, outcome, population and effect, and
+a graph fixes the adjustment set (engagement and device, never the mediator). Two estimators then turn the naive 6.72
+into about 2.2, and the work is not done until the result has been attacked: a placebo outcome caught the missing
+device control, a shuffled treatment confirmed the pipeline creates no effects, and controlling the mediator showed
+how much the graph's choice matters. Because no check can rule out a hidden confounder, the sensitivity analysis says
+how strong one would have to be (about half as strong as engagement), and the report puts that next to the estimate
+so the reader can judge it, and recommends an experiment when the decision is big enough to deserve one.
+
+That is the track: correlation is not causation, but with randomization, a graph, the right adjustment, a natural
+experiment when confounders are unmeasured, and honest checks, data can still tell you what causes what. For the
+randomized side in depth, the Statistics track's
+A/B testing lessons, starting with [Designing an A/B test](#/learn/stats/experiments/ab-test-design), pick up
+where lesson 4 left off.
+
+Back to the [Causal inference track](#/learn/causal), or test yourself with the
+[Causal inference certification exam](#/exam/causal).
+
+</Section>

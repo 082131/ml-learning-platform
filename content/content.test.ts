@@ -35,6 +35,7 @@ describe('content validation', () => {
       count('nlp'),
       count('cloud'),
       count('rl'),
-    ]).toEqual([55, 12, 13, 14, 9, 9, 14, 12, 15, 15, 13, 12, 13, 13]);
+      count('causal'),
+    ]).toEqual([55, 12, 13, 14, 9, 9, 14, 12, 15, 15, 13, 12, 13, 13, 13]);
   });
 });

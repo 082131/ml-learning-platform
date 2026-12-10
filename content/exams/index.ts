@@ -2,6 +2,7 @@ import type { TrackId } from '@/lib/types';
 import type { ExamDef } from '@/lib/exam/types';
 import { aiExam } from './ai';
 import { automationExam } from './automation';
+import { causalExam } from './causal';
 import { cloudExam } from './cloud';
 import { dataopsExam } from './dataops';
 import { deployExam } from './deploy';
@@ -33,6 +34,7 @@ export const exams: Partial<Record<TrackId, ExamDef>> = {
   nlp: nlpExam,
   cloud: cloudExam,
   rl: rlExam,
+  causal: causalExam,
 };
 
 export const getExam = (track: string): ExamDef | undefined => exams[track as TrackId];
