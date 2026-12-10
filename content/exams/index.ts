@@ -15,6 +15,7 @@ import { pythonExam } from './python';
 import { sqlExam } from './sql';
 import { statsExam } from './stats';
 import { rlExam } from './rl';
+import { recsysExam } from './recsys';
 
 /** One certification-style exam per track. */
 export const exams: Partial<Record<TrackId, ExamDef>> = {
@@ -33,6 +34,7 @@ export const exams: Partial<Record<TrackId, ExamDef>> = {
   nlp: nlpExam,
   cloud: cloudExam,
   rl: rlExam,
+  recsys: recsysExam,
 };
 
 export const getExam = (track: string): ExamDef | undefined => exams[track as TrackId];
