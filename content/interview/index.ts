@@ -15,6 +15,7 @@ import { pythonQuestions } from './questions/python';
 import { sqlQuestions } from './questions/sql';
 import { statsQuestions } from './questions/stats';
 import { rlQuestions } from './questions/rl';
+import { recsysQuestions } from './questions/recsys';
 
 export { getScreen, screens } from './screens';
 
@@ -111,6 +112,12 @@ export const roles: RoleInfo[] = [
     loop: 'Asked in RL research engineer, recommender and LLM post-training loops: RL fundamentals, implementing an algorithm from scratch (DQN, PPO, GAE), off-policy evaluation, RLHF and DPO, and an applied design round.',
   },
   {
+    id: 'recsys',
+    chip: 'RecSys',
+    title: 'Recommender systems',
+    loop: 'Asked in ML engineer loops at feed, e-commerce, streaming and ads companies: implicit feedback and factorization, ranking metrics and offline-online gaps, retrieval and ranking models, cold start and feedback loops, and a recommendation system-design round.',
+  },
+  {
     id: 'behavioral',
     chip: 'Behavioral',
     title: 'Behavioral round',
@@ -134,6 +141,7 @@ export const questions: InterviewQuestion[] = [
   ...nlpQuestions,
   ...cloudQuestions,
   ...rlQuestions,
+  ...recsysQuestions,
   ...behavioralQuestions,
 ];
 
