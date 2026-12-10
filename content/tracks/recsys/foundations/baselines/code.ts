@@ -101,6 +101,7 @@ export const dampCode: CodeExample = {
 prior = 4.428                    # average of every rating in the shop
 score = (total + k * prior) / (count + k)`,
   slots: { k: (s) => String((s as DampState).k) },
+  annotations: [{ id: 'k', range: { line: 1 }, kind: 'parameter', title: 'Damping strength', what: 'How many imaginary prior ratings each book starts with.', why: 'It sets how much real evidence a book needs before its own average outweighs the shop-wide prior.' }],
 };
 
 export const biasCode: CodeExample = {
@@ -110,4 +111,5 @@ export const biasCode: CodeExample = {
 mu, bu, bi = fit_biases(R, lam)
 prediction = mu + bu[user] + bi[movie]`,
   slots: { lam: (s) => String((s as BiasState).lambda) },
+  annotations: [{ id: 'lam', range: { line: 1 }, kind: 'parameter', title: 'Shrinkage λ', what: 'Added to each count when averaging the leftovers.', why: 'A larger λ pulls biases of people and films with few ratings toward 0, trading fit on known ratings for stability on new ones.' }],
 };

@@ -81,4 +81,5 @@ weighting = "{{weighting}}"     # "idf" or "binary"`,
     dislike: (s) => ((s as ContentState).dislike < 0 ? '' : `, "${MOVIES[(s as ContentState).dislike]!.title}": -1`),
     weighting: (s) => (s as ContentState).weighting,
   },
+  annotations: [{ id: 'feedback', range: { line: 1 }, kind: 'variable', title: 'Feedback weights', what: '+1 for a liked film, −1 for a disliked one.', why: 'Liked films pull the profile toward their genres; a disliked film pushes it away from its genres.' }],
 };

@@ -1,7 +1,7 @@
 import { useExperimentContext } from '@/components/experiment/ExperimentContext';
 import { Badge } from '@/components/ui';
 import { HELD_OUT, MOVIES, RATINGS, USERS } from '@/lib/recsys/data';
-import type { BprResult, BprState, MfState, TowerResult, TowerState } from '@/lib/recsys/experiments';
+import { MF_MEAN_RMSE, type BprResult, type BprState, type MfState, type TowerResult, type TowerState } from '@/lib/recsys/experiments';
 import { predictMf, type MfResult } from '@/lib/recsys/mf';
 import { LineChart } from '../LineChart/LineChart';
 import { ScatterPlot } from '../ScatterPlot/ScatterPlot';
@@ -31,7 +31,7 @@ export function RecsysMf() {
           { id: 'train', label: 'training error (36 ratings)', points: pts(r.trainRmse) },
           { id: 'test', label: 'test error (8 held-out ratings)', points: pts(r.testRmse), tone: 'err', dashed: true },
         ]}
-        caption={`k = ${state.factors}, λ = ${state.lambda.toFixed(2)}${state.biases ? ', with biases' : ''}. After ${state.epochs} epochs: training ${r.trainRmse.at(-1)!.toFixed(3)}, test ${r.testRmse.at(-1)!.toFixed(3)}. Guessing the mean scores ${r.testRmse[0]!.toFixed(3)} on the test ratings.`}
+        caption={`k = ${state.factors}, λ = ${state.lambda.toFixed(2)}${state.biases ? ', with biases' : ''}. After ${state.epochs} epochs: training ${r.trainRmse.at(-1)!.toFixed(3)}, test ${r.testRmse.at(-1)!.toFixed(3)}. Always guessing the training mean scores ${MF_MEAN_RMSE.toFixed(3)} on the test ratings.`}
       />
       {state.factors >= 2 && (
         <ScatterPlot

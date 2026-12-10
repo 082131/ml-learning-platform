@@ -279,6 +279,9 @@ export interface MfState {
 }
 const MF_LR = 0.05;
 const HELD = splitHeldOut();
+const HELD_MEAN = HELD.train.reduce((a, r) => a + r.value, 0) / HELD.train.length;
+/** Test RMSE of always predicting the training mean (3.33 stars). */
+export const MF_MEAN_RMSE = Math.sqrt(HELD.test.reduce((a, r) => a + (r.value - HELD_MEAN) ** 2, 0) / HELD.test.length);
 
 export function mfExperiment(id: string): ExperimentDef<MfState, MfResult> {
   return {
@@ -295,7 +298,7 @@ export function mfExperiment(id: string): ExperimentDef<MfState, MfResult> {
     readout: (_s, r) => [
       { label: 'Training error (36 ratings it learns from, RMSE)', value: f3(r.trainRmse.at(-1)!) },
       { label: 'Test error (8 held-out ratings, RMSE)', value: f3(r.testRmse.at(-1)!) },
-      { label: 'Test error of always guessing the mean', value: f3(r.testRmse[0]!) },
+      { label: 'Test error of always guessing the mean', value: f3(MF_MEAN_RMSE) },
     ],
   };
 }

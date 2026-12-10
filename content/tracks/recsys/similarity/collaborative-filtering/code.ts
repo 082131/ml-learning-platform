@@ -100,4 +100,5 @@ export const knnCode: CodeExample = {
     title: (s) => MOVIES[(s as KnnState).movie]!.title,
     mode: (s) => (s as KnnState).mode,
   },
+  annotations: [{ id: 'call', range: { line: 1 }, kind: 'function', title: 'One prediction', what: 'Predicts one cell from the k most similar neighbours.', why: 'The explorer runs the same computation for the person and film you pick (item-based swaps rows and columns).' }],
 };

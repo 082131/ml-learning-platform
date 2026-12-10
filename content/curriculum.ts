@@ -1124,7 +1124,7 @@ export const tracks: Track[] = [
         title: 'Matrix factorization',
         level: 'intermediate',
         lessons: [
-          { id: 'recsys/factorization/matrix-factorization', status: 'outline' },
+          { id: 'recsys/factorization/matrix-factorization', status: 'written' },
           { id: 'recsys/factorization/implicit-feedback', status: 'outline' },
         ],
       },
