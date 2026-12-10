@@ -1,0 +1,216 @@
+import { simpson, stdCode, stdRunner } from './code';
+import { questions, stdExercise } from './quiz';
+
+<Section kind="intuition" title="Better overall, worse everywhere">
+
+A support team added a chatbot. After a month the dashboard says the chatbot resolves 80% of its tickets and the
+human agents only 59%. The obvious conclusion is to send more tickets to the chatbot.
+
+Then someone splits the tickets into easy and hard ones. On easy tickets, humans resolve 95% and the chatbot 90%. On
+hard tickets, humans resolve 50% and the chatbot 40%. The chatbot is **worse on both kinds** of ticket, yet **better
+overall**. No number is wrong. How can both statements be true?
+
+The answer is in who got which tickets. The routing system sent most easy tickets to the chatbot and most hard ones to
+humans. Easy tickets get resolved far more often than hard ones, whoever handles them. So the chatbot's overall rate
+is high mainly because its work was easy, and the humans' rate is low mainly because theirs was hard. Comparing the
+two overall rates is like comparing two students' grades when one took the beginner exam and the other the advanced
+one.
+
+This reversal is called <Term id="simpsons-paradox">Simpson's paradox</Term>. It is not a statistical curiosity: it is
+confounding (lesson 1) in its most dramatic form, and the fix is the "compare like with like" idea made precise. This
+lesson builds that fix, called stratification and standardization, and then shows the part people often miss: the
+numbers alone cannot tell you which comparison to trust.
+
+</Section>
+
+<Section kind="technical" title="Stratify, then standardize">
+
+### Why the overall rates mislead
+
+Let's write out the defaults. There are 1,000 easy and 1,000 hard tickets. The router sends 80% of easy tickets and
+20% of hard tickets to the chatbot.
+
+| | chatbot | humans |
+|---|---|---|
+| easy tickets | 720 of 800 resolved (90%) | 190 of 200 (95%) |
+| hard tickets | 80 of 200 (40%) | 400 of 800 (50%) |
+| all tickets | 800 of 1,000 (80%) | 590 of 1,000 (59%) |
+
+Each overall rate is a weighted average of the easy and hard rates, and the weights are each handler's own mix of
+tickets. The chatbot's 80% is $0.8 \times 90 + 0.2 \times 40$; the humans' 59% is $0.2 \times 95 + 0.8 \times 50$.
+The chatbot gets the heavy weight on its good number (easy tickets) and the humans get the heavy weight on their bad
+number (hard tickets).
+
+In the graph language from lesson 3, ticket difficulty is a confounder: difficulty → handler (the router decides) and
+difficulty → resolved (hard tickets fail more). The backdoor path handler ← difficulty → resolved is open, and the
+overall comparison picks it up. Because the difficulty effect (45 points between easy and hard) is much larger than
+the handler effect (5 to 10 points), it flips the sign.
+
+### Step 1: stratify
+
+<Term id="stratification">Stratification</Term> means splitting the data by the confounder and comparing inside each
+group, called a stratum. Inside the "easy" stratum, every ticket is easy, so difficulty cannot differ between the
+handlers: the chatbot is $90 - 95 = -5$ points. Inside "hard", it is $40 - 50 = -10$ points. Each within-stratum
+comparison has the backdoor path blocked, which is exactly what controlling for a variable means.
+
+### Step 2: standardize
+
+Two numbers are not a decision. To combine them into one, we average the within-stratum differences, and here is the
+key: **use the same weights for both handlers**. The crude comparison went wrong precisely because each handler got
+its own weights. This is called <Term id="standardization">standardization</Term>: pick a target population, and use
+its mix of strata as the weights.
+
+Which population? That depends on the question, and each choice gives a different, correct answer:
+
+- **All tickets** (50% easy, 50% hard): $0.5 \times (-5) + 0.5 \times (-10) = -7.5$ points. This is the ATE: "if
+  every ticket went to the chatbot instead of to humans, how would the resolution rate change?"
+- **The chatbot's tickets** (80% easy): $0.8 \times (-5) + 0.2 \times (-10) = -6$ points. This is the ATT: "for the
+  tickets the chatbot handled, how much worse did it do than humans would have?"
+- **The humans' tickets** (20% easy): $0.2 \times (-5) + 0.8 \times (-10) = -9$ points, the ATC (effect on the
+  controls): "if we moved the humans' current tickets to the chatbot, what would we lose?"
+
+Notice the pattern: the chatbot's tickets are mostly easy, where it is only slightly behind, so its ATT is the mildest.
+The humans' tickets are mostly hard, where the chatbot is furthest behind. When the effect differs between strata,
+the answer depends on whose mix you use, so always say which one you computed.
+
+### The connection to randomization
+
+Suppose the router assigned tickets at random, 50% of each type to each handler. Then both handlers would have the
+same mix (50% easy), the crude comparison would already use equal weights, and it would show exactly −7.5 points.
+Randomization makes the strata balanced automatically, which is why a randomized comparison needs no adjustment. When
+assignment is not random, standardization rebuilds that balance by arithmetic, but only for the variables you
+stratified on.
+
+### Which answer is right? Ask the graph
+
+Here is the part that makes Simpson's paradox genuinely tricky. The exact same table of numbers can call for opposite
+answers depending on **how the variables are causally related**.
+
+- If difficulty causes the routing (as here), difficulty is a confounder, and the **stratified** answer is the causal
+  one.
+- Now imagine the third variable is something the treatment **causes**. A clinic compares patients on a new drug with
+  patients on an old one, split by their blood pressure **after** treatment. Blood pressure is a mediator: the drug
+  works partly by lowering it. Stratifying on it blocks part of the drug's effect (lesson 3's mediator mistake), and
+  if the drug was randomized, the **overall** comparison is the causal one.
+
+The numbers cannot distinguish these situations. Only the question "did this variable come before the treatment and
+cause it, or after the treatment and because of it?" can. That is why Judea Pearl calls Simpson's paradox a paradox
+about causation, not about statistics.
+
+### Limits of stratification
+
+Stratification works beautifully for one confounder with a few values. It runs out of steam quickly: with ten
+confounders of five values each, there are about 10 million strata, most of them empty or holding one ticket. Some
+strata may contain only chatbot tickets, leaving nothing to compare with. The next two lessons replace strata with
+models: regression (a formula for how the outcome depends on the confounders) and propensity scores (one number that
+summarizes all of them).
+
+</Section>
+
+<Section kind="visual" title="Try it: make the paradox appear and disappear">
+
+The explorer keeps human resolution rates at 95% (easy) and 50% (hard). You control how tickets are routed, how much
+better or worse the chatbot is on each type, and which population the adjusted comparison describes.
+
+<Experiment def={simpson} title="Chatbot vs human agents">
+  <SimpsonView />
+  <Readout title="Comparisons" />
+</Experiment>
+
+Things to try:
+
+- **The defaults**: crude +21.0 points for the chatbot, adjusted −7.50 (ATE). Paradox.
+- **Switch the average to the chatbot's tickets**: −6.00 (ATT). Then to the humans' tickets: −9.00 (ATC).
+- **Set routing to 50%** (random routing): the crude difference is −7.5, equal to the ATE. No confounding, no
+  paradox.
+- **Set routing to 20%** (the chatbot gets mostly hard tickets): crude −36.0 points (50% against 86%), much worse than the adjusted
+  −7.5. The bias flips direction with the routing.
+- **Set the hard-ticket effect to +10**: now the chatbot is worse on easy tickets and better on hard ones, and the
+  adjusted answer depends strongly on whose mix you use.
+
+</Section>
+
+<Section kind="code" title="Standardization in code">
+
+The explorer's calculation, linked to its controls. The `weights` line is the standard population you selected.
+
+<Experiment def={simpson} title="standardize.py, linked to the explorer" controls={false}>
+  <Code example={stdCode} title="standardize.py" />
+  <Readout title="Comparisons" />
+</Experiment>
+
+The same analysis from raw counts, printing all three standardized answers at once. Python's `%` format prints a
+difference of two rates as "+21.0%"; read it as 21 percentage points.
+
+<PythonRunner example={stdRunner} title="simpson.py" />
+
+</Section>
+
+<Section kind="mistakes" title="Mistakes with stratified data">
+
+<CommonMistake
+  title="Reporting the crude comparison when assignment was not random"
+  wrong={'df.groupby("handler").resolved.mean()  # chatbot 0.80, humans 0.59'}
+  error="(no error) a +21-point 'win' for a handler that is worse on every ticket type"
+  cause="Each handler's rate is weighted by its own mix of easy and hard tickets, so the comparison mixes difficulty with the handler."
+  fix="Stratify on the confounders that drove the assignment, and standardize to one population."
+/>
+
+<CommonMistake
+  title="Averaging the strata with each group's own weights"
+  wrong={'bot = 0.8*0.90 + 0.2*0.40; human = 0.2*0.95 + 0.8*0.50'}
+  error="(no error) this just recomputes the crude, confounded rates"
+  cause="Different weights on the two sides reintroduce the mix difference."
+  fix="Use one set of weights (the target population's mix) for both sides."
+/>
+
+<CommonMistake
+  title="Stratifying on a consequence of the treatment"
+  wrong={'df.groupby(["drug", "blood_pressure_after"]).recovered.mean()'}
+  error="(no error) part of the drug's effect is hidden inside the strata"
+  cause="A variable the treatment affects is a mediator or collider, not a confounder."
+  fix="Stratify only on variables measured before the treatment that cause it. Draw the graph first."
+/>
+
+</Section>
+
+<Section kind="practice" title="Where you will use this">
+
+- **Any dashboard split by segment**: country, device, plan or traffic source often both drive who gets a feature and
+  the outcome. If segment mixes differ between the groups, the topline comparison can reverse.
+- **Model comparisons**: "model B has higher accuracy" on different test traffic is the same trap. Compare on the same
+  mix of query types.
+- **Reporting**: name the standard population ("on the chatbot's current tickets", "across all tickets"). Readers
+  assume whichever answer they like.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={stdExercise}>
+  Standardize within-stratum differences to a target population.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+Simpson's paradox happens when a confounder changes the outcome more than the treatment does and the two groups have
+very different mixes of it: the chatbot's easy tickets made its overall 80% beat the humans' 59%, although it was 5
+points worse on easy and 10 points worse on hard tickets. Stratifying compares like with like inside each stratum,
+and standardizing combines those comparisons with one shared set of weights, chosen by the question: all tickets give
+the ATE (−7.5), the chatbot's tickets the ATT (−6) and the humans' tickets the ATC (−9). Random routing would have
+made the crude comparison equal the ATE. And because the same numbers can describe a confounder or a mediator, the
+causal graph, not the data, decides which comparison to trust.
+
+Stratification needs a stratum for every combination of confounder values, which breaks down with many or continuous
+confounders. The standard replacement is a model of the outcome:
+[Regression adjustment, and when the model is too simple](#/learn/causal/adjustment/regression-adjustment).
+
+</Section>

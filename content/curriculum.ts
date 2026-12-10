@@ -1122,8 +1122,8 @@ export const tracks: Track[] = [
         title: 'Adjusting for confounders',
         level: 'intermediate',
         lessons: [
-          { id: 'causal/adjustment/stratification-simpson', status: 'outline' },
-          { id: 'causal/adjustment/regression-adjustment', status: 'outline' },
+          { id: 'causal/adjustment/stratification-simpson', status: 'written' },
+          { id: 'causal/adjustment/regression-adjustment', status: 'written' },
           { id: 'causal/adjustment/propensity-scores', status: 'outline' },
         ],
       },
