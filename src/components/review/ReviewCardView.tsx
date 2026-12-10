@@ -69,7 +69,7 @@ export function ReviewCardView({ card, reason, state, now, onGrade }: Props) {
             <p className={a.prompt}>{card.prompt}</p>
             {shown ? (
               <div className={s.answer}>
-                <h3 className={s.answerTitle}>Model answer</h3>
+                <p className={s.answerTitle}>Model answer</p>
                 {card.answer.map((p) => (
                   <p key={p}>{p}</p>
                 ))}
