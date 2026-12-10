@@ -1,0 +1,205 @@
+import { cold, coldCode, priorsPy } from './code';
+import { questions, thompsonExercise } from './quiz';
+
+<Section kind="intuition" title="The new dish nobody orders">
+
+A restaurant adds a new dish. The waiter recommends whatever has the best track record, and the new dish has no track
+record, so the waiter never mentions it. Nobody orders it, so it never gets a track record. A month later the owner
+concludes "nobody wants it" and drops it, though it might have been the best thing on the menu.
+
+Every model in this track learned from interactions, and a new item has none. That is the item side of
+<Term id="recsys-cold-start">cold start</Term>. The user side is the same problem in reverse: a new visitor has no
+history, so collaborative filtering knows nothing about them.
+
+The fix for the restaurant is obvious once you see the trap: **sometimes recommend the new dish on purpose, to find out**.
+But each time you do, a customer might get a worse meal than the old favourite. So the real question is: how much should
+you try new things, and when should you stop? That trade-off has a name,
+<Term id="exploration-exploitation">exploration versus exploitation</Term>, and the tools for it are
+<Term id="multi-armed-bandit">bandits</Term>, which the [RL bandits lesson](#/learn/rl/foundations/bandits-exploration)
+introduced. This lesson applies them to recommendations.
+
+</Section>
+
+<Section kind="technical" title="Features first, then deliberate exploration">
+
+### The big picture
+
+Cold start is handled in layers, each adding information as it becomes available:
+
+1. **Use what is known before any interaction.** A new item has features (genre, text, creator, price), and a new user
+   has context (country, device, how they arrived). Content-based scores (lesson 3), or a two-tower item tower (lesson 9)
+   that turns features into a vector, give a first guess.
+2. **Ask.** Onboarding screens ("pick three topics you like") give a new user's taste in seconds.
+3. **Fall back on popularity**, filtered by context, when nothing better is known. It is a sensible default, not a
+   permanent answer.
+4. **Explore deliberately**, so new items get shown enough to collect real evidence, and **update fast**: session
+   models (lesson 11) personalize from a new user's first few clicks.
+
+The first three give a starting guess. This lesson's main subject is the fourth: how to turn a guess into knowledge
+without wasting too many recommendations.
+
+### Why greedy fails
+
+A **greedy** recommender always shows the item with the best current estimate. Suppose the established items have click
+rates around 3% to 6%, measured over hundreds of views each, and a new item truly gets 9%. If the new item's starting
+guess is 3%, greedy never shows it, so the guess is never tested. If its starting guess is optimistic (say 50% for "no
+idea"), greedy shows it, sees a few early non-clicks by bad luck, drops its estimate below 6%, and stops showing it for
+good. Either way, the decision is made on too little data and then never revisited.
+
+### Two ways to explore
+
+**<Term id="epsilon-greedy">ε-greedy</Term>**: with probability ε (say 10%), show a random item; otherwise be greedy. It
+guarantees every item is tried sometimes, but it explores blindly: it spends as many random slots on an item it is
+already sure is bad as on a promising newcomer, and it never stops exploring.
+
+**<Term id="thompson-sampling">Thompson sampling</Term>** explores where it is still uncertain. Each item's click rate is
+described not by one number but by a <Term id="beta-distribution">Beta distribution</Term>, which says how plausible
+each rate is:
+
+- Start with $\text{Beta}(a, b)$. Think of $a$ as "clicks seen" and $b$ as "non-clicks seen", plus a starting amount.
+  $\text{Beta}(1, 1)$ is flat: every rate from 0 to 1 is equally plausible.
+- Each time the item is shown, add 1 to $a$ on a click or 1 to $b$ otherwise. The mean is $a / (a + b)$, and the
+  distribution gets narrower as $a + b$ grows.
+- Each round, **draw one plausible rate from every item's Beta**, and show the item whose draw is highest.
+
+Why does this work? An established item with 400 views has a narrow Beta, so its draws are always close to its true
+rate. A new item has a wide Beta, so its draws are sometimes very high, and it wins some rounds. As it collects views, its
+Beta narrows around its real rate. If that rate is good, it keeps winning; if it is bad, it stops being drawn high. Each
+item is tried roughly in proportion to its chance of being the best, so exploration fades on its own.
+
+### Measuring the cost: regret
+
+<Term id="regret">Regret</Term> counts the clicks lost compared with always showing the truly best item. If the best
+item gets 9% and you show one that gets 6%, that round costs 0.03 expected clicks. Summed over 2,000 rounds, regret
+tells you how much the strategy's learning cost. Low regret needs two things: trying new items soon enough, and stopping
+once you know.
+
+### Borrowing a better starting guess
+
+A flat $\text{Beta}(1, 1)$ ignores everything we know about the item. A new thriller can borrow from other thrillers: if
+they average 8% and the new item's prior is worth 50 views, start it at
+$\text{Beta}(1 + 0.08 \cdot 50,\; 1 + 0.92 \cdot 50) = \text{Beta}(5, 47)$. This is how the content-based guess from step
+1 plugs into the bandit: as pseudo-clicks and pseudo-skips.
+
+But "worth 50 views" is a strong claim. If thrillers vary a lot, a new thriller's rate is not well predicted by the
+thriller average, and a strong prior makes it slow to correct. The right strength can be measured:
+<Term id="empirical-bayes">empirical Bayes</Term> fits the prior to how much existing items in the group really vary,
+which is what the Python example does.
+
+### Beyond one slot: contextual bandits
+
+The explorer has one slot and no user features. Real systems use
+<Term id="contextual-bandit">contextual bandits</Term>: the expected click rate depends on the user and context, so the
+bandit learns a model (for example LinUCB, used for Yahoo! news recommendations, or Thompson sampling over a regression
+model's weights) and explores where that model is uncertain for this user. A related practical variant is to reserve a
+small share of slots for exploration and fill them with new items chosen by Thompson sampling.
+
+</Section>
+
+<Section kind="visual" title="Try it: a new item against four established ones">
+
+Four established items with click rates 4%, 5%, 6% and 3%, each with 400 past views. A new item arrives with a true
+click rate you set (hidden from the system). Each run has 2,000 rounds of one slot; results are averaged over 60 runs.
+
+<Experiment def={cold} title="Cold-start explorer">
+  <RecsysCold />
+  <Readout title="After 2,000 rounds" />
+  <Code example={coldCode} title="policy.py" />
+</Experiment>
+
+Things to try:
+
+- **The defaults** (Thompson sampling, flat prior, new item truly 9%): the new item is shown about 1,792 times in 2,000
+  rounds, its final estimate is 9.3%, and regret is 6.8.
+- **Greedy, flat prior**: about 1,328 shows and regret 20.2, three times as much. In some runs an unlucky start buried the
+  new item for good. **ε-greedy** is no better here (1,300 shows, regret 23.5): its random slots go to known-bad items as
+  often as to the new one.
+- **Borrowed guess, correct** (prior "similar items", 8%, worth 50 views): greedy reaches regret 5.4 and Thompson 5.2. A
+  good prior makes even greedy work.
+- **Borrowed guess, wrong** (3%, worth 50 views): greedy never shows the new item (0 shows, regret 60.5). ε-greedy
+  shows it 597 times (regret 44.7); Thompson sampling still finds it (1,626 shows, regret 12.5).
+- **Strength of a wrong guess**: Thompson sampling's regret is 5.8 when the 3% guess is worth 5 views, 12.5 at 50 and
+  47.5 at 200. A confident wrong prior takes many real views to overcome.
+- **A bad new item** (2%, flat prior): greedy's regret is 1.5, Thompson's 11.7. Exploration has a price when the new
+  item is bad, but it is small and bounded, while greedy's losses when the item is good are large.
+
+</Section>
+
+<Section kind="code" title="Learning the prior from similar items">
+
+Three genres with different typical click rates. First, 60 established items per genre (2,000 views each) are used to fit
+a Beta prior per genre: its mean, and how many views it is worth. Then 300 new items, with only 20 views each, are
+estimated three ways.
+
+<PythonRunner example={priorsPy} title="priors.py" />
+
+The fitted priors put documentaries at 2.1%, comedies at 5.3% and thrillers at 9.5%, close to the true 2%, 5% and 9%. The
+strengths (80, 74 and 168 views) estimate how alike items in each genre are; the simulation used 100 for all three, and
+60 items per genre is not enough to pin that down exactly, but it gets the size right.
+
+With only 20 views, the raw rate (clicks / views) is off by 3.76 percentage points on average: one lucky click is 5
+points. The flat Beta(1, 1) is worse (5.03), because its starting guess of 50% is far from every real click rate. The
+genre prior is off by only 1.68: it starts each item near its genre's typical rate and lets the item's own clicks move it
+from there. This is the starting point Thompson sampling should get.
+
+</Section>
+
+<Section kind="mistakes" title="Cold-start mistakes">
+
+<CommonMistake
+  title="Ranking new items by their raw click rate"
+  wrong={'score = clicks / views   # 1 click in 2 views = 50%'}
+  error="(no error) new items with one lucky click jump to the top, and ones with an unlucky start vanish"
+  cause="With few views, the raw rate is mostly noise."
+  fix="Use a posterior mean with a sensible prior, (a + clicks) / (a + b + views), and explore with Thompson sampling."
+/>
+
+<CommonMistake
+  title="Never exploring because exploration 'costs clicks'"
+  wrong="Exploration slots lowered CTR by 0.2% last week, so we turned them off."
+  error="(misconception) the short-term cost is visible, the long-term cost of buried items is not"
+  cause="Without exploration the system only learns about what it already shows."
+  fix="Budget a small, measured amount of exploration (or use Thompson sampling, which reduces it as it learns), and track how new items fare."
+/>
+
+<CommonMistake
+  title="Giving a borrowed guess too much weight"
+  wrong={'prior = Beta(1 + 0.03 * 1000, 1 + 0.97 * 1000)   # "worth 1,000 views"'}
+  error="(no error) a good new item needs over a thousand views to escape a low guess"
+  cause="The prior's strength was chosen by hand, not from how much similar items really vary."
+  fix="Fit the strength from existing items (empirical Bayes), and keep it modest when items in a group differ a lot."
+/>
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={thompsonExercise}>
+  Write one round of Thompson sampling over Beta posteriors.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain: a new item has **no interactions**, so a recommender that ranks by track record never shows it and never
+learns it is good: the **cold-start trap**. Features, onboarding questions and popularity give a **starting guess**;
+**exploration** tests it. **Greedy** trusts early guesses and can bury the best item for good, **ε-greedy** explores
+blindly, and **Thompson sampling** keeps a **Beta** belief per item, draws from each and picks the highest draw, so
+uncertain items get tried and exploration fades as evidence grows. **Regret** measures what the learning cost (6.8 for
+Thompson against 20.2 for greedy here). A **borrowed prior** from similar items speeds this up, as long as its strength
+matches how alike those items really are, which **empirical Bayes** measures.
+
+Exploration was a deliberate fix for one blind spot: things the system never shows, it never learns about. That blind
+spot is much bigger than new items. A recommender that learns from the clicks its own recommendations produce can
+narrow what everyone sees, step by step. That is next.
+
+Next: [Feedback loops and diversity](#/learn/recsys/production/feedback-loops-diversity).
+
+</Section>

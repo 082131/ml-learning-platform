@@ -1152,7 +1152,7 @@ export const tracks: Track[] = [
         title: 'Recommenders in the real world',
         level: 'advanced',
         lessons: [
-          { id: 'recsys/production/cold-start-bandits', status: 'outline' },
+          { id: 'recsys/production/cold-start-bandits', status: 'written' },
           { id: 'recsys/production/feedback-loops-diversity', status: 'outline' },
         ],
       },
