@@ -104,7 +104,7 @@ WHERE p.created_at <  CURRENT_DATE - INTERVAL '60 days'   -- the maturity window
     },
     {
       id: 'blocked',
-      range: { line: 12 },
+      range: { line: 11 },
       kind: 'parameter',
       title: 'The feedback loop, in one line',
       what: 'Blocked purchases have no outcome: nobody learns whether they were really fraud.',
