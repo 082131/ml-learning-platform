@@ -1143,7 +1143,7 @@ export const tracks: Track[] = [
         level: 'advanced',
         lessons: [
           { id: 'causal/ml/uplift-modeling', status: 'written' },
-          { id: 'causal/ml/doubly-robust', status: 'outline' },
+          { id: 'causal/ml/doubly-robust', status: 'written' },
         ],
       },
       {

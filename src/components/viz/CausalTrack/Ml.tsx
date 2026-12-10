@@ -111,6 +111,9 @@ export function UpliftView() {
 const LABEL = { regression: 'Regression', ipw: 'Weighting (IPW)', aipw: 'Doubly robust' } as const;
 
 /** Each estimator's estimate in every simulated study, against the truth. */
+/** The strip chart puts its rows far above any estimate, so the shared axes can hide y ticks without hiding x ticks. */
+const ROW_BASE = 1000;
+
 export function DoublyRobustView() {
   const { state, result: r } = useExperimentContext<DrState, DrResult>('DoublyRobustView');
   const keys = Object.keys(LABEL) as (keyof typeof LABEL)[];
@@ -134,17 +137,17 @@ export function DoublyRobustView() {
         <Plot
           label="Estimates per study for each estimator"
           xDomain={[lo, hi]}
-          yDomain={[0, 3.6]}
+          yDomain={[ROW_BASE, ROW_BASE + 3.6]}
           xLabel="estimated effect"
           height={200}
-          format={(v) => (Number.isInteger(v) && v >= 1 && v <= 3 ? '' : String(Number(v.toPrecision(3))))}
+          format={(v) => (v >= ROW_BASE - 1 ? '' : String(Number(v.toPrecision(3))))}
         >
           {(x, y) => (
             <>
               <VLine x={x} y={y} at={state.effect} label="truth" tone="accent" anchor="start" />
               {keys.map((k, row) => (
                 <g key={k}>
-                  <text className={s.axisText} x={x(lo) + 4} y={y(3 - row + 0.38)}>
+                  <text className={s.axisText} x={x(lo) + 4} y={y(ROW_BASE + 3 - row + 0.38)}>
                     {LABEL[k]}
                   </text>
                   {r[k].values.map((v, i) => (
@@ -153,7 +156,7 @@ export function DoublyRobustView() {
                       className={s.dot}
                       data-treated={Math.abs(r[k].mean - state.effect) < 0.2 || undefined}
                       cx={x(v)}
-                      cy={y(3 - row) + ((i % 5) - 2) * 3}
+                      cy={y(ROW_BASE + 3 - row) + ((i % 5) - 2) * 3}
                       r={2.6}
                     />
                   ))}
@@ -161,8 +164,8 @@ export function DoublyRobustView() {
                     className={s.ci}
                     x1={x(r[k].mean)}
                     x2={x(r[k].mean)}
-                    y1={y(3 - row) - 12}
-                    y2={y(3 - row) + 12}
+                    y1={y(ROW_BASE + 3 - row) - 12}
+                    y2={y(ROW_BASE + 3 - row) + 12}
                   />
                 </g>
               ))}
