@@ -1,0 +1,209 @@
+import { bpr, bprCode, bprPy } from './code';
+import { pairExercise, questions } from './quiz';
+
+<Section kind="intuition" title="A shop that only hears yes">
+
+A bookshop keeps a list of every book each customer bought. It never hears "I looked at this and didn't want it". A
+book a customer did not buy might be one they would hate, one they already own from elsewhere, or one they never
+walked past. The shop hears only **yes**.
+
+That is what most real recommendation data looks like: <Term id="implicit-feedback">implicit feedback</Term> such as
+clicks, plays and purchases. Lesson 1 warned that an empty cell here means "unknown", not "disliked". Lesson 5's
+matrix factorization was trained on star ratings, which do contain dislikes. This lesson asks: how do you train a
+taste-vector model when you only ever see yes?
+
+The answer, in both standard methods, is the same intuition: **an item the person chose should score higher than items
+they did not choose, but don't be too sure about any one item they did not choose.**
+
+</Section>
+
+<Section kind="technical" title="Two answers to the one-class problem">
+
+### The problem, precisely
+
+Learning from positives alone is called the <Term id="one-class-problem">one-class problem</Term>. Two naive fixes
+both fail:
+
+- **Train only on the clicked cells.** Every target is 1, so the model can score everything at 1 and be "perfect". It
+  learns nothing about what to rank above what.
+- **Treat every empty cell as 0.** In a store with 1% density, 99 of every 100 training targets are zeros, and most of
+  them describe items the person never saw. The model learns to push everything toward 0, and it learns that the long
+  tail, which few people were shown, is disliked.
+
+The two standard methods sit between these extremes.
+
+### Answer 1: use every cell, but weight it by confidence
+
+Hu, Koren and Volinsky (2008) keep every cell but split it into two numbers. The **preference** is 1 if the person
+interacted at all, else 0. The **confidence** says how much to trust that preference:
+
+$$
+c_{ui} = 1 + \alpha \cdot \text{count}_{ui}
+$$
+
+With α = 40 (their paper's choice), a song played 3 times gets confidence $1 + 40 \cdot 3 = 121$, while every unplayed
+song gets 1. The loss is the squared error of matrix factorization, with each cell's error multiplied by its
+confidence. So the model must fit the played songs closely, and treats each unplayed song as only a weak hint of "probably
+not". This is <Term id="confidence-weighting">confidence weighting</Term>.
+
+Summing over *every* cell sounds expensive, but there is a trick: with
+<Term id="alternating-least-squares">alternating least squares</Term>, the model fixes all item vectors and solves for
+each user vector exactly (a small least-squares problem), then swaps roles. The algebra lets the all-zero part of each
+solve be computed once and reused, so the cost grows with the number of interactions, not the number of cells. This is
+the default in libraries such as `implicit` and Spark MLlib.
+
+### Answer 2: learn the order of pairs (BPR)
+
+Rendle and colleagues (2009) asked a different question. The product shows a ranked list, so why fit values at all?
+Just learn that **for each person, an item they chose should outrank an item they did not**. That is
+<Term id="bpr">Bayesian Personalized Ranking</Term>, a <Term id="pairwise-loss">pairwise loss</Term>: it looks at two
+items at a time and only cares about their order.
+
+The scores are the same as in lesson 5: $x_{ui} = \mathbf{p}_u \cdot \mathbf{q}_i$. For a person $u$, an item $i$ they
+interacted with and an item $j$ they did not, BPR wants $x_{ui} > x_{uj}$, and turns "how much $i$ leads $j$" into a
+probability with the logistic function σ:
+
+$$
+P(u \text{ prefers } i \text{ over } j) = \sigma(x_{ui} - x_{uj}) = \frac{1}{1 + e^{-(x_{ui} - x_{uj})}}
+$$
+
+Training maximizes $\ln \sigma(x_{ui} - x_{uj})$, summed over sampled triples, minus a regularization term. Its gradient
+gives an update with a familiar shape. Let $x = x_{ui} - x_{uj}$ and $g = \sigma(-x)$, which is near 1 when the order
+is wrong and near 0 when $i$ already leads comfortably. Then
+
+$$
+\mathbf{p}_u \mathrel{+}= \eta\,\bigl(g\,(\mathbf{q}_i - \mathbf{q}_j) - \lambda \mathbf{p}_u\bigr) \quad
+\mathbf{q}_i \mathrel{+}= \eta\,(g\,\mathbf{p}_u - \lambda \mathbf{q}_i) \quad
+\mathbf{q}_j \mathrel{+}= \eta\,(-g\,\mathbf{p}_u - \lambda \mathbf{q}_j)
+$$
+
+In words: move the person toward the chosen item and away from the other one, move the chosen item toward the person,
+and move the other item away, all scaled by how wrong the order still is.
+
+A step by hand: $\mathbf{p} = [0.1, 0.2]$, $\mathbf{q}_i = [0.3, 0.1]$, $\mathbf{q}_j = [0.2, 0.4]$, η = 0.1, λ = 0.
+Then $x = 0.1 \cdot (0.3 - 0.2) + 0.2 \cdot (0.1 - 0.4) = -0.05$: the order is slightly wrong, so
+$g = \sigma(0.05) = 0.512$. After the update, $x$ is −0.040: still wrong, but less so. Many such steps fix it.
+
+The negatives $j$ are drawn at random each time: <Term id="negative-sampling">negative sampling</Term>, the same trick
+word2vec uses. Because each unobserved item is only occasionally sampled, and only asked to rank *below* a positive
+(not to equal 0), an item the person never saw is not strongly punished.
+
+### Pointwise or pairwise: which to use?
+
+| | Confidence-weighted MF (ALS) | BPR |
+| --- | --- | --- |
+| Treats empty cells as | weak 0s, all of them | occasional negatives, sampled |
+| Optimizes | weighted squared error per cell | correct order of (chosen, not chosen) pairs |
+| Uses repeat counts | yes, through confidence | not directly (each interaction is a positive) |
+| Typical training | ALS, closed-form solves, easy to parallelize | SGD on sampled triples |
+
+Both are strong baselines today. The bigger lesson is about the signal itself: an interaction is a **weak positive**.
+Watching includes hate-watching; clicking includes regret. That is why products add stronger signals (long watch time,
+completion, a purchase, a save) and why the Python example below shows how much the choice of "what counts as a
+positive" changes the recommendations.
+
+### How to evaluate without negatives
+
+With no dislikes, we evaluate by hiding some real interactions and checking whether the model ranks them near the top.
+In the explorer, each user's **last** interaction is hidden, and we measure
+<Term id="recall-at-k">recall@10</Term>: the share of users whose hidden item appears in their top 10 (among items they
+had not interacted with). Lesson 7 covers this family of metrics properly.
+
+</Section>
+
+<Section kind="visual" title="Try it: train BPR on the simulated store">
+
+300 users, 60 items. Each user's last interaction is hidden; BPR trains on the rest and is scored after every epoch.
+The dashed lines are the two baselines from earlier lessons, on the same split.
+
+<Experiment def={bpr} title="BPR explorer">
+  <RecsysBpr />
+  <Readout title="Recall@10" />
+  <Code example={bprCode} title="settings.py" />
+</Experiment>
+
+Things to try:
+
+- **The defaults** (16 factors, uniform negatives, seed 1): random vectors start at 0.223, about what a random top 10
+  of the ~45 unseen items would score (10 / 45 ≈ 0.22). After 20 epochs BPR reaches 0.423, above popularity (0.397) and
+  item-kNN (0.407).
+- **Seeds 1 to 5** end at 0.423, 0.437, 0.433, 0.453 and 0.423. Every seed beats popularity, but by only 0.03 to 0.06.
+  With 300 test users, one standard error of recall is about 0.028, so this is a modest result, not a decisive one.
+- **Popular negatives**: drawing negatives in proportion to popularity ends at 0.370 here, below uniform. It makes the
+  model work harder to rank popular items below chosen ones, which can help on huge catalogs but costs accuracy here.
+- **2 factors**: 0.343, below popularity. Three taste groups need more room.
+- **Regularization 0.1**: 0.343. Too much shrinkage, as in lesson 5.
+
+</Section>
+
+<Section kind="code" title="BPR from scratch, and what counts as a positive">
+
+BPR on the movie club, twice: once treating any rating as a positive (implicit "watched"), once only 4 and 5 stars.
+
+<PythonRunner example={bprPy} title="bpr.py" />
+
+Both models order their training pairs almost perfectly (0.985 and 1.000), yet they recommend very differently. With
+"watched" positives, Chloe (a romance fan) is offered *Deep Time* and *Midnight Chase*, and Gus (an action fan) is
+offered *Paris in Spring*: people who watch what Chloe and Gus watch include people who disliked what they watched,
+and "watched" cannot tell. With "liked" positives, Chloe gets *Quiet River* (drama) and Gus gets *Robot Dawn* (sci-fi).
+Same algorithm, different definition of yes.
+
+</Section>
+
+<Section kind="mistakes" title="Implicit feedback mistakes">
+
+<CommonMistake
+  title="Treating all unobserved items as negatives, at full weight"
+  wrong={'targets = [[1 if (u, i) in clicks else 0 for i in items] for u in users]  # plain MF on all cells'}
+  error="(no error) every score collapses toward 0; the long tail is learned as disliked"
+  cause="Most unobserved cells mean 'never exposed', and they outnumber clicks a hundred to one."
+  fix="Weight cells by confidence (1 + α·count), or sample negatives as BPR does."
+/>
+
+<CommonMistake
+  title="Sampling a negative the user actually interacted with"
+  wrong={'j = random.randrange(n_items)   # may be one of the user\'s positives'}
+  error="(no error) the model is told to rank a chosen item below another chosen item"
+  cause="The sampler ignores the user's history."
+  fix="Resample until j is not a positive for this user (cheap when the catalog is much larger than the history)."
+/>
+
+<CommonMistake
+  title="Calling every click a 'like'"
+  wrong="The model is great: it predicts clicks with high accuracy, so users love these items."
+  error="(misconception) clicks include curiosity, regret and clickbait"
+  cause="An interaction is a weak positive."
+  fix="Use stronger signals where possible (dwell time, completion, purchase, return visits) and check outcomes, not just clicks."
+/>
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={pairExercise}>
+  Measure the quantity BPR optimizes: the share of correctly ordered (positive, other) pairs.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain: implicit data only says **yes**, so the empty cells mix "not interested" with "never saw it" (the
+**one-class problem**). Treating them as zeros at full weight teaches the model that unseen means disliked. **Confidence
+weighting** keeps every cell but trusts interactions (1 + α·count) far more than absences, and is fit with **ALS**.
+**BPR** instead learns that a chosen item should **outrank** a **sampled** unchosen one, with updates scaled by how wrong
+the order still is. Both learn taste vectors; both depend on what you count as a positive, and an interaction is a
+**weak** positive.
+
+We have now been judging models by "is the hidden item in the top 10". That is one of several ranking metrics, and
+choosing the right one, and computing it correctly, decides which model looks best. That is next.
+
+Next: [Ranking metrics](#/learn/recsys/evaluation/ranking-metrics).
+
+</Section>
