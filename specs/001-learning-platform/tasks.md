@@ -171,3 +171,9 @@ Close each content thread with: content validation green, `check`, `e2e` and `bu
 - [ ] Q003 Prerequisite coherence across tracks, glossary coverage (every `concepts` entry exists), and the search quality spot check (10 queries).
 - [ ] Q004 Performance: bundle budget, lazy chunks, and Pyodide loading only on demand.
 - [ ] Q005 Remove dead code and unused dependencies, confirm no placeholder buttons remain, update the README. Final review: screenshots and a preview publish.
+
+## Portfolio projects (`#/portfolio`)
+- [x] F001 `src/lib/portfolio/`: types, repository tree builder, heuristic README checker, milestone progress (ticks stored in `progress.projects` under `portfolio/<id>`, so sync and backup need no change). Unit tests.
+- [x] F002 Hub `#/portfolio` and project page `#/portfolio/:id`; nav link; MDX components `Milestones`, `RepoTree`, `ReadmeChecker`.
+- [x] F003 Guide `content/portfolio/guide/` (presenting a project: README layers, results with intervals, README checker) and four projects: `credit-risk-service`, `docs-assistant-evals`, `taxi-analytics-warehouse`, `llm-cost-quality`. No computer vision.
+- [x] F004 `content/portfolio/portfolio.test.ts` (lesson links, validators, CPython exercises) and `tests/e2e/portfolio.spec.ts` (both widths, axe in dark mode).

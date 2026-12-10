@@ -1,0 +1,190 @@
+import meta from './meta';
+import { apiCode, flowEdges, flowNodes, repoFiles, setupCode } from './code';
+import { questions, thresholdExercise } from './quiz';
+
+<Section kind="intuition" title="Why this project gets read">
+
+Imagine a bank's collections team. Every month a few thousand credit card clients will miss their next payment,
+and the team can only call a fraction of all clients. If they call the right people early, they can agree a payment
+plan before the debt grows. If they call the wrong people, they waste time and annoy good customers. **The question
+the bank needs answered is not "will this client default?" but "who should we call this month?"**
+
+That difference is what makes this a strong portfolio project. Plenty of people have trained a classifier on this
+dataset and posted an accuracy number. Very few have turned it into a decision system: one that turns probabilities
+into calls using what each mistake costs, checks that the probabilities can be trusted, serves the decision to
+another system, and notices when the world has changed enough that the model should be retrained. Those are the
+steps an ML engineer is paid for, and they are what a hiring manager is looking for when they open your repository.
+
+The data is public and small (30,000 rows), so the modeling itself runs on a laptop in seconds. That is deliberate.
+Your time goes into the parts that show engineering judgment, not into waiting for training runs.
+
+</Section>
+
+<Section kind="technical" title="The system, one decision at a time">
+
+Here is the whole chain before any detail: **trusted data → fair split and baselines → models → probabilities you
+can trust → a threshold from costs → a served decision → a drift check → a retraining rule**. Each step exists
+because the next one depends on it. The rest of this section walks the chain and explains the reason for each link.
+
+**1. Trusted data, because every number inherits its errors.** The file has 23 input columns: the credit limit
+(`LIMIT_BAL`), sex, education, marital status, age, six months of repayment status (`PAY_0`, `PAY_2` to `PAY_6`,
+where 1 means one month late, 2 means two months late, and so on), six bill amounts and six payment amounts. The target says whether the
+client defaulted the following month; about 22% did. Some columns contain codes the documentation does not explain
+(for example education values 0, 5 and 6). You do not have to know the "right" answer for those, but you do have to
+make a choice, apply it in code, test it, and write it down. A reviewer who finds an unexplained cleaning step stops
+trusting everything after it.
+
+**2. A fair split and baselines, because a number needs a reference.** You split once into training, validation and
+test sets, stratified so each keeps the 22% default share, and you save the row IDs so the split can never change.
+Then you measure two baselines. "Never predict default" scores about 78% accuracy while finding zero defaults, which
+shows at once why accuracy is the wrong metric here. A business rule, "flag anyone two or more months late right now",
+is a much tougher reference, because it is what a bank could do without any model. Your model is only interesting if
+it beats that rule.
+
+**3. Models, because you need to compare a simple and a strong one.** Logistic regression is easy to explain;
+gradient boosting usually ranks clients better on tabular data like this. You compare them first on a threshold-free
+metric such as ROC AUC (how often a random defaulter gets a higher score than a random non-defaulter), because at
+this stage you want to know which model *orders* clients better, before deciding where to cut.
+
+**4. Calibration, because the threshold will treat scores as probabilities.** A model is **calibrated** when its
+scores mean what they say: of all clients scored around 0.2, about 20% really default. Ranking well and being
+calibrated are different properties. A model can put every defaulter above every non-defaulter and still say 0.9
+when the true rate is 0.4. You check calibration with a reliability curve (predicted probability against observed
+default rate, in bins) and the Brier score (the mean squared gap between the probability and the 0/1 outcome).
+
+**5. A threshold from costs, because the threshold is a business decision.** Each client gets a probability $p$ of
+defaulting. Calling costs something (staff time, an annoyed customer); missing a defaulter costs more (the unpaid
+debt grows). Write those costs as $C_{FP}$ (a false positive: you called someone who would have paid) and $C_{FN}$ (a
+false negative: you missed a defaulter). For one client, compare the expected cost of each choice:
+
+$$
+\underbrace{p \cdot C_{FN}}_{\text{expected cost of not calling}} \;>\; \underbrace{(1-p) \cdot C_{FP}}_{\text{expected cost of calling}}
+\quad\Longleftrightarrow\quad
+p \;>\; t^\star = \frac{C_{FP}}{C_{FP} + C_{FN}}
+$$
+
+Read it from left to right: if you do nothing, you lose $C_{FN}$ with probability $p$; if you call, you lose
+$C_{FP}$ whenever the client would have paid anyway, which happens with probability $1-p$. Call when doing nothing is
+more expensive. With $C_{FN} = 5$ and $C_{FP} = 1$, the threshold is $1/6 \approx 0.167$, far below the default 0.5.
+This formula only holds when probabilities are calibrated, which is why step 4 comes first. In practice you also
+compute the total cost at every candidate threshold on validation data and pick the cheapest; you write that
+function in the exercise below. If the two answers disagree a lot, your model is badly calibrated.
+
+**6. A served decision, because a model nobody can call does nothing.** The model, the threshold, the feature list
+and a version string are saved together as one bundle. A small API loads the bundle once and answers "score this
+client" with the probability, the decision and the version. The most important test compares the API's scores with
+the training pipeline's scores for the same rows, because two code paths that build features slightly differently
+produce <Term id="training-serving-skew">training-serving skew</Term>: confident, wrong answers with no error.
+
+**7. A drift check and a retraining rule, because the world moves.** Clients' behavior changes with the economy. You
+save the training distribution of each feature and compare every new batch to it with the population stability
+index (PSI), which adds up how much each bin's share moved: $\text{PSI} = \sum_i (a_i - e_i) \ln(a_i / e_i)$, where
+$e_i$ is the bin's share in training and $a_i$ its share now. A PSI near 0 means "looks the same"; many teams treat
+above 0.1 as worth a look and above 0.25 as a real shift. This dataset has no later months, so you test the monitor
+on a deliberately shifted batch and label it as simulated. The monitor alone is not enough: you also write the rule
+that says what happens when it fires.
+
+<Callout kind="simplification">
+  Real credit models face rules this project does not cover: explanation duties to rejected applicants, model risk
+  reviews and limits on which attributes may be used. The fairness milestone touches on the last point; your README
+  should say plainly that the project is a learning system, not a lending tool.
+</Callout>
+
+</Section>
+
+<Section kind="visual" title="The whole system on one page">
+
+<FlowDiagram title="Credit risk scoring service" nodes={flowNodes} edges={flowEdges} caption="Data is checked before training; training produces a model and a cost-based threshold, saved together as one versioned bundle; the API serves that bundle; the drift monitor compares live inputs with the training reference and the retraining rule decides what happens next." />
+
+The diagram doubles as the "How it works" section of your README. Notice that the threshold sits *between* training
+and the bundle: it is part of the model you release, not a setting someone changes later in the API.
+
+</Section>
+
+<Section kind="code" title="Starter structure and code">
+
+Choose a file to see why it exists. Each file maps to one link of the chain above, so a reviewer can find the
+evidence for any claim in your README.
+
+<RepoTree files={repoFiles} title="credit-risk-service/" />
+
+Set up the environment with pinned versions. These are the latest releases on PyPI on 9 December 2026, checked to
+install together; newer versions will usually work, but freeze whatever you use so others get the same numbers:
+
+<Code example={setupCode} title="terminal" />
+
+The API is the part people most often get subtly wrong, so here is a starter. It has been run against a stand-in
+model with FastAPI's test client (health check, a valid request, and a 422 for a negative credit limit), not against
+the real dataset. Add one field per feature your model uses.
+
+<Code example={apiCode} title="src/creditrisk/api.py" />
+
+</Section>
+
+<Section kind="practice" title="Milestones">
+
+Work through the milestones in order; each one ends in something you can commit and show. Your ticks are saved
+with the rest of your progress. Open a milestone to see its goal, steps, the check that says it is finished, and
+the lessons to revisit if it feels hard.
+
+<Milestones plan={meta.milestones} />
+
+</Section>
+
+<Section kind="mistakes" title="Where this project usually goes wrong">
+
+<CommonMistake
+  title="Reporting accuracy on an imbalanced target"
+  wrong={'print(accuracy_score(y_val, model.predict(X_val)))   # 0.82'}
+  error="No error. 0.82 looks good, but never predicting default already scores about 0.78."
+  cause="With 22% defaults, accuracy is dominated by the majority class and hides how many defaulters you find."
+  fix={'print(recall_score(y_val, pred), precision_score(y_val, pred))\nprint(total_cost(y_val, pred, cost_fn=5, cost_fp=1))   # the number the business cares about'}
+/>
+
+<CommonMistake
+  title="Choosing the threshold on the test set"
+  wrong={'t = best_threshold(model.predict_proba(X_test)[:, 1], y_test, 5, 1)'}
+  error="No error. The test cost is now optimistic, and the README overstates the result."
+  cause="The threshold is a parameter you fit. Fitting it on test data leaks the test set into the model."
+  fix={'t = best_threshold(model.predict_proba(X_val)[:, 1], y_val, 5, 1)[0]\n# then score X_test once, with t fixed'}
+/>
+
+<CommonMistake
+  title="Two feature pipelines"
+  wrong={'# api.py\nX = pd.DataFrame([{"LIMIT_BAL": c.LIMIT_BAL / 1000, ...}])   # scaled differently from training'}
+  error="No error. Every score from the API is quietly different from the validated model."
+  cause="Training and serving each built features in their own code."
+  fix={'from creditrisk.features import build_features   # one function, imported by both\n# and a test: API scores == training-pipeline scores for 20 rows'}
+/>
+
+</Section>
+
+<Section kind="check" title="Knowledge check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise" title="Pick the cheapest threshold">
+
+<MiniExercise exercise={thresholdExercise}>
+  Write the cost-curve search in plain Python. In the project you run it on your validation probabilities and
+  compare its answer with the formula threshold.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The project starts from the bank's real question, "who should we call?", and every step follows from it. Because the
+answer depends on trustworthy data, you hash and test the data first. Because a number needs a reference, you set a
+fair split and beat a business rule, not just a trivial baseline. Because the threshold will treat scores as
+probabilities, you check calibration before choosing it, and then you derive the threshold from the cost of each
+mistake. Because a decision must reach other systems, you serve the model with its threshold and version, and you
+test that the API agrees with training. And because clients change, you watch for drift and write down what happens
+when it appears.
+
+Your README summary follows the same chain in one paragraph: the problem, the system, and a headline such as
+"recall and cost at the chosen threshold, against the two-months-late rule", with intervals in the results table.
+
+</Section>

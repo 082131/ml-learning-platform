@@ -13,6 +13,9 @@ import { Readout } from '@/components/experiment/Readout';
 import { Callout } from '@/components/learning/Callout';
 import { Section } from '@/components/learning/Section';
 import { Term } from '@/components/learning/Term';
+import { Milestones } from '@/components/portfolio/Milestones';
+import { ReadmeChecker } from '@/components/portfolio/ReadmeChecker';
+import { RepoTree } from '@/components/portfolio/RepoTree';
 
 /** The ONLY components lessons may use (constitution IV): these core ones plus the registered visualizations. */
 const coreComponents = {
@@ -32,6 +35,10 @@ const coreComponents = {
   // Experiments (thread 3)
   Experiment,
   Readout,
+  // Portfolio projects (#/portfolio)
+  Milestones,
+  RepoTree,
+  ReadmeChecker,
 };
 
 /**

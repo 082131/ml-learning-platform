@@ -1,0 +1,177 @@
+import meta from './meta';
+import { costCode, flowEdges, flowNodes, repoFiles, setupCode } from './code';
+import { paretoExercise, questions } from './quiz';
+
+<Section kind="intuition" title="Why this project gets read">
+
+A team has a simple-sounding task: route customer messages to the right place, among 77 kinds of banking request.
+Someone suggests a large language model. Someone else suggests fine-tuning a small one. A third person points out
+that a ten-year-old text classifier might already be good enough. Each option has a different accuracy, latency and
+monthly bill, and the team needs someone who can **measure all of them the same way and recommend one**.
+
+That person is what LLM and inference engineering roles hire for. Fine-tuning a model is a skill many applicants now
+list; far fewer can say what it bought them compared with prompting, what quantization cost in accuracy, and what a
+request costs at the throughput they actually measured. This project produces exactly that evidence: four approaches
+on one dataset, one held-out test set, one load test and one cost formula, ending in a short decision memo.
+
+The task, BANKING77, is small enough to fine-tune a 1.5-billion-parameter model on one rented GPU in a few hours, yet
+hard enough that the methods really differ: intents like "card arrival" and "card delivery estimate" are easy to
+confuse. The surprise many people find is that the cheapest method is closer to the best than they expected. Whatever
+you find, the point is that you found it by measuring.
+
+</Section>
+
+<Section kind="technical" title="The study, one decision at a time">
+
+The big picture: **frame the decision → cheapest baseline → prompted model → fine-tuned model → compressed model → one
+load test and one cost formula → a recommendation on the Pareto frontier**. The order matters: each approach is more
+expensive than the one before, so each has to earn its place against the previous one.
+
+**1. Frame the decision first, because a benchmark without a goal has no winner.** You write the workload before
+measuring: how many messages a month, the latency limit, and the rule for choosing (for example "the cheapest system
+within 2 accuracy points of the best, with p95 latency under 300 ms"). Without this, you end up with a leaderboard and
+the instinct to ship whatever is on top, even if it costs ten times more for a gap nobody notices.
+
+**2. The cheapest baseline, because it sets the bar.** TF-IDF turns each message into a vector of word and character
+pattern weights, and logistic regression learns one weight per pattern per intent. It trains in seconds on a laptop
+and serves thousands of messages per second on a CPU. If it lands close to the LLMs, every later approach has to
+justify its GPU bill against it.
+
+**3. A prompted model, because it is what most teams try first.** An instruct model gets the list of 77 intents and a
+few examples in its prompt and must answer with one label. Two things to measure besides accuracy: how often it
+answers with something that is not a valid label (count those as errors, after one retry), and how many input tokens
+each request needs. The label list alone makes every prompt long, and the GPU processes the whole prompt for every
+message.
+
+**4. A fine-tuned model, because training moves the task into the weights.** With <Term id="lora">LoRA</Term> you
+freeze the model and train small extra matrices in some layers, typically under 1% of the parameters, so it fits on
+one GPU. Each training example is a chat turn whose answer is the label, and the loss is computed only on the answer
+tokens. After fine-tuning, the prompt can be just the message: the model has learned the 77 labels, so requests are
+short, fast and consistent. You also run one ablation (smaller rank, or half the data) to learn what actually drives
+the result.
+
+**5. A compressed model, because serving cost depends on size.** <Term id="quantization">Quantization</Term> stores
+weights in fewer bits, for example 4 instead of 16. The model takes roughly a quarter of the memory, which leaves more
+room for batching requests, which usually raises throughput. The price is a small change in accuracy, which you
+measure on validation and inspect per intent, because an average can hide one intent that got much worse.
+
+**6. One load test and one cost formula, because a comparison is only fair under the same conditions.** Every
+approach goes through the same script: send test messages at increasing request rates, record p50 and p95
+<Term id="latency-percentile">latency percentiles</Term> and the throughput (requests per second) you can sustain
+before p95 breaks your limit. Then cost follows from one formula:
+
+$$
+\text{cost per 1,000 requests} = \frac{\text{price per hour}}{\text{requests per second} \times 3600} \times 1000
+$$
+
+Read it as "spread the hourly price over the requests served in that hour". The price is the same for every approach
+on the same GPU, so the throughput decides the cost: double the requests per second and each request costs half. That
+is how quantization, short prompts and batching turn into money. The formula assumes the machine is busy; if it sits
+idle half the day, the real cost per request doubles, so state the utilization you assume.
+
+**7. A recommendation on the Pareto frontier, because the answer is a trade-off.** Plot each system's accuracy against
+its cost. A system is **dominated** if another one is at least as accurate and at least as cheap, and strictly better
+on one of the two. The undominated systems form the **Pareto frontier**: the only sensible choices. Your workload rule
+then picks one point on that frontier, and the memo says what would make you pick a different one.
+
+<Callout kind="note">
+  The test set is scored once per approach, at the end, after every choice was made on validation data. With 3,080
+  test messages, a 95% bootstrap interval on accuracy is roughly ±1 point, so differences smaller than that are not
+  evidence of a better system.
+</Callout>
+
+</Section>
+
+<Section kind="visual" title="The whole study on one page">
+
+<FlowDiagram title="LLM cost-quality study" nodes={flowNodes} edges={flowEdges} caption="One dataset feeds four approaches: a TF-IDF baseline, a prompted model, a LoRA fine-tune and its 4-bit version. Every approach goes through the same load test; throughput and the hourly price give the cost per 1,000 requests; the Pareto frontier and the stated workload decide the recommendation." />
+
+</Section>
+
+<Section kind="code" title="Starter structure and code">
+
+Choose a file to see why it exists. Notice the two environments: training and serving have different, conflicting
+dependencies.
+
+<RepoTree files={repoFiles} title="llm-cost-quality/" />
+
+Set up both environments with pinned versions (the latest on PyPI on 9 December 2026). Each set was checked to
+install together; doing so showed that vLLM 0.35.0 requires torch 2.14.0 and an older transformers than the training
+stack, which is the reason for two environments. The model used here, Qwen2.5-1.5B-Instruct, is Apache-2.0 licensed;
+check the license of any other base model before you publish weights trained from it. The fine-tuning code follows
+the [supervised fine-tuning lesson](#/learn/finetune/sft/supervised-fine-tuning), with LoRA from the
+[LoRA lesson](#/learn/finetune/peft/lora).
+
+<Code example={setupCode} title="terminal" />
+
+The cost arithmetic, with made-up inputs so you can see how throughput drives cost. Run it, then change the numbers:
+
+<Code example={costCode} title="src/cost.py" />
+
+</Section>
+
+<Section kind="practice" title="Milestones">
+
+The milestones follow the cost order: each approach is measured before the more expensive one starts. Your ticks are
+saved with the rest of your progress.
+
+<Milestones plan={meta.milestones} />
+
+</Section>
+
+<Section kind="mistakes" title="Where this project usually goes wrong">
+
+<CommonMistake
+  title="Comparing systems measured under different conditions"
+  wrong={'A: laptop CPU, batch 1   B: A100, batch 64   C: free notebook GPU, batch 8'}
+  error="No error. The table looks precise but compares hardware, not methods."
+  cause="Latency and throughput depend on the machine and batch settings as much as on the model."
+  fix={'# one load-test script, same GPU type for B, C and D, same request rates\n# record hardware, versions and batch settings in RESULTS.md'}
+/>
+
+<CommonMistake
+  title="Counting invalid LLM outputs as skipped"
+  wrong={'preds = [parse(o) for o in outputs]\nacc = mean(p == y for p, y in zip(preds, labels) if p is not None)'}
+  error="No error. Accuracy for the prompted model is inflated."
+  cause="Messages where the model answered with an invalid label were silently removed from the denominator."
+  fix={'acc = mean(p == y for p, y in zip(preds, labels))   # None never equals a label\ninvalid_rate = mean(p is None for p in preds)          # report it too'}
+/>
+
+<CommonMistake
+  title="Using peak throughput for cost"
+  wrong={'rps = max(r.throughput for r in runs)   # reached while p95 latency was 4 seconds'}
+  error="No error. Cost per request looks lower than any real deployment could achieve."
+  cause="Throughput keeps rising as queues grow, long after latency is unacceptable."
+  fix={'rps = max(r.throughput for r in runs if r.p95_ms <= 300)   # sustainable within the target'}
+/>
+
+</Section>
+
+<Section kind="check" title="Knowledge check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise" title="Find the Pareto frontier">
+
+<MiniExercise exercise={paretoExercise}>
+  Write the frontier in plain Python. In the project you run it on your four measured systems and mark the result
+  on the accuracy-against-cost plot.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The study starts from a decision, not a model: which of four ways to solve one task should a team ship? Because a
+benchmark needs a goal, you write the workload and success rule first. Because cheaper methods set the bar, you
+measure the TF-IDF baseline before any GPU work, then the prompted model, then the fine-tune, then its quantized
+version, each one having to earn its cost. Because a comparison is only fair under the same conditions, one load test
+and one formula turn every approach's sustainable throughput into a cost per 1,000 requests. Finally, because the
+answer is a trade-off, the Pareto frontier shows the sensible options and your workload rule picks one.
+
+The README summary states that recommendation with its numbers, for example "ship D: within X points of the best at Y%
+of its cost per request", and the memo explains what would change it.
+
+</Section>

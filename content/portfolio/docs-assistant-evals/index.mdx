@@ -1,0 +1,191 @@
+import meta from './meta';
+import { evalCode, flowEdges, flowNodes, questionsJsonl, repoFiles, setupCode } from './code';
+import { questions, rrfExercise } from './quiz';
+
+<Section kind="intuition" title="Why this project gets read">
+
+Almost everyone applying for AI engineering jobs has built a chatbot over some documents. A hiring manager has seen
+dozens of them, and nearly all share the same weakness: the only evidence that they work is a demo where the author
+asked a question they already knew the answer to. Nobody can tell whether the assistant is right 50% or 95% of the
+time, whether it makes things up when the docs are silent, or whether last week's "improvement" helped at all.
+
+This project flips that. **You build the measuring instrument first, and the assistant second.** Before writing any
+retrieval code, you write 100 questions about the Kubernetes documentation, note which section answers each one, and
+include questions the docs do not answer. Every later decision (keyword or vector search, chunk size, reranker,
+prompt wording) is then a measured experiment. The result is a repository that shows the habit teams shipping LLM
+products care about most: you know how good your system is, and you can prove each change made it better.
+
+Kubernetes docs are a good corpus because they are public (CC BY 4.0), large enough to make retrieval matter, full of
+exact identifiers like `imagePullPolicy` that trip up vector search, and familiar to engineers who will read your
+project.
+
+</Section>
+
+<Section kind="technical" title="The system, one decision at a time">
+
+The big picture first: **evaluation set → structured chunks → retrieval you can measure → answers that cite or refuse
+→ a judge you have checked → iteration by experiment → a regression gate**. A retrieval-augmented generation
+(RAG) system answers a question by first *finding* relevant text and then asking a language model to answer *from
+that text*. Each part below exists because of a specific way that two-step process fails.
+
+**1. The evaluation set, because you cannot improve what you cannot measure.** Each question has the IDs of the gold
+sections (the parts of the docs that contain the answer) and a short reference answer. Gold sections, rather than
+gold answer text, are the key design choice: they let a few lines of code check retrieval and citations with no
+model call, so the check is free to run hundreds of times. You also write questions that paraphrase the docs instead
+of copying their headings, because real users do not know the official terms. And you write unanswerable questions,
+because the most damaging failure of a docs assistant is a confident answer invented from nothing.
+
+**2. Structured chunks, because the model can only cite what it can point to.** A chunk is a piece of text small
+enough to put several into a prompt. Cutting pages every N characters splits YAML examples in half and loses the
+context of which page a sentence came from. Splitting by heading instead keeps each chunk about one topic, and storing
+its heading path ("Pods › Pod lifecycle › Container restarts") and URL with it means every answer can link to its
+source.
+
+**3. Retrieval you can measure, because retrieval caps answer quality.** If the right section is not among the
+chunks you hand the model, no model can produce a grounded answer. So you measure retrieval on its own with two
+numbers. <Term id="recall-at-k">recall@k</Term> asks "was a gold section anywhere in the top k?" and the mean
+reciprocal rank (MRR) asks "how high was the first one?": 1 for first place, 1/2 for second, 0 if missing,
+averaged over questions. You compare three methods:
+
+- **BM25**, a keyword ranking that rewards rare words a chunk shares with the question. It is excellent at exact
+  identifiers and bad at paraphrases.
+- **Dense retrieval**: an embedding model turns text into vectors so that similar meanings land close together, and
+  you rank chunks by cosine similarity to the question. It handles paraphrases and can miss exact terms.
+- **Hybrid**: combine the two rankings with **reciprocal rank fusion** (RRF), then optionally let a slower
+  <Term id="reranking">reranker</Term> (a model that reads question and chunk together) reorder the top 20.
+
+RRF is worth understanding because it solves a real problem: BM25 scores and cosine similarities live on different
+scales, so you cannot just add them. RRF ignores the scores and uses only ranks:
+
+$$
+\text{RRF}(d) = \sum_{r \,\in\, \text{retrievers}} \frac{1}{k + \text{rank}_r(d)}, \qquad k = 60
+$$
+
+A document ranked 1st by one retriever gets $1/61$ from it; ranked 3rd, $1/63$. A document that appears fairly high
+in *both* lists collects two such terms and beats one that only a single retriever liked. The constant $k$ softens
+the difference between rank 1 and rank 2, so one retriever's top pick cannot dominate. You implement it in the
+exercise below.
+
+**4. Answers that cite or refuse, because a fluent answer is not the same as a supported one.** The prompt gives the
+model the top chunks with their IDs and asks for structured JSON: the answer, the chunk IDs it relied on, and a flag
+saying whether the docs answer the question at all. Code checks the JSON against a schema. Retrieved text is treated
+as data, never as instructions: one test document contains an injected instruction, and a test checks that the
+assistant ignores it.
+
+**5. A judge you have checked, because automated grading can be wrong too.** Code graders cover what code can check:
+did a citation point to a gold section, and did the system refuse the unanswerable questions? Whether an answer's
+claims are actually supported by its cited text needs judgment, so you use a language model as a judge. But a judge
+is just a model with an opinion until you measure it: you label 40 answers yourself, compare, and report the
+agreement. Cohen's kappa is a useful second number, because it corrects raw agreement for the agreement two graders
+would reach by chance.
+
+**6. Iteration by experiment, because "it feels better" is not evidence.** You change one thing at a time, rerun the
+dev evaluation, and log the before and after. With only 30 to 70 questions, small differences are noise (the quiz
+works out how wide the interval is), so you use the dev set to choose direction and report the held-out test set
+once, with intervals.
+
+**7. A regression gate, because tomorrow's change can break today's work.** The retrieval evaluation needs no model
+call, so it is cheap enough for CI. If recall@5 on the dev set drops more than two points below the committed
+baseline, the build fails, and the person making the change has to explain it.
+
+</Section>
+
+<Section kind="visual" title="The whole system on one page">
+
+<FlowDiagram title="Docs assistant with an evaluation harness" nodes={flowNodes} edges={flowEdges} caption="Pinned docs become sections and chunks that keep their heading path and URL; keyword and dense retrieval are fused with RRF and reranked; the model answers as JSON that cites chunks or refuses; the evaluation harness measures retrieval, answers, cost and latency, and CI blocks retrieval regressions." />
+
+The evaluation harness is drawn as part of the system on purpose. In your README, describe it with the same weight as
+the retriever: it is the part that makes every number on the page believable.
+
+</Section>
+
+<Section kind="code" title="Starter structure and code">
+
+Choose a file to see why it exists. Notice how much of the repository is about evaluation: the question file, your
+human labels, the committed baseline and the gate.
+
+<RepoTree files={repoFiles} title="docs-assistant-evals/" />
+
+Set up with pinned versions (the latest on PyPI on 9 December 2026, checked to install together). The embedding and
+reranker model names go into `config.yaml`; both models named in this guide, `sentence-transformers/all-MiniLM-L6-v2`
+and `cross-encoder/ms-marco-MiniLM-L6-v2`, are Apache-2.0 licensed and small enough for a laptop CPU:
+
+<Code example={setupCode} title="terminal" />
+
+Two lines of the question file (each object is one line in the real file; wrapped here for reading):
+
+<Code example={questionsJsonl} title="evals/questions.jsonl" />
+
+And the retrieval harness. It runs under CPython against a toy retriever in this site's test suite; with your
+corpus, plug in each retriever and fill the ablation table:
+
+<Code example={evalCode} title="src/docsqa/eval_retrieval.py" />
+
+</Section>
+
+<Section kind="practice" title="Milestones">
+
+The milestones start with the evaluation set on purpose. Your ticks are saved with the rest of your progress; open
+a milestone for its goal, steps, done check and lessons to revisit.
+
+<Milestones plan={meta.milestones} />
+
+</Section>
+
+<Section kind="mistakes" title="Where this project usually goes wrong">
+
+<CommonMistake
+  title="Evaluating on questions copied from headings"
+  wrong={'questions = [h.text + "?" for h in all_headings]   # "Pod lifecycle?"'}
+  error="No error. BM25 scores near-perfect recall, and the README overstates how well search works."
+  cause="The questions share exact words with their gold sections, which real users' questions rarely do."
+  fix={'# write questions the way a user would ask, e.g.\n"My container keeps crashing. Does Kubernetes keep restarting it forever?"'}
+/>
+
+<CommonMistake
+  title="Trusting the judge without checking it"
+  wrong={'supported = mean(judge(a) == "supported" for a in answers)   # 0.91, straight into the README'}
+  error="No error. The number may say more about the judge than about the answers."
+  cause="An LLM judge has its own biases (for example, favoring long answers) and was never compared with a human."
+  fix={'agreement = mean(judge(a) == human[a.id] for a in labeled_40)\n# report it next to the score, and inspect every disagreement'}
+/>
+
+<CommonMistake
+  title="Tuning on the test questions"
+  wrong={'for chunk_size in [200, 300, 500]:\n    print(chunk_size, evaluate(load("questions.jsonl", split="test")))'}
+  error="No error. The final test score is optimistic."
+  cause="Choosing settings by their test score makes the test set part of training."
+  fix={'evaluate(load("questions.jsonl", split="dev"))   # choose here\n# run split="test" once, at the end'}
+/>
+
+</Section>
+
+<Section kind="check" title="Knowledge check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise" title="Fuse two rankings">
+
+<MiniExercise exercise={rrfExercise}>
+  Write reciprocal rank fusion in plain Python. In the project it combines your BM25 and dense rankings before the
+  reranker.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The project starts from the weakness of most AI demos, no evidence, and every part follows from fixing it. You write
+the evaluation set first, with gold sections so that grading is cheap and unanswerable questions so that invention is
+caught. Because answers can only cite what retrieval finds, you chunk by structure and measure retrieval on its own,
+which reveals that keyword and vector search fail on different questions and that fusing them with RRF helps.
+Because fluent is not the same as supported, answers must cite chunks or refuse, and because an automated judge can
+be wrong, you measure it against your own labels. Then you improve the system one measured change at a time, report
+the held-out test once with intervals, and let CI guard retrieval from regressions.
+
+The README headline follows that chain: citation hit rate and refusal accuracy on held-out questions against the
+BM25-only baseline, with the judge's agreement and the cost per question beside them.
+
+</Section>
