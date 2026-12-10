@@ -14,6 +14,7 @@ import { nlpQuestions } from './questions/nlp';
 import { pythonQuestions } from './questions/python';
 import { sqlQuestions } from './questions/sql';
 import { statsQuestions } from './questions/stats';
+import { causalQuestions } from './questions/causal';
 import { rlQuestions } from './questions/rl';
 
 export { getScreen, screens } from './screens';
@@ -111,6 +112,12 @@ export const roles: RoleInfo[] = [
     loop: 'Asked in RL research engineer, recommender and LLM post-training loops: RL fundamentals, implementing an algorithm from scratch (DQN, PPO, GAE), off-policy evaluation, RLHF and DPO, and an applied design round.',
   },
   {
+    id: 'causal',
+    chip: 'Causal',
+    title: 'Causal inference',
+    loop: 'Asked in product data science, experimentation, marketing science and ML engineer loops: "is this correlation causal?", choosing controls, a "we cannot run an A/B test" design (DiD, IV, RDD), uplift targeting, and a measurement design round.',
+  },
+  {
     id: 'behavioral',
     chip: 'Behavioral',
     title: 'Behavioral round',
@@ -134,6 +141,7 @@ export const questions: InterviewQuestion[] = [
   ...nlpQuestions,
   ...cloudQuestions,
   ...rlQuestions,
+  ...causalQuestions,
   ...behavioralQuestions,
 ];
 
