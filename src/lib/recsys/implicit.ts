@@ -79,9 +79,9 @@ export function trainBpr(log: StoreLog, train: readonly Interaction[], p: BprPar
   for (let e = 0; e < p.epochs; e++) {
     for (let n = 0; n < train.length; n++) {
       const x = train[Math.floor(rand() * train.length)]!;
-      let j = 0;
-      do j = p.sampler === 'uniform' ? Math.floor(rand() * log.items) : drawFrom(cdf, rand());
-      while (seen[x.user]!.has(j));
+      const draw = () => (p.sampler === 'uniform' ? Math.floor(rand() * log.items) : drawFrom(cdf, rand()));
+      let j = draw();
+      while (seen[x.user]!.has(j)) j = draw();
       bprStep(model, x.user, x.item, j, p.lr, p.reg);
     }
     curve.push(evaluate(model));
