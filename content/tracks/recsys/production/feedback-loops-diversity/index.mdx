@@ -1,0 +1,225 @@
+import { ipsPy, loop, loopCode, mmr, mmrCode } from './code';
+import { mmrExercise, questions } from './quiz';
+
+<Section kind="intuition" title="A shop that only restocks what sold">
+
+A small bookshop has room for five books in the window. Each week it puts the five best sellers there. Books in the
+window sell more, because people see them, so next week they are best sellers again. A wonderful new novel that started
+on a back shelf never sells enough to reach the window, so it never gets the chance to sell well. After a few months the
+window shows the same five books every week, and the shop's sales data "proves" they are the only books people want.
+
+That is a <Term id="feedback-loop">feedback loop</Term>, and every recommender that learns from its own logs is in one.
+The model decides what is shown; what is shown decides what gets clicked; the clicks become tomorrow's training data. Lesson 8
+warned that logs only contain reactions to the old system, lesson 10 corrected for the position an item was shown in, and
+lesson 12 explored to give one new item a chance. This lesson looks at the loop as a whole: how it concentrates exposure,
+how to measure that, and three ways to push back: **explore**, **diversify** the list, and **correct the evaluation** for
+what the old system chose to show.
+
+</Section>
+
+<Section kind="technical" title="How the loop narrows, and three ways to widen it">
+
+### The mechanism, step by step
+
+1. The system estimates each item's appeal from past clicks.
+2. It shows the items with the best estimates, mostly in the top slots.
+3. Shown items collect clicks, partly because they are good and partly because they are shown, and shown high
+   (<Term id="rank-position-bias">position bias</Term>).
+4. Items not shown collect nothing, so their estimates stay where early noise left them.
+5. Back to step 1, with data that is even more about the shown items.
+
+Two things follow. Exposure concentrates on whatever won early, which is
+<Term id="popularity-bias">popularity bias</Term> created by the system itself, on top of the natural popularity of hits.
+And the system's own data hides the problem: by its logs, the items it shows really are the ones people click.
+Simulations such as Chaney, Stewart and Engelhardt (2018) show the result: users' recommendations become more alike, and
+less useful than the model's offline numbers suggest. At the level of one person, the same narrowing is called a
+<Term id="filter-bubble">filter bubble</Term>; how strong that effect is on real platforms is debated, but the mechanism
+is the one above.
+
+### Measuring concentration
+
+A simple measure is the <Term id="gini-coefficient">Gini coefficient</Term> of exposure: how unequally impressions are
+spread over the catalog. 0 means every item is shown equally often; values near 1 mean a few items get nearly everything.
+Alongside it, track the share of slots that go to the items that are **truly** best (possible only in a simulation, where
+we know the truth), the click rate, and in real systems the
+<Term id="catalog-coverage">catalog coverage</Term> from lesson 8.
+
+### Fix 1: explore
+
+The most direct fix is lesson 12's: give a small share of slots to items the system is unsure about. Random exploration
+is the simplest version, Thompson sampling a smarter one. Exploration does two jobs. It lets buried items prove
+themselves, and it keeps the logs informative: data where every item had some chance of being shown is data from which
+future models can be trained and evaluated fairly (Fix 3 depends on it).
+
+### Fix 2: diversify the list
+
+Even without a loop, a ranked list can be narrow. A ranking model scores each item **alone**, so if the four best scores
+belong to four near-identical action thrillers, the list is four action thrillers. The second one adds much less than its
+score says, because the person already has the first. Re-ranking for variety fixes this after the ranker has scored the
+candidates.
+
+<Term id="maximal-marginal-relevance">Maximal marginal relevance (MMR)</Term> builds the final list one item at a time.
+At each step it picks the candidate with the highest
+
+$$
+\text{MMR}(i) = \lambda \cdot \text{relevance}(i) - (1 - \lambda) \cdot \max_{j \in \text{chosen}} \text{sim}(i, j)
+$$
+
+The first part rewards a good item; the second part penalizes an item for being similar to anything already in the list.
+λ = 1 is plain ranking; smaller λ trades relevance for variety. A worked step: with λ = 0.7, after Orbit Nine, Robot Dawn
+and Iron Harbor are chosen, Midnight Chase (relevance 0.78, the same genres as Iron Harbor, so similarity 1) scores
+$0.7 \cdot 0.78 - 0.3 \cdot 1 = 0.246$, while Deep Time (relevance 0.75, at most a third of its genres shared) scores
+$0.7 \cdot 0.75 - 0.3 \cdot \tfrac{1}{3} = 0.425$. Deep Time takes the slot.
+
+The list's variety can be measured with <Term id="intra-list-diversity">intra-list diversity</Term> (lesson 8): the
+average dissimilarity over all pairs in the list.
+
+### Fix 3: correct the evaluation for what was shown
+
+Offline evaluation on logged data inherits the loop: the log is full of the old system's choices. **Off-policy
+evaluation** asks: how would a **new** policy have done, if we had used it instead? The standard tool is
+<Term id="inverse-propensity-scoring">inverse propensity scoring (IPS)</Term>, the same idea as reweighting a survey sample.
+
+1. When serving, log the **propensity**: the probability the old policy had of showing the item it showed.
+2. For each logged row, compute a weight: (probability the new policy would show this item) / (propensity).
+3. The new policy's estimated click rate is the average of weight × click over all rows.
+
+Why it works: rows the old policy rarely produced, but the new policy would produce often, are under-represented in the
+log, so each one counts for more. Rows the new policy would never produce count for nothing. On average this gives the new
+policy's true click rate, with two conditions: the propensities must be logged, and the old policy must have given every
+item the new one might show some chance (**support**), which is the second job of exploration.
+
+The price is **variance**: a row with propensity 0.01 gets weight 100, so a few rows can swing the estimate. Practitioners
+clip large weights or divide by the sum of the weights (self-normalized IPS), accepting a little bias for much less
+noise. The same reweighting corrects **position bias** in training: a click at a slot that is examined only 30% of the
+time is weighted by 1/0.3, as Joachims and colleagues (2017) showed for learning to rank.
+
+</Section>
+
+<Section kind="visual" title="Try it: re-rank a list for variety">
+
+A sci-fi fan's relevance scores for the movie club's 10 films (fixed here), and genre overlap as the similarity.
+
+<Experiment def={mmr} title="MMR re-ranking explorer">
+  <RecsysMmr />
+  <Readout title="The final list" />
+  <Code example={mmrCode} title="rerank.py" />
+</Experiment>
+
+Things to try:
+
+- **λ = 1** (relevance only): Orbit Nine, Robot Dawn, Iron Harbor, Midnight Chase, Deep Time. Average relevance 0.816,
+  5 genres, intra-list diversity 0.733. Iron Harbor and Midnight Chase are both action thrillers.
+- **λ = 0.7** (the default): Midnight Chase is replaced by Pixel Pets. Relevance drops only to 0.800, genres rise to 7
+  and diversity to 0.792. Removing a near-duplicate costs almost nothing.
+- **λ = 0.3**: Orbit Nine, Kitchen Wars, Quiet River, Iron Harbor, Deep Time. Diversity reaches 0.933, but average
+  relevance falls to 0.640: Kitchen Wars (0.4) is variety for its own sake.
+- **λ = 0**: only dissimilarity counts after the first pick, and relevance falls to 0.650. Somewhere between 0.5 and 0.85
+  is usually the useful range; online tests decide where.
+
+</Section>
+
+<Section kind="visual" title="Try it: break the feedback loop">
+
+30 items with different true appeal. Each round, 100 users each see 5 items: the top 5 by estimated click rate, except
+that each slot is a random item with the exploration probability. Clicks depend on true appeal and the slot. Estimates
+start from 20 warm-up views per item.
+
+<Experiment def={loop} title="Feedback-loop explorer">
+  <RecsysLoop />
+  <Readout title="After the last round" />
+  <Code example={loopCode} title="loop.py" />
+</Experiment>
+
+Things to try:
+
+- **No exploration, seed 1**: 80% of slots go to the truly best 5 items, so one of the five is locked out. It is the
+  fifth-best item (true appeal 12.6%): its 20 warm-up views happened to look poor, so it was never shown, and it ends with
+  120 impressions while the top items have 4,020 each. Exposure Gini is 0.78.
+- **Exploration 5%, seed 1**: the best-5 share rises to 96.3%. The random slots give the buried item enough views to
+  climb into the top 5.
+- **More exploration** (20%, then 50%): the best-5 share falls (81.9%, then 55.3%) and the click rate drops (11.8% with
+  none, 10.3% at 20%, 7.8% at 50%), because the random slots themselves are mostly weak items. The Gini falls from 0.78 to
+  0.65 and 0.42. Exploration is a dose, not a switch.
+- **Seeds 1 to 5 without exploration**: the best-5 share is 80%, 90%, 40%, 80% and 80%. Seed 3 locks out three of the
+  five best. Which items win depends on early luck, which is the clearest sign of a feedback loop. With 5% exploration the
+  seeds give 96%, 80%, 76%, 79% and 64%: better on average in this small simulation, but not on every seed, because 40
+  rounds of 5% is still little exploration.
+
+</Section>
+
+<Section kind="code" title="Evaluating a new policy from old logs">
+
+A log of 20,000 recommendations made by an old policy that shows Orbit to 80% of everyone, and each other film to 5%.
+We want to know how a new, personalized policy (Lyon for romance fans, Orbit for sci-fi fans) would do, without launching
+it.
+
+<PythonRunner example={ipsPy} title="ips.py" />
+
+The true click rate of the new policy is 0.130. The naive number, the old policy's own click rate (0.070), answers the
+wrong question. **Replay**, averaging clicks over the 8,520 rows where the old policy happened to show what the new one
+would, gives 0.116: biased low, because those rows are mostly sci-fi fans being shown Orbit (80% propensity), while romance
+fans being shown Lyon (5% propensity) are rare. **IPS** gives 0.123, within one standard error (0.008) of the truth,
+because each romance-fan row with Lyon carries weight 20. That weight of 20 is also why the standard error is not tiny.
+
+</Section>
+
+<Section kind="mistakes" title="Feedback-loop mistakes">
+
+<CommonMistake
+  title="Retraining on the system's own clicks with no exploration"
+  wrong={'nightly: model = train(logs_from_this_model)   # forever'}
+  error="(no error) exposure concentrates on early winners, and the logs confirm the model's past choices"
+  cause="Items the model does not show produce no data, so their estimates never improve."
+  fix="Reserve a small, measured share of traffic for exploration, and log propensities so the data stays usable."
+/>
+
+<CommonMistake
+  title="Not logging propensities"
+  wrong={'log.write(user, item, clicked)   # how likely was this item to be shown?'}
+  error="(no error) later, no new policy can be evaluated or trained without bias from these logs"
+  cause="IPS and similar corrections need the probability each shown item had of being shown."
+  fix="Log the propensity (and the slot) for every impression at serving time."
+/>
+
+<CommonMistake
+  title="Diversifying with random items"
+  wrong={'final = top4 + [random.choice(catalog)]   # "for diversity"'}
+  error="(no error) variety goes up, and so do irrelevant recommendations"
+  cause="Diversity should come from relevant alternatives, not from noise."
+  fix="Re-rank the candidates with MMR (or a similar method) so every item is still a reasonable pick, and tune λ online."
+/>
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={mmrExercise}>
+  Write MMR re-ranking: relevance minus redundancy, one pick at a time.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain: a recommender trains on the clicks its own recommendations produced, so what it shows decides what it learns:
+a **feedback loop**. Items that look bad early are never shown and never get the chance to prove otherwise, exposure
+concentrates (**Gini** 0.78 in the simulation), and the logs make the narrow choice look right. Three fixes push back.
+**Exploration** gives every item some chance and keeps the data informative (5% lifted the best items' share from 80% to
+96% on seed 1, though less reliably on others). **Diversity re-ranking** with **MMR** penalizes items similar to ones
+already chosen, removing near-duplicates at little cost in relevance. **Inverse propensity scoring** reweights old logs so
+they can evaluate a new policy (0.123 against a true 0.130, where replay said 0.116), as long as propensities were logged
+and the old policy gave every item some chance.
+
+That completes the toolkit: data and baselines, similarity, factorization, honest evaluation, retrieval, ranking,
+sequences, cold start and the loop around it all. The capstone puts them together into one working recommender.
+
+Next: [Capstone: a movie-night recommender](#/learn/recsys/capstone/movie-night-recommender).
+
+</Section>

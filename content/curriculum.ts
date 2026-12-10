@@ -1153,7 +1153,7 @@ export const tracks: Track[] = [
         level: 'advanced',
         lessons: [
           { id: 'recsys/production/cold-start-bandits', status: 'written' },
-          { id: 'recsys/production/feedback-loops-diversity', status: 'outline' },
+          { id: 'recsys/production/feedback-loops-diversity', status: 'written' },
         ],
       },
       {
