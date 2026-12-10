@@ -248,10 +248,10 @@ export function CausalCapstoneView() {
         <Plot
           label="Interval plot of the estimate and the placebo checks"
           xDomain={[-2.5, 8]}
-          yDomain={[0, 4]}
+          yDomain={[ROW_BASE, ROW_BASE + 4]}
           xLabel="effect on active days"
           height={200}
-          format={(v) => String(Number(v.toPrecision(3)))}
+          format={(v) => (v >= ROW_BASE - 1 ? '' : String(Number(v.toPrecision(3))))}
         >
           {(x, y) => (
             <>
@@ -264,13 +264,13 @@ export function CausalCapstoneView() {
                 tone="accent"
                 anchor="start"
               />
-              <Row label="Effect on active days" e={r.main} x={x} y={y} at={3} tone="ok" />
+              <Row label="Effect on active days" e={r.main} x={x} y={y} at={ROW_BASE + 3} tone="ok" />
               <Row
                 label="Placebo: days before launch"
                 e={r.placeboOutcome}
                 x={x}
                 y={y}
-                at={2}
+                at={ROW_BASE + 2}
                 tone={ok0(r.placeboOutcome) ? 'ok' : 'err'}
               />
               <Row
@@ -278,7 +278,7 @@ export function CausalCapstoneView() {
                 e={r.placeboTreatment}
                 x={x}
                 y={y}
-                at={1}
+                at={ROW_BASE + 1}
                 tone={ok0(r.placeboTreatment) ? 'ok' : 'err'}
               />
             </>

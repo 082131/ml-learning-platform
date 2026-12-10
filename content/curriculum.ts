@@ -1151,7 +1151,7 @@ export const tracks: Track[] = [
         title: 'Capstone',
         level: 'advanced',
         project: 'causal/capstone/causal-analysis',
-        lessons: [{ id: 'causal/capstone/causal-analysis', status: 'outline' }],
+        lessons: [{ id: 'causal/capstone/causal-analysis', status: 'written' }],
       },
     ],
   },
