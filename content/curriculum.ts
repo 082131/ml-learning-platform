@@ -1134,7 +1134,7 @@ export const tracks: Track[] = [
         level: 'intermediate',
         lessons: [
           { id: 'recsys/evaluation/ranking-metrics', status: 'written' },
-          { id: 'recsys/evaluation/offline-online', status: 'outline' },
+          { id: 'recsys/evaluation/offline-online', status: 'written' },
         ],
       },
       {
