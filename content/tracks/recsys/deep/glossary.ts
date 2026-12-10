@@ -84,4 +84,37 @@ export default [
     introducedIn: 'recsys/deep/ranking-models',
     aliases: ['AUC'],
   },
+  {
+    id: 'sequential-recommendation',
+    term: 'Sequential recommendation',
+    short: 'Recommending the next item from the order of a person’s recent actions, not just the set of things they interacted with. “What comes next?” instead of “what do they like?”.',
+    introducedIn: 'recsys/deep/sequential-recommendation',
+    aliases: ['next-item prediction'],
+  },
+  {
+    id: 'session-based-recommendation',
+    term: 'Session-based recommendation',
+    short: 'Sequential recommendation using only the current session (one visit, one basket), often for anonymous users with no history at all.',
+    introducedIn: 'recsys/deep/sequential-recommendation',
+  },
+  {
+    id: 'markov-chain-recommender',
+    term: 'Markov chain recommender',
+    short: 'A next-item model that looks only at the most recent item and suggests what most often came right after it in past sessions: a table of transition counts.',
+    introducedIn: 'recsys/deep/sequential-recommendation',
+  },
+  {
+    id: 'session-knn',
+    term: 'Session kNN',
+    short: 'A session-based recommender that finds past sessions sharing the most items with the current one and lets them vote for their other items. Simple, and a strong baseline against neural models.',
+    introducedIn: 'recsys/deep/sequential-recommendation',
+  },
+  {
+    id: 'sasrec',
+    term: 'SASRec (self-attentive sequential recommendation)',
+    short: 'A transformer-style next-item model: each position of the history attends to the earlier positions, so the model learns which past items matter for predicting the next one.',
+    long: 'A causal mask stops a position from looking at later items, and position embeddings tell it the order. BERT4Rec is a variant trained to fill in masked items using both directions.',
+    introducedIn: 'recsys/deep/sequential-recommendation',
+    aliases: ['self-attentive sequential recommendation'],
+  },
 ] satisfies GlossaryTerm[];
