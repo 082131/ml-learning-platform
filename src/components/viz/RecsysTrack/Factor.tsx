@@ -103,7 +103,7 @@ export function RecsysBpr() {
   return (
     <LineChart
       title="Recall@10 on each user’s hidden last item, per epoch"
-      badge={<Badge tone="simulated">Simulated store · trained in your browser</Badge>}
+      badge={<Badge tone="simulated">Simulated store</Badge>}
       xLabel="epoch"
       yLabel="recall@10"
       yDomain={[0, 0.6]}
@@ -125,7 +125,7 @@ export function RecsysTower() {
     <div className={s.stack}>
       <LineChart
         title="Two-tower recall@10 per epoch"
-        badge={<Badge tone="simulated">Simulated store · trained in your browser</Badge>}
+        badge={<Badge tone="simulated">Simulated store</Badge>}
         xLabel="epoch"
         yLabel="recall@10"
         yDomain={[0, 0.6]}

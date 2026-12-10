@@ -70,7 +70,7 @@ export function RecsysPipeline() {
   return (
     <VizFrame
       title="Scorecard"
-      badge={<Badge tone="simulated">Simulated store · computed in your browser</Badge>}
+      badge={<Badge tone="simulated">Simulated store</Badge>}
       caption={`${state.model}, ${state.splitKind} split, MMR λ = ${state.lambda.toFixed(2)}: recall@10 ${r.recall.toFixed(3)}, NDCG@10 ${r.ndcg.toFixed(3)}, coverage ${(r.coverage * 100).toFixed(0)}%, diversity ${r.diversity.toFixed(3)}.`}
       table={<VizTable caption="Scorecard" columns={['metric', 'value']} rows={[['recall@10', r.recall.toFixed(3)], ['NDCG@10', r.ndcg.toFixed(3)], ['coverage', r.coverage.toFixed(3)], ['intra-list diversity', r.diversity.toFixed(3)]]} />}
     >

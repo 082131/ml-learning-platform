@@ -150,7 +150,7 @@ export const layout: CodeExample = {
 export const brief: ProjectBrief = {
   goal: 'Build a movie recommender on real ratings, evaluate it honestly against strong baselines, re-rank its lists for variety, and extend it to pick a film for a group, then write up what each choice gained and cost.',
   dataset:
-    'MovieLens 100K from GroupLens (https://grouplens.org/datasets/movielens/100k/): 100,000 ratings from 1 to 5 stars by 943 users on 1,682 films, each user with at least 20 ratings, with timestamps and genres. Use it under its research licence; cite it as Harper and Konstan (2015).',
+    'MovieLens 100K from GroupLens (download page linked under References): 100,000 ratings from 1 to 5 stars by 943 users on 1,682 films, each user with at least 20 ratings, with timestamps and genres. Use it under its research licence; cite it as Harper and Konstan (2015).',
   milestones: [
     'Data and split: load u.data and u.item, treat ratings of 4 and 5 as positives, and split by time (train before a cut-off date, test after). Report how many users have test positives, and add a test that no training row is from after the cut-off.',
     'Baselines: popularity and the damped-mean bias baseline. Report recall@10 and NDCG@10 over full-catalog ranking (no sampled negatives), with a standard error.',

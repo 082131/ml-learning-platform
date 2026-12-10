@@ -77,8 +77,8 @@ because popular items are what most people interacted with. Three checks catch i
 - **<Term id="intra-list-diversity">Intra-list diversity</Term>**: are the items within one list different from each
   other? Ten action films in a row are a narrow shelf even if each is a good guess.
 - **<Term id="novelty">Novelty</Term>**: are the items likely to be new to the person? A common measure is
-  $-\log_2(\text{share of users who interacted with the item})$: an item half the users know scores 1 bit, one in a
-  thousand scores about 10 bits.
+  $-\log_2(p)$, where $p$ is the share of users who interacted with the item: an item half the users know
+  scores 1 bit, one in a thousand scores about 10 bits.
 
 None of these is a goal on its own: a random recommender has perfect coverage and is useless. They are **guardrails**
 next to the accuracy metric. When a model gains a little accuracy and loses a lot of coverage, it is probably leaning on
