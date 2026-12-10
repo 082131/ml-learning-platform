@@ -1133,7 +1133,7 @@ export const tracks: Track[] = [
         level: 'advanced',
         lessons: [
           { id: 'causal/quasi/difference-in-differences', status: 'written' },
-          { id: 'causal/quasi/instrumental-variables', status: 'outline' },
+          { id: 'causal/quasi/instrumental-variables', status: 'written' },
           { id: 'causal/quasi/regression-discontinuity', status: 'outline' },
         ],
       },
