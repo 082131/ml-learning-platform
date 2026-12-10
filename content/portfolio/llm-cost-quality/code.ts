@@ -7,22 +7,64 @@ import type { RepoFile } from '@/lib/portfolio/types';
 import type { FlowEdge, FlowNode } from '@/lib/viz/flow';
 
 export const repoFiles: RepoFile[] = [
-  { path: 'README.md', why: 'The recommendation and its headline numbers in the summary, the comparison table, how to reproduce each approach, licenses and limitations.' },
-  { path: 'DECISION.md', why: 'The memo: workload, the Pareto plot, which system to ship and why, what would change the answer, risks.' },
-  { path: 'RESULTS.md', why: 'Every row A to D with test accuracy and intervals, latency, throughput, memory and cost; the LoRA ablation; per-intent errors.' },
-  { path: 'DECISIONS.md', why: 'Workload and success rule, the budget and stop rule, the base model revision, prompt version, quantization method.' },
-  { path: 'Makefile', why: '`data`, `baseline`, `prompt-eval`, `train`, `quantize`, `serve`, `loadtest`, `report`.' },
+  {
+    path: 'README.md',
+    why: 'The recommendation and its headline numbers in the summary, the comparison table, how to reproduce each approach, licenses and limitations.',
+  },
+  {
+    path: 'DECISION.md',
+    why: 'The memo: workload, the Pareto plot, which system to ship and why, what would change the answer, risks.',
+  },
+  {
+    path: 'RESULTS.md',
+    why: 'Every row A to D with test accuracy and intervals, latency, throughput, memory and cost; the LoRA ablation; per-intent errors.',
+  },
+  {
+    path: 'DECISIONS.md',
+    why: 'Workload and success rule, the budget and stop rule, the base model revision, prompt version, quantization method.',
+  },
+  {
+    path: 'Makefile',
+    why: '`data`, `baseline`, `prompt-eval`, `train`, `quantize`, `serve`, `loadtest`, `report`.',
+  },
   { path: 'envs/train.txt', why: 'Frozen training environment (transformers, PEFT, TRL, datasets).' },
-  { path: 'envs/serve.txt', why: 'Frozen serving environment. vLLM pins its own torch and transformers versions, so it lives in a separate virtual environment from training.' },
+  {
+    path: 'envs/serve.txt',
+    why: 'Frozen serving environment. vLLM pins its own torch and transformers versions, so it lives in a separate virtual environment from training.',
+  },
   { path: 'data/', why: 'Ignored by git. BANKING77 files and your validation split IDs.' },
-  { path: 'splits/val_ids.txt', why: 'The validation messages carved out of the training data, committed so every approach tunes on the same rows.' },
-  { path: 'src/baseline.py', why: 'Approach A: TF-IDF and logistic regression, with its own CPU latency measurement.' },
-  { path: 'src/prompting.py', why: 'Approach B: the prompt template with the 77 labels, output constraint, parser and retry.' },
-  { path: 'src/train_lora.py', why: 'Approach C: chat formatting, assistant-only loss, LoRA config, early stopping on validation accuracy.' },
-  { path: 'src/quantize.py', why: 'Approach D: 4-bit quantization of the merged model and a size and accuracy check.' },
-  { path: 'src/loadtest.py', why: 'One script for every approach: request rate steps, p50 and p95 latency, throughput, errors.' },
-  { path: 'src/cost.py', why: 'Turns measured throughput and the hourly price into cost per 1,000 requests, and draws the Pareto plot.' },
-  { path: 'tests/test_labels.py', why: 'The parser maps every valid label and rejects anything else; the label list matches the dataset’s 77 intents.' },
+  {
+    path: 'splits/val_ids.txt',
+    why: 'The validation messages carved out of the training data, committed so every approach tunes on the same rows.',
+  },
+  {
+    path: 'src/baseline.py',
+    why: 'Approach A: TF-IDF and logistic regression, with its own CPU latency measurement.',
+  },
+  {
+    path: 'src/prompting.py',
+    why: 'Approach B: the prompt template with the 77 labels, output constraint, parser and retry.',
+  },
+  {
+    path: 'src/train_lora.py',
+    why: 'Approach C: chat formatting, assistant-only loss, LoRA config, early stopping on validation accuracy.',
+  },
+  {
+    path: 'src/quantize.py',
+    why: 'Approach D: 4-bit quantization of the merged model and a size and accuracy check.',
+  },
+  {
+    path: 'src/loadtest.py',
+    why: 'One script for every approach: request rate steps, p50 and p95 latency, throughput, errors.',
+  },
+  {
+    path: 'src/cost.py',
+    why: 'Turns measured throughput and the hourly price into cost per 1,000 requests, and draws the Pareto plot.',
+  },
+  {
+    path: 'tests/test_labels.py',
+    why: 'The parser maps every valid label and rejects anything else; the label list matches the dataset’s 77 intents.',
+  },
   { path: 'tests/test_cost.py', why: 'Hand-worked cases for the cost formula and the Pareto frontier.' },
 ];
 

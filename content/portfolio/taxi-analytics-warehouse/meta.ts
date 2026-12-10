@@ -12,7 +12,11 @@ export default {
   signal:
     'You can turn messy public files into modeled, tested tables with a clear grain, keep them fresh without double counting, and answer a business question with numbers you can defend.',
   beyond: {
-    capstones: ['data/capstone/ml-ready-pipeline', 'sql/capstone/weekly-report', 'stats/capstone/experiment-report'],
+    capstones: [
+      'data/capstone/ml-ready-pipeline',
+      'sql/capstone/weekly-report',
+      'stats/capstone/experiment-report',
+    ],
     adds: 'Real files that change schema over time, a dimensional model in dbt with tests and documentation, monthly idempotent loads on a schedule, and an observational before-and-after analysis with a comparison group instead of a randomized experiment.',
   },
   dataset: {
@@ -22,16 +26,28 @@ export default {
     note: 'One Parquet file per month, published with about a two-month delay; each yellow taxi month has a few million trips. TLC says it makes no guarantee about accuracy, which is part of what your tests are for.',
   },
   skills: [
-    { lesson: 'data/python-sql/formats-sql-intro', uses: 'Parquet versus CSV and why columnar files are fast' },
-    { lesson: 'data/storage/warehouse-lake-lakehouse', uses: 'a warehouse on local files, partition pruning by month' },
+    {
+      lesson: 'data/python-sql/formats-sql-intro',
+      uses: 'Parquet versus CSV and why columnar files are fast',
+    },
+    {
+      lesson: 'data/storage/warehouse-lake-lakehouse',
+      uses: 'a warehouse on local files, partition pruning by month',
+    },
     { lesson: 'data/ingestion/apis-formats', uses: 'downloading monthly files with retries and checksums' },
     { lesson: 'data/orchestration/dags-retries', uses: 'the monthly refresh as a small DAG' },
-    { lesson: 'automation/scheduling/rerun-safe-jobs', uses: 'loads that can run twice without double counting' },
+    {
+      lesson: 'automation/scheduling/rerun-safe-jobs',
+      uses: 'loads that can run twice without double counting',
+    },
     { lesson: 'data/quality/observability-testing', uses: 'dbt tests, row-count checks and freshness' },
     { lesson: 'sql/joins/fanout-semi-anti', uses: 'joins to the zone table that must not duplicate trips' },
     { lesson: 'sql/windows/frames-lag-lead', uses: 'year-over-year comparisons with window functions' },
     { lesson: 'sql/analytics/funnels-cohorts', uses: 'metrics defined once in a mart' },
-    { lesson: 'stats/experiments/ab-test-analysis', uses: 'why a before-and-after comparison is not an experiment' },
+    {
+      lesson: 'stats/experiments/ab-test-analysis',
+      uses: 'why a before-and-after comparison is not an experiment',
+    },
     { lesson: 'stats/inference/confidence-intervals', uses: 'intervals on weekly differences' },
     { lesson: 'git/docs/docs-sites', uses: 'publishing the dbt docs site' },
   ],
@@ -57,7 +73,8 @@ export default {
         'Decide what to do with impossible rows (dropoff before pickup, negative fares, trips dated outside the file’s month) and count each kind per month in a small audit model.',
         'Write the rules and the counts into DECISIONS.md.',
       ],
-      doneWhen: '`dbt build --select staging` passes, and the audit model shows how many rows each rule removes per month.',
+      doneWhen:
+        '`dbt build --select staging` passes, and the audit model shows how many rows each rule removes per month.',
       lessons: ['data/etl/etl-vs-elt', 'data/quality/observability-testing'],
     },
     {
@@ -70,7 +87,11 @@ export default {
         'Add dbt tests: not null and unique keys, row counts that match staging, and a singular test that every trip’s zone exists in `dim_zones`.',
       ],
       doneWhen: 'Every model’s description in dbt states its grain, and `dbt build` runs all tests green.',
-      lessons: ['sql/joins/fanout-semi-anti', 'data/storage/warehouse-lake-lakehouse', 'sql/aggregation/group-by'],
+      lessons: [
+        'sql/joins/fanout-semi-anti',
+        'data/storage/warehouse-lake-lakehouse',
+        'sql/aggregation/group-by',
+      ],
     },
     {
       title: 'Refresh on a schedule',
@@ -81,8 +102,13 @@ export default {
         'Add a freshness check: fail if the newest `pickup_month` is more than three months old.',
         'Optional: make `fct_trips` incremental by month so a refresh only rebuilds the new month.',
       ],
-      doneWhen: 'A scheduled run has succeeded at least once, and rerunning the same month changes no row counts.',
-      lessons: ['data/orchestration/dags-retries', 'automation/scheduling/cron-schedules', 'automation/pipelines/schedules-backfills'],
+      doneWhen:
+        'A scheduled run has succeeded at least once, and rerunning the same month changes no row counts.',
+      lessons: [
+        'data/orchestration/dags-retries',
+        'automation/scheduling/cron-schedules',
+        'automation/pipelines/schedules-backfills',
+      ],
     },
     {
       title: 'Answer the question honestly',
@@ -93,8 +119,13 @@ export default {
         'Use trips that start outside the zone as a comparison group, and compute the difference between the two year-over-year changes (difference in differences).',
         'Add intervals, look for other events that could explain the change, and write what the numbers can and cannot show.',
       ],
-      doneWhen: 'ANALYSIS.md answers the question in one paragraph with a chart, an interval, and a limitations section.',
-      lessons: ['stats/experiments/ab-test-analysis', 'sql/windows/frames-lag-lead', 'stats/inference/confidence-intervals'],
+      doneWhen:
+        'ANALYSIS.md answers the question in one paragraph with a chart, an interval, and a limitations section.',
+      lessons: [
+        'stats/experiments/ab-test-analysis',
+        'sql/windows/frames-lag-lead',
+        'stats/inference/confidence-intervals',
+      ],
     },
     {
       title: 'Document and publish',
@@ -104,7 +135,8 @@ export default {
         'README: summary with the headline finding, the lineage diagram, how to refresh, data source and TLC credit, limitations.',
         'Check the README with the README checker on the guide page.',
       ],
-      doneWhen: 'The README links a live dbt docs site, and a fresh clone can run `make refresh` for one month.',
+      doneWhen:
+        'The README links a live dbt docs site, and a fresh clone can run `make refresh` for one month.',
       lessons: ['git/docs/docs-sites', 'git/docs/readmes-docstrings'],
     },
   ],

@@ -38,11 +38,7 @@ describe('portfolio content', () => {
 
   it('links only to lessons that exist', () => {
     const missing = projects.flatMap((p) =>
-      [
-        ...p.skills.map((s) => s.lesson),
-        ...p.beyond.capstones,
-        ...p.milestones.flatMap((m) => m.lessons),
-      ]
+      [...p.skills.map((s) => s.lesson), ...p.beyond.capstones, ...p.milestones.flatMap((m) => m.lessons)]
         .filter((id) => !(id in metas))
         .map((id) => `${p.id}: ${id}`),
     );
@@ -67,8 +63,14 @@ describe('portfolio content', () => {
     for (const [file, mod] of Object.entries(code)) {
       const files = mod.repoFiles as { path: string; why: string }[];
       expect(() => buildTree(files), file).not.toThrow();
-      expect(files.map((f) => f.path), file).toContain('README.md');
-      expect(files.every((f) => f.why.length > 30), file).toBe(true);
+      expect(
+        files.map((f) => f.path),
+        file,
+      ).toContain('README.md');
+      expect(
+        files.every((f) => f.why.length > 30),
+        file,
+      ).toBe(true);
     }
   });
 
@@ -80,9 +82,15 @@ describe('portfolio content', () => {
     const terms = new Set(glossary.map((g) => g.id));
     for (const [file, source] of Object.entries(mdx)) {
       const tags = [...source.matchAll(/<([A-Z]\w*)/g)].map((m) => m[1]!);
-      expect(tags.filter((t) => !(t in mdxComponents)), file).toEqual([]);
+      expect(
+        tags.filter((t) => !(t in mdxComponents)),
+        file,
+      ).toEqual([]);
       const used = [...source.matchAll(/<Term id="([^"]+)"/g)].map((m) => m[1]!);
-      expect(used.filter((t) => !terms.has(t)), file).toEqual([]);
+      expect(
+        used.filter((t) => !terms.has(t)),
+        file,
+      ).toEqual([]);
       expect(source.split(/\s+/).length, file).toBeGreaterThan(1500);
     }
   });
@@ -93,14 +101,19 @@ const exercises = Object.values(quiz)
   .filter((v): v is Exercise => isObject(v) && Array.isArray(v.hints) && typeof v.tests === 'string');
 const runnable = Object.values(code)
   .flatMap((m) => Object.values(m))
-  .filter((v): v is CodeExample => isObject(v) && v.run === 'pyodide' && typeof v.expectedOutput === 'string');
+  .filter(
+    (v): v is CodeExample => isObject(v) && v.run === 'pyodide' && typeof v.expectedOutput === 'string',
+  );
 
 const work = mkdtempSync(path.join(tmpdir(), 'mlp-portfolio-'));
 function cpython(source: string): { out: string; ok: boolean } {
   const file = path.join(work, 'run.py');
   writeFileSync(file, source);
   try {
-    return { out: execFileSync('python3', ['-I', file], { encoding: 'utf8', cwd: work, stdio: 'pipe' }), ok: true };
+    return {
+      out: execFileSync('python3', ['-I', file], { encoding: 'utf8', cwd: work, stdio: 'pipe' }),
+      ok: true,
+    };
   } catch (e) {
     return { out: String((e as { stderr?: string }).stderr ?? e), ok: false };
   }

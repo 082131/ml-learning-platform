@@ -8,7 +8,15 @@ export default {
     'Answer questions about the Kubernetes documentation with cited sources, and prove each improvement with an evaluation set you built and a judge you checked against your own labels.',
   level: 'advanced',
   weeks: 6,
-  stack: ['Python 3.13', 'sentence-transformers', 'rank-bm25', 'any chat model API or a local model', 'FastAPI', 'pytest', 'GitHub Actions'],
+  stack: [
+    'Python 3.13',
+    'sentence-transformers',
+    'rank-bm25',
+    'any chat model API or a local model',
+    'FastAPI',
+    'pytest',
+    'GitHub Actions',
+  ],
   signal:
     'You build LLM applications the way teams that ship them do: retrieval you can measure, answers that cite their sources or refuse, and every change justified by an evaluation rather than a demo.',
   beyond: {
@@ -28,7 +36,10 @@ export default {
     { lesson: 'nlp/classic/bag-of-words-tfidf', uses: 'why keyword search still wins on exact terms' },
     { lesson: 'ai/prompting/structured-outputs', uses: 'answers as JSON with citations and a refusal flag' },
     { lesson: 'ai/reliability/evals-guardrails', uses: 'graders, failure categories and the refusal rule' },
-    { lesson: 'ai/ops/latency-cost-security', uses: 'tokens, cost and latency per question; prompt injection in retrieved text' },
+    {
+      lesson: 'ai/ops/latency-cost-security',
+      uses: 'tokens, cost and latency per question; prompt injection in retrieved text',
+    },
     { lesson: 'ai/apps/ai-apis', uses: 'the streaming question-answer endpoint' },
     { lesson: 'ai/usage/pretrained-apis', uses: 'retries and timeouts around the model call' },
     { lesson: 'stats/inference/confidence-intervals', uses: 'intervals on small evaluation sets' },
@@ -45,7 +56,8 @@ export default {
         'Add 20 questions the docs do not answer (for example about a product Kubernetes does not document). The right response to these is a refusal.',
         'Split them 30 for development and 70 for the held-out test, and never tune on the test questions.',
       ],
-      doneWhen: '`evals/questions.jsonl` has 100 labeled questions with a dev/test field, and the README explains how you wrote them.',
+      doneWhen:
+        '`evals/questions.jsonl` has 100 labeled questions with a dev/test field, and the README explains how you wrote them.',
       lessons: ['ai/reliability/evals-guardrails', 'ai/rag/vector-db-eval'],
     },
     {
@@ -69,8 +81,13 @@ export default {
         'Hybrid: combine the two rankings with reciprocal rank fusion (RRF); then add a cross-encoder reranker over the top 20.',
         'Report recall@5 and MRR on the dev questions for each, in one table. Look at 10 misses of the best method and write down why they missed.',
       ],
-      doneWhen: 'RESULTS.md has a retrieval table with four rows (BM25, dense, hybrid, hybrid + rerank) and a short miss analysis.',
-      lessons: ['ai/rag/vector-db-eval', 'nlp/classic/bag-of-words-tfidf', 'ai/representations/tokens-embeddings'],
+      doneWhen:
+        'RESULTS.md has a retrieval table with four rows (BM25, dense, hybrid, hybrid + rerank) and a short miss analysis.',
+      lessons: [
+        'ai/rag/vector-db-eval',
+        'nlp/classic/bag-of-words-tfidf',
+        'ai/representations/tokens-embeddings',
+      ],
     },
     {
       title: 'Answers that cite or refuse',
@@ -82,7 +99,11 @@ export default {
         'Log tokens in and out, latency and cost for every call.',
       ],
       doneWhen: 'For every dev question the system returns valid JSON, and the injection test passes.',
-      lessons: ['ai/prompting/structured-outputs', 'ai/usage/pretrained-apis', 'ai/ops/latency-cost-security'],
+      lessons: [
+        'ai/prompting/structured-outputs',
+        'ai/usage/pretrained-apis',
+        'ai/ops/latency-cost-security',
+      ],
     },
     {
       title: 'Grade answers, and grade the grader',
@@ -104,7 +125,8 @@ export default {
         'Keep a change log: one row per change with the metrics before and after. Keep changes that help, revert the rest.',
         'When you stop, run the held-out test questions once and report every metric with a bootstrap interval.',
       ],
-      doneWhen: 'RESULTS.md has a change log of at least four experiments and a final test table with intervals.',
+      doneWhen:
+        'RESULTS.md has a change log of at least four experiments and a final test table with intervals.',
       lessons: ['ai/reliability/evals-guardrails', 'ml/practice/ablations'],
     },
     {
@@ -115,7 +137,8 @@ export default {
         'Add `make eval-retrieval`: recall@5 on the dev set, no model calls, so it is cheap. Run it in CI and fail the build if recall drops more than 2 points below the committed baseline.',
         'Report cost and latency per question (p50, p95) from your logs.',
       ],
-      doneWhen: 'CI runs the retrieval gate on every push, and the README shows cost and latency per question.',
+      doneWhen:
+        'CI runs the retrieval gate on every push, and the README shows cost and latency per question.',
       lessons: ['ai/apps/ai-apis', 'automation/cicd/ml-ci-pipelines', 'ai/ops/deploy-monitor'],
     },
     {

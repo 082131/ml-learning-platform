@@ -6,25 +6,73 @@ import type { RepoFile } from '@/lib/portfolio/types';
 import type { FlowEdge, FlowNode } from '@/lib/viz/flow';
 
 export const repoFiles: RepoFile[] = [
-  { path: 'README.md', why: 'What it answers, the held-out headline against the BM25-only baseline, how to rerun the evaluation, data attribution and limits.' },
-  { path: 'RESULTS.md', why: 'The retrieval ablation, the change log (one row per experiment), the final test table with intervals, judge agreement and the failure categories.' },
-  { path: 'DECISIONS.md', why: 'Why these docs sections, chunk size, number of chunks, the refusal rule and the judge prompt version.' },
+  {
+    path: 'README.md',
+    why: 'What it answers, the held-out headline against the BM25-only baseline, how to rerun the evaluation, data attribution and limits.',
+  },
+  {
+    path: 'RESULTS.md',
+    why: 'The retrieval ablation, the change log (one row per experiment), the final test table with intervals, judge agreement and the failure categories.',
+  },
+  {
+    path: 'DECISIONS.md',
+    why: 'Why these docs sections, chunk size, number of chunks, the refusal rule and the judge prompt version.',
+  },
   { path: 'Makefile', why: 'Targets `corpus`, `index`, `eval-retrieval`, `eval-answers`, `serve`, `test`.' },
-  { path: 'requirements.txt', why: 'Frozen environment. Embedding and reranker model names are pinned in `config.yaml`, because a new model version changes every number.' },
-  { path: 'config.yaml', why: 'Chunk size, overlap, top-k, model names and the prompt version in one place, logged with every evaluation run.' },
-  { path: '.github/workflows/ci.yml', why: 'Unit tests plus the cheap retrieval gate: fails the build if dev recall@5 drops more than 2 points below `evals/baseline.json`.' },
-  { path: 'data/', why: 'Ignored by git. `make corpus` copies the chosen docs sections from a pinned kubernetes/website commit.' },
-  { path: 'evals/questions.jsonl', why: 'Your 100 labeled questions: text, gold section IDs, reference answer, answerable flag, dev or test. The most valuable file in the repository.' },
-  { path: 'evals/human_labels.jsonl', why: 'Your own verdicts on 40 answers, used to measure how far the LLM judge can be trusted.' },
-  { path: 'evals/baseline.json', why: 'The committed retrieval scores the CI gate compares against. Updated only on purpose, in a reviewed commit.' },
-  { path: 'src/docsqa/ingest.py', why: 'Markdown to sections with heading path and URL; front matter and shortcodes removed; code blocks kept.' },
-  { path: 'src/docsqa/retrieve.py', why: 'BM25, dense and hybrid (RRF) retrievers behind one function signature, plus the optional reranker.' },
-  { path: 'src/docsqa/answer.py', why: 'Prompt assembly, the model call with timeout and retry, JSON validation, and token and cost logging.' },
+  {
+    path: 'requirements.txt',
+    why: 'Frozen environment. Embedding and reranker model names are pinned in `config.yaml`, because a new model version changes every number.',
+  },
+  {
+    path: 'config.yaml',
+    why: 'Chunk size, overlap, top-k, model names and the prompt version in one place, logged with every evaluation run.',
+  },
+  {
+    path: '.github/workflows/ci.yml',
+    why: 'Unit tests plus the cheap retrieval gate: fails the build if dev recall@5 drops more than 2 points below `evals/baseline.json`.',
+  },
+  {
+    path: 'data/',
+    why: 'Ignored by git. `make corpus` copies the chosen docs sections from a pinned kubernetes/website commit.',
+  },
+  {
+    path: 'evals/questions.jsonl',
+    why: 'Your 100 labeled questions: text, gold section IDs, reference answer, answerable flag, dev or test. The most valuable file in the repository.',
+  },
+  {
+    path: 'evals/human_labels.jsonl',
+    why: 'Your own verdicts on 40 answers, used to measure how far the LLM judge can be trusted.',
+  },
+  {
+    path: 'evals/baseline.json',
+    why: 'The committed retrieval scores the CI gate compares against. Updated only on purpose, in a reviewed commit.',
+  },
+  {
+    path: 'src/docsqa/ingest.py',
+    why: 'Markdown to sections with heading path and URL; front matter and shortcodes removed; code blocks kept.',
+  },
+  {
+    path: 'src/docsqa/retrieve.py',
+    why: 'BM25, dense and hybrid (RRF) retrievers behind one function signature, plus the optional reranker.',
+  },
+  {
+    path: 'src/docsqa/answer.py',
+    why: 'Prompt assembly, the model call with timeout and retry, JSON validation, and token and cost logging.',
+  },
   { path: 'src/docsqa/judge.py', why: 'Code graders (citation hit, refusal) and the LLM judge.' },
-  { path: 'src/docsqa/eval_retrieval.py', why: 'recall@k and MRR for any retriever over the question file. Cheap enough to run on every push.' },
+  {
+    path: 'src/docsqa/eval_retrieval.py',
+    why: 'recall@k and MRR for any retriever over the question file. Cheap enough to run on every push.',
+  },
   { path: 'src/docsqa/api.py', why: 'Streaming question-answer endpoint that returns citations with URLs.' },
-  { path: 'tests/test_ingest.py', why: 'Every chunk has text, a URL and a heading path; shortcodes are gone.' },
-  { path: 'tests/test_injection.py', why: 'A document with an injected instruction must not change the answer’s behavior.' },
+  {
+    path: 'tests/test_ingest.py',
+    why: 'Every chunk has text, a URL and a heading path; shortcodes are gone.',
+  },
+  {
+    path: 'tests/test_injection.py',
+    why: 'A document with an injected instruction must not change the answer’s behavior.',
+  },
 ];
 
 export const setupCode: CodeExample = {

@@ -25,7 +25,10 @@ export default {
     { lesson: 'ml/classical/splits-leakage', uses: 'a stratified split made before any fitting' },
     { lesson: 'ml/classical/logistic-regression', uses: 'the interpretable first model' },
     { lesson: 'ml/classical/trees-ensembles', uses: 'gradient boosting as the stronger model' },
-    { lesson: 'ml/classical/metrics-error-analysis', uses: 'precision, recall and the confusion matrix at a threshold' },
+    {
+      lesson: 'ml/classical/metrics-error-analysis',
+      uses: 'precision, recall and the confusion matrix at a threshold',
+    },
     { lesson: 'ml/practice/experiment-tracking', uses: 'one MLflow run per configuration' },
     { lesson: 'ml/practice/model-testing', uses: 'behavior tests on the trained model' },
     { lesson: 'stats/inference/confidence-intervals', uses: 'bootstrap intervals on the test metrics' },
@@ -47,7 +50,8 @@ export default {
         'Write `tests/test_data.py`: 30,000 rows, unique IDs, the expected columns, no missing values, `LIMIT_BAL > 0`, ages in a plausible range.',
         'Read the column descriptions and list the undocumented codes you find (for example `EDUCATION` values 0, 5 and 6). Decide how to handle each and write the decision in `DECISIONS.md`.',
       ],
-      doneWhen: '`make data && make test` passes on a fresh clone, and DECISIONS.md explains every cleaning rule.',
+      doneWhen:
+        '`make data && make test` passes on a fresh clone, and DECISIONS.md explains every cleaning rule.',
       lessons: ['data/quality/observability-testing', 'python/cleaning/missing-duplicates-types'],
     },
     {
@@ -71,8 +75,13 @@ export default {
         'Compare models on a threshold-free metric first (ROC AUC or average precision) to see which ranks clients better.',
         'Tune a few hyperparameters of the better model with cross-validation on the training rows only.',
       ],
-      doneWhen: 'MLflow shows one run per configuration, and you can name the best model and why in one sentence.',
-      lessons: ['ml/practice/experiment-tracking', 'ml/classical/trees-ensembles', 'ml/classical/cross-validation'],
+      doneWhen:
+        'MLflow shows one run per configuration, and you can name the best model and why in one sentence.',
+      lessons: [
+        'ml/practice/experiment-tracking',
+        'ml/classical/trees-ensembles',
+        'ml/classical/cross-validation',
+      ],
     },
     {
       title: 'Calibrate, then choose the threshold from costs',
@@ -83,7 +92,8 @@ export default {
         'Compute the expected cost at every candidate threshold on validation and pick the cheapest. Compare it with the formula threshold C_FP / (C_FP + C_FN).',
         'Only now score the test set, once, and report recall, precision and cost with bootstrap intervals.',
       ],
-      doneWhen: 'RESULTS.md shows the cost curve, the chosen threshold, and test metrics with intervals next to the baselines.',
+      doneWhen:
+        'RESULTS.md shows the cost curve, the chosen threshold, and test metrics with intervals next to the baselines.',
       lessons: ['ml/classical/metrics-error-analysis', 'stats/inference/confidence-intervals'],
     },
     {
@@ -94,7 +104,8 @@ export default {
         'Compute recall and false positive rate by age band, sex and education. Report the gaps with intervals.',
         'Decide whether `SEX` and `AGE` should be model features at all. Many lending laws restrict using them in credit decisions; keep them for auditing either way, and record your decision.',
       ],
-      doneWhen: 'RESULTS.md has an error analysis section and a segment table, and DECISIONS.md records the feature decision.',
+      doneWhen:
+        'RESULTS.md has an error analysis section and a segment table, and DECISIONS.md records the feature decision.',
       lessons: ['ml/classical/metrics-error-analysis', 'dataops/pipelines/privacy-governance'],
     },
     {
@@ -106,8 +117,13 @@ export default {
         'Write `tests/test_api.py` with `TestClient`: a valid request works, an invalid one returns 422, and API scores equal the training pipeline’s scores for 20 test rows.',
         'Add a Dockerfile and `make serve`. Measure p50 and p95 latency for 1,000 local requests and report how you measured.',
       ],
-      doneWhen: '`docker run` serves the API, the API tests pass in CI, and the README shows the measured latency.',
-      lessons: ['inference/serving/apis-containers', 'data/features/training-serving', 'ml/practice/model-testing'],
+      doneWhen:
+        '`docker run` serves the API, the API tests pass in CI, and the README shows the measured latency.',
+      lessons: [
+        'inference/serving/apis-containers',
+        'data/features/training-serving',
+        'ml/practice/model-testing',
+      ],
     },
     {
       title: 'Monitor drift and decide when to retrain',
@@ -118,7 +134,8 @@ export default {
         'This dataset has no later months, so create a labeled simulated batch (for example, shift `PAY_0` by one month for 30% of rows) and show the report catching it. Say clearly that the shift is simulated.',
         'Write the retraining rule in DECISIONS.md: which PSI level warns, which one triggers retraining, and who is told.',
       ],
-      doneWhen: 'The monitor flags the simulated shift and passes an unshifted batch, and the rule is written down.',
+      doneWhen:
+        'The monitor flags the simulated shift and passes an unshifted batch, and the rule is written down.',
       lessons: ['dataops/validation/baselines-drift', 'dataops/pipelines/retraining-triggers'],
     },
     {
@@ -131,7 +148,11 @@ export default {
         'Check the README with the README checker on the guide page.',
       ],
       doneWhen: 'A friend can clone the repository and reproduce the test table from the README alone.',
-      lessons: ['git/docs/readmes-docstrings', 'automation/cicd/ml-ci-pipelines', 'git/releases/semver-releases'],
+      lessons: [
+        'git/docs/readmes-docstrings',
+        'automation/cicd/ml-ci-pipelines',
+        'git/releases/semver-releases',
+      ],
     },
   ],
 } satisfies PortfolioProject;

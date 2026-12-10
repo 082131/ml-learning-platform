@@ -7,26 +7,83 @@ import type { RepoFile } from '@/lib/portfolio/types';
 import type { FlowEdge, FlowNode } from '@/lib/viz/flow';
 
 export const repoFiles: RepoFile[] = [
-  { path: 'README.md', why: 'Summary with the headline (recall and cost against the PAY_0 rule), the results table, reproduce commands, data and limits.' },
-  { path: 'RESULTS.md', why: 'Baselines, model comparison, the cost curve and chosen threshold, test metrics with bootstrap intervals, error analysis and the segment table.' },
-  { path: 'DECISIONS.md', why: 'Cleaning rules for undocumented codes, the cost assumption behind the threshold, the decision about SEX and AGE as features, and the retraining rule.' },
-  { path: 'MODEL_CARD.md', why: 'Intended use ("rank clients for a call, a person decides"), uses it is not for, data, metrics by segment and limits.' },
-  { path: 'Makefile', why: 'Targets `setup`, `data`, `train`, `test`, `serve` and `monitor`, so every step is one command.' },
-  { path: 'Dockerfile', why: 'Builds the API image with the pinned requirements and the saved model bundle.' },
-  { path: 'requirements.txt', why: 'Output of `pip freeze` after installing the pinned versions: the exact environment that produced your numbers.' },
-  { path: '.github/workflows/ci.yml', why: 'Lint and tests on every push. The API tests use a tiny fixture model so CI does not need the full dataset.' },
-  { path: 'data/', why: 'Ignored by git. `make data` downloads the source file here and checks it against `SHA256SUMS`.' },
-  { path: 'data/SHA256SUMS', why: 'The hash of the raw file. If UCI ever changes the file, `make data` fails loudly instead of silently changing your results.' },
-  { path: 'splits/', why: 'Row IDs for train, validation and test, committed once. The test set can never drift, even if the code changes.' },
-  { path: 'src/creditrisk/features.py', why: 'One function that turns raw columns into model inputs. Training and the API both import it, which prevents training-serving skew.' },
-  { path: 'src/creditrisk/train.py', why: 'Fits the models, logs every run to MLflow, picks the threshold on validation and saves the bundle.' },
-  { path: 'src/creditrisk/threshold.py', why: 'Expected cost at each candidate threshold, and the pick. Small and pure, so it is easy to unit test.' },
-  { path: 'src/creditrisk/api.py', why: 'The FastAPI service: request validation, `POST /score`, `GET /health`.' },
-  { path: 'src/creditrisk/monitor.py', why: 'PSI per feature against the training reference, and the warn/retrain decision.' },
+  {
+    path: 'README.md',
+    why: 'Summary with the headline (recall and cost against the PAY_0 rule), the results table, reproduce commands, data and limits.',
+  },
+  {
+    path: 'RESULTS.md',
+    why: 'Baselines, model comparison, the cost curve and chosen threshold, test metrics with bootstrap intervals, error analysis and the segment table.',
+  },
+  {
+    path: 'DECISIONS.md',
+    why: 'Cleaning rules for undocumented codes, the cost assumption behind the threshold, the decision about SEX and AGE as features, and the retraining rule.',
+  },
+  {
+    path: 'MODEL_CARD.md',
+    why: 'Intended use ("rank clients for a call, a person decides"), uses it is not for, data, metrics by segment and limits.',
+  },
+  {
+    path: 'Makefile',
+    why: 'Targets `setup`, `data`, `train`, `test`, `serve` and `monitor`, so every step is one command.',
+  },
+  {
+    path: 'Dockerfile',
+    why: 'Builds the API image with the pinned requirements and the saved model bundle.',
+  },
+  {
+    path: 'requirements.txt',
+    why: 'Output of `pip freeze` after installing the pinned versions: the exact environment that produced your numbers.',
+  },
+  {
+    path: '.github/workflows/ci.yml',
+    why: 'Lint and tests on every push. The API tests use a tiny fixture model so CI does not need the full dataset.',
+  },
+  {
+    path: 'data/',
+    why: 'Ignored by git. `make data` downloads the source file here and checks it against `SHA256SUMS`.',
+  },
+  {
+    path: 'data/SHA256SUMS',
+    why: 'The hash of the raw file. If UCI ever changes the file, `make data` fails loudly instead of silently changing your results.',
+  },
+  {
+    path: 'splits/',
+    why: 'Row IDs for train, validation and test, committed once. The test set can never drift, even if the code changes.',
+  },
+  {
+    path: 'src/creditrisk/features.py',
+    why: 'One function that turns raw columns into model inputs. Training and the API both import it, which prevents training-serving skew.',
+  },
+  {
+    path: 'src/creditrisk/train.py',
+    why: 'Fits the models, logs every run to MLflow, picks the threshold on validation and saves the bundle.',
+  },
+  {
+    path: 'src/creditrisk/threshold.py',
+    why: 'Expected cost at each candidate threshold, and the pick. Small and pure, so it is easy to unit test.',
+  },
+  {
+    path: 'src/creditrisk/api.py',
+    why: 'The FastAPI service: request validation, `POST /score`, `GET /health`.',
+  },
+  {
+    path: 'src/creditrisk/monitor.py',
+    why: 'PSI per feature against the training reference, and the warn/retrain decision.',
+  },
   { path: 'tests/test_data.py', why: 'Row count, columns, ranges and unique IDs, run before training.' },
-  { path: 'tests/test_threshold.py', why: 'Hand-worked cases for the cost function, including ties and all-negative labels.' },
-  { path: 'tests/test_api.py', why: 'Valid and invalid requests, and API scores equal to the training pipeline scores for the same rows.' },
-  { path: 'notebooks/01-explore.ipynb', why: 'Exploration only. Anything you learn moves into src/ or RESULTS.md.' },
+  {
+    path: 'tests/test_threshold.py',
+    why: 'Hand-worked cases for the cost function, including ties and all-negative labels.',
+  },
+  {
+    path: 'tests/test_api.py',
+    why: 'Valid and invalid requests, and API scores equal to the training pipeline scores for the same rows.',
+  },
+  {
+    path: 'notebooks/01-explore.ipynb',
+    why: 'Exploration only. Anything you learn moves into src/ or RESULTS.md.',
+  },
 ];
 
 export const setupCode: CodeExample = {

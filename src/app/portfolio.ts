@@ -12,6 +12,7 @@ const loaders = import.meta.glob<PageModule>('/content/portfolio/*/index.mdx');
 const PATH = /^\/content\/portfolio\/([^/]+)\/index\.mdx$/;
 
 /** Portfolio pages' MDX by folder name (project ID, or "guide"). */
-export const portfolioContent: Record<string, LazyExoticComponent<PageModule['default']>> = Object.fromEntries(
-  Object.entries(loaders).map(([path, load]) => [PATH.exec(path)?.[1], lazy(load)]),
-);
+export const portfolioContent: Record<
+  string,
+  LazyExoticComponent<PageModule['default']>
+> = Object.fromEntries(Object.entries(loaders).map(([path, load]) => [PATH.exec(path)?.[1], lazy(load)]));

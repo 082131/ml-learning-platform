@@ -30,7 +30,9 @@ export function SkillMap({ skills }: { skills: SkillLink[] }) {
                     {isDone ? '✓' : '·'}
                   </span>
                   <span>
-                    <Link to={`/learn/${sk.lesson}`}>{curriculum.getLesson(sk.lesson)?.meta.title ?? sk.lesson}</Link>
+                    <Link to={`/learn/${sk.lesson}`}>
+                      {curriculum.getLesson(sk.lesson)?.meta.title ?? sk.lesson}
+                    </Link>
                     {isDone && <span className="visually-hidden"> (completed)</span>}
                     <span className={s.skillUse}> {sk.uses}</span>
                   </span>

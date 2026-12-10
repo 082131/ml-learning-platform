@@ -83,8 +83,8 @@ export default function PortfolioProjectPage() {
           <SectionLabel code="PF" label="Portfolio guide" />
           <Title>Present a project so employers believe it</Title>
           <p className={s.lead}>
-            What reviewers look for in a portfolio repository, how to structure it, and how to write the README and
-            the results so that your numbers can be checked.
+            What reviewers look for in a portfolio repository, how to structure it, and how to write the
+            README and the results so that your numbers can be checked.
           </p>
         </header>
       )}

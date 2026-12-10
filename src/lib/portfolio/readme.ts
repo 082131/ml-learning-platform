@@ -26,7 +26,11 @@ const SUMMARY_MIN_WORDS = 15;
 const SUMMARY_MAX_WORDS = 90;
 
 /** Splits markdown into the text before the first heading and one entry per heading. Fenced code is kept as body text. */
-export function parseReadme(text: string): { title: string | null; intro: string; sections: ReadmeSection[] } {
+export function parseReadme(text: string): {
+  title: string | null;
+  intro: string;
+  sections: ReadmeSection[];
+} {
   const lines = text.replace(/\r\n?/g, '\n').split('\n');
   let inFence = false;
   let title: string | null = null;
@@ -35,7 +39,12 @@ export function parseReadme(text: string): { title: string | null; intro: string
   let current: { heading: string; level: number; lines: string[] } | null = null;
 
   const close = () => {
-    if (current) sections.push({ heading: current.heading, level: current.level, body: current.lines.join('\n').trim() });
+    if (current)
+      sections.push({
+        heading: current.heading,
+        level: current.level,
+        body: current.lines.join('\n').trim(),
+      });
   };
 
   for (const line of lines) {
@@ -73,7 +82,8 @@ export function firstParagraph(text: string): string {
 
 export const wordCount = (text: string) => (text.match(/[A-Za-z0-9][\w'’.-]*/g) ?? []).length;
 
-const findSection = (sections: ReadmeSection[], pattern: RegExp) => sections.find((s) => pattern.test(s.heading));
+const findSection = (sections: ReadmeSection[], pattern: RegExp) =>
+  sections.find((s) => pattern.test(s.heading));
 
 const RESULTS = /result|evaluation|performance|benchmark|finding|metric/i;
 const REPRODUCE = /reproduc|how to run|run it|usage|quick ?start|getting started|setup|install/i;
@@ -141,7 +151,10 @@ export function checkReadme(text: string): ReadmeCheck[] {
     {
       id: 'versions',
       label: 'Pinned versions (a lock or requirements file)',
-      passed: /requirements[\w.-]*\.txt|pyproject\.toml|uv\.lock|poetry\.lock|environment\.ya?ml|Python 3\.\d+/i.test(text),
+      passed:
+        /requirements[\w.-]*\.txt|pyproject\.toml|uv\.lock|poetry\.lock|environment\.ya?ml|Python 3\.\d+/i.test(
+          text,
+        ),
       why: 'Libraries change behavior between versions. Naming the file that pins them lets someone get your exact numbers.',
       fix: 'Commit `requirements.txt` (from `pip freeze`) or a lock file and mention it in the reproduce section.',
     },

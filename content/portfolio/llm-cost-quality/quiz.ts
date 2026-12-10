@@ -16,7 +16,8 @@ export const questions: QuizQuestion[] = [
       {
         text: 'Macro recall is always lower than accuracy',
         correct: false,
-        explain: 'That happens when the model does well on large classes and badly on small ones. Here no class is larger.',
+        explain:
+          'That happens when the model does well on large classes and badly on small ones. Here no class is larger.',
       },
       {
         text: 'They cannot be compared',
@@ -40,7 +41,8 @@ export const questions: QuizQuestion[] = [
       {
         text: 'C, because the most accurate model should always ship',
         correct: false,
-        explain: 'That ignores the workload you wrote down. Paying 2.5 times more for a gap inside your tolerance is a choice you would have to justify.',
+        explain:
+          'That ignores the workload you wrote down. Paying 2.5 times more for a gap inside your tolerance is a choice you would have to justify.',
       },
       {
         text: 'It cannot be decided without a bigger GPU',
@@ -64,7 +66,8 @@ export const questions: QuizQuestion[] = [
       {
         text: 'It does not matter, because only output tokens cost money',
         correct: false,
-        explain: 'Input tokens are processed by the GPU too; on self-hosted models they cost throughput, on APIs they cost money directly.',
+        explain:
+          'Input tokens are processed by the GPU too; on self-hosted models they cost throughput, on APIs they cost money directly.',
       },
       {
         text: 'Long prompts always make the model more accurate',

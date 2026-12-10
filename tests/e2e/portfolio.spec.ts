@@ -2,7 +2,12 @@ import AxeBuilder from '@axe-core/playwright';
 import { expect, test, type Page } from '@playwright/test';
 
 // Kept in step with content/portfolio/index.ts (which uses import.meta.glob, so the test runner cannot import it).
-const PROJECT_ORDER = ['credit-risk-service', 'docs-assistant-evals', 'taxi-analytics-warehouse', 'llm-cost-quality'];
+const PROJECT_ORDER = [
+  'credit-risk-service',
+  'docs-assistant-evals',
+  'taxi-analytics-warehouse',
+  'llm-cost-quality',
+];
 
 async function expectNoSeriousA11yIssues(page: Page) {
   await page.waitForFunction(() => document.getAnimations().length === 0);

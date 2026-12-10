@@ -24,13 +24,28 @@ describe('buildTree', () => {
   });
 
   it('rejects duplicates, absolute paths and a file that is also a folder', () => {
-    expect(() => buildTree([{ path: 'a.py', why: '' }, { path: 'a.py', why: '' }])).toThrow(/Duplicate/);
+    expect(() =>
+      buildTree([
+        { path: 'a.py', why: '' },
+        { path: 'a.py', why: '' },
+      ]),
+    ).toThrow(/Duplicate/);
     expect(() => buildTree([{ path: '/etc/x', why: '' }])).toThrow(/Invalid/);
-    expect(() => buildTree([{ path: 'src/x.py', why: '' }, { path: 'src', why: '' }])).toThrow(/both/);
+    expect(() =>
+      buildTree([
+        { path: 'src/x.py', why: '' },
+        { path: 'src', why: '' },
+      ]),
+    ).toThrow(/both/);
   });
 
   it('flattens depth first with depths', () => {
-    const rows = flattenTree(buildTree([{ path: 'a/b/c.txt', why: '' }, { path: 'z.txt', why: '' }]));
+    const rows = flattenTree(
+      buildTree([
+        { path: 'a/b/c.txt', why: '' },
+        { path: 'z.txt', why: '' },
+      ]),
+    );
     expect(rows.map((r) => `${r.depth}:${r.node.name}`)).toEqual(['0:a', '1:b', '2:c.txt', '0:z.txt']);
   });
 });

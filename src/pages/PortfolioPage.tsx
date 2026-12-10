@@ -18,9 +18,9 @@ export default function PortfolioPage() {
     <>
       <PageHeader code="PF" label="Portfolio projects" title="Build projects employers can read">
         <p className={s.summary}>
-          {projects.length} larger guided builds that you publish on your own GitHub. Each one joins skills from
-          several tracks into one working system, and ends with a README and a results write-up that a hiring
-          manager can judge in a few minutes.
+          {projects.length} larger guided builds that you publish on your own GitHub. Each one joins skills
+          from several tracks into one working system, and ends with a README and a results write-up that a
+          hiring manager can judge in a few minutes.
         </p>
       </PageHeader>
       <div className={s.page}>
@@ -29,20 +29,20 @@ export default function PortfolioPage() {
             Why these are different from the track capstones
           </h2>
           <p>
-            A track capstone checks that you learned that track. You follow a brief, the data is chosen for you, and the
-            only reader is you. A portfolio project has a different reader: someone who has never met you and wants to
-            know, quickly, whether you can do the job. That reader cannot see your effort, only what is in the
-            repository.
+            A track capstone checks that you learned that track. You follow a brief, the data is chosen for
+            you, and the only reader is you. A portfolio project has a different reader: someone who has never
+            met you and wants to know, quickly, whether you can do the job. That reader cannot see your
+            effort, only what is in the repository.
           </p>
           <p>
-            So these projects are built around evidence. Each one is a complete system with real public data, a
-            baseline to beat, numbers with their uncertainty, tests, and a written account of what you decided and why.
-            The capstones become ingredients: each project page names the capstones it builds on and what it adds
-            beyond them.
+            So these projects are built around evidence. Each one is a complete system with real public data,
+            a baseline to beat, numbers with their uncertainty, tests, and a written account of what you
+            decided and why. The capstones become ingredients: each project page names the capstones it builds
+            on and what it adds beyond them.
           </p>
           <p>
-            Start with the guide, because every project ends the same way: a repository someone can clone, run and
-            believe. Then pick the project that matches the job you want next.
+            Start with the guide, because every project ends the same way: a repository someone can clone, run
+            and believe. Then pick the project that matches the job you want next.
           </p>
           <div className={s.row}>
             <ButtonLink to="/portfolio/guide" variant="primary">
@@ -74,8 +74,8 @@ export default function PortfolioPage() {
             </tbody>
           </table>
           <p className={s.muted}>
-            One finished, well-documented project is worth more than three half-built ones. Finish one before you start
-            the next.
+            One finished, well-documented project is worth more than three half-built ones. Finish one before
+            you start the next.
           </p>
         </section>
 

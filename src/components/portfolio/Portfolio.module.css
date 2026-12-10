@@ -336,6 +336,14 @@
 @media (max-width: 699px) {
   .tree {
     border-right: 0;
+  }
+  /* On phones the explanation sits above the tree and stays in view while you pick files. */
+  .treeWhy {
+    order: -1;
+    position: sticky;
+    top: var(--nav-h);
+    z-index: 1;
+    background: var(--surface);
     border-bottom: 1px solid var(--line);
   }
 }

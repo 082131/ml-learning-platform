@@ -51,7 +51,11 @@ export function ReadmeChecker({ weak, strong }: { weak: string; strong: string }
                 <p className={s.checkLabel}>
                   {c.label} <span className="visually-hidden">{c.passed ? '(found)' : '(missing)'}</span>
                 </p>
-                <p className={s.checkText}>{c.passed ? c.why : c.fix}</p>
+                <p className={s.checkText}>
+                  {(c.passed ? c.why : c.fix)
+                    .split('`')
+                    .map((part, j) => (j % 2 ? <code key={j}>{part}</code> : part))}
+                </p>
               </div>
             </li>
           ))}

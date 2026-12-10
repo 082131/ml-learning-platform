@@ -21,7 +21,8 @@ export const questions: QuizQuestion[] = [
       {
         text: 'None, because SQL joins never change row counts',
         correct: false,
-        explain: 'An inner join returns one row per matching pair. If a key appears twice on one side, rows multiply.',
+        explain:
+          'An inner join returns one row per matching pair. If a key appears twice on one side, rows multiply.',
       },
     ],
   },
@@ -40,7 +41,8 @@ export const questions: QuizQuestion[] = [
       {
         text: 'It is true, the averages prove it',
         correct: false,
-        explain: 'An average over a field that is not recorded for one group compares real tips with missing data.',
+        explain:
+          'An average over a field that is not recorded for one group compares real tips with missing data.',
       },
       {
         text: 'Drop cash trips from the warehouse entirely',

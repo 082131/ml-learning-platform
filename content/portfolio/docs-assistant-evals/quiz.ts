@@ -22,7 +22,8 @@ export const questions: QuizQuestion[] = [
       {
         text: 'Exactly 0.70, because answer quality always equals recall',
         correct: false,
-        explain: 'Recall is an upper bound, not the result: the model can still misread or mis-cite a retrieved chunk.',
+        explain:
+          'Recall is an upper bound, not the result: the model can still misread or mis-cite a retrieved chunk.',
       },
     ],
   },

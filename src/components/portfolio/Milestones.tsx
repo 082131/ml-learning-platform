@@ -54,7 +54,8 @@ export function Milestones({ plan }: { plan: Milestone[] }) {
                   ))}
                 </ol>
                 <p className={s.doneWhen}>
-                  <strong>Done when:</strong> {m.doneWhen}
+                  <strong>Done when:</strong>{' '}
+                  {m.doneWhen.split('`').map((part, j) => (j % 2 ? <code key={j}>{part}</code> : part))}
                 </p>
                 {m.lessons.length > 0 && (
                   <p className={s.revisit}>

@@ -7,24 +7,72 @@ import type { RepoFile } from '@/lib/portfolio/types';
 import type { FlowEdge, FlowNode } from '@/lib/viz/flow';
 
 export const repoFiles: RepoFile[] = [
-  { path: 'README.md', why: 'The headline finding, the lineage diagram, how to refresh one month, data source with TLC credit, limitations, and a link to the dbt docs site.' },
-  { path: 'ANALYSIS.md', why: 'The congestion fee question: method, chart, the difference-in-differences estimate with its interval, and what it cannot prove.' },
-  { path: 'DECISIONS.md', why: 'Cleaning rules with their monthly row counts, the grain of each model, and how the zone list was chosen.' },
+  {
+    path: 'README.md',
+    why: 'The headline finding, the lineage diagram, how to refresh one month, data source with TLC credit, limitations, and a link to the dbt docs site.',
+  },
+  {
+    path: 'ANALYSIS.md',
+    why: 'The congestion fee question: method, chart, the difference-in-differences estimate with its interval, and what it cannot prove.',
+  },
+  {
+    path: 'DECISIONS.md',
+    why: 'Cleaning rules with their monthly row counts, the grain of each model, and how the zone list was chosen.',
+  },
   { path: 'Makefile', why: '`ingest`, `build`, `refresh MONTH=...`, `test`, `docs`.' },
-  { path: 'requirements.txt', why: 'Frozen environment, including the exact dbt-core and dbt-duckdb versions.' },
-  { path: '.github/workflows/refresh.yml', why: 'Monthly cron run of `make refresh`, plus the test suite. A red run names the failed step.' },
+  {
+    path: 'requirements.txt',
+    why: 'Frozen environment, including the exact dbt-core and dbt-duckdb versions.',
+  },
+  {
+    path: '.github/workflows/refresh.yml',
+    why: 'Monthly cron run of `make refresh`, plus the test suite. A red run names the failed step.',
+  },
   { path: 'data/', why: 'Ignored by git. Raw Parquet files by month and the DuckDB database file.' },
-  { path: 'data/manifest.csv', why: 'One row per month: file name, size, row count, SHA-256, download time. Rerunning a month replaces its row.' },
-  { path: 'ingest/ingest.py', why: 'Downloads one month with retries and a timeout, verifies it, and updates the manifest idempotently.' },
-  { path: 'warehouse/dbt_project.yml', why: 'The dbt project: which folders hold models and how each layer is materialized (views for staging, tables for marts).' },
-  { path: 'warehouse/profiles.yml', why: 'Points dbt at `data/taxi.duckdb`. Safe to commit here because a local DuckDB file needs no password.' },
-  { path: 'warehouse/models/staging/stg_yellow_trips.sql', why: 'One clean, typed view over every raw month, with the schema change between years handled.' },
-  { path: 'warehouse/models/staging/audit_dropped_rows.sql', why: 'Counts the rows each cleaning rule removes, per month, so a sudden jump is visible.' },
-  { path: 'warehouse/models/marts/dim_zones.sql', why: 'Zone ID, borough, zone name and whether the zone is inside the Congestion Relief Zone.' },
-  { path: 'warehouse/models/marts/fct_trips.sql', why: 'Grain: one row per trip. Keys to zones and dates, plus the money columns.' },
-  { path: 'warehouse/models/marts/mart_daily_zone.sql', why: 'Grain: one row per day per pickup zone. The table the analysis and any dashboard read.' },
-  { path: 'warehouse/models/schema.yml', why: 'Descriptions (including each model’s grain) and generic tests: not null, unique keys.' },
-  { path: 'warehouse/tests/assert_trip_zones_exist.sql', why: 'A singular test: returns any trip whose pickup zone is missing from dim_zones. Zero rows means pass.' },
+  {
+    path: 'data/manifest.csv',
+    why: 'One row per month: file name, size, row count, SHA-256, download time. Rerunning a month replaces its row.',
+  },
+  {
+    path: 'ingest/ingest.py',
+    why: 'Downloads one month with retries and a timeout, verifies it, and updates the manifest idempotently.',
+  },
+  {
+    path: 'warehouse/dbt_project.yml',
+    why: 'The dbt project: which folders hold models and how each layer is materialized (views for staging, tables for marts).',
+  },
+  {
+    path: 'warehouse/profiles.yml',
+    why: 'Points dbt at `data/taxi.duckdb`. Safe to commit here because a local DuckDB file needs no password.',
+  },
+  {
+    path: 'warehouse/models/staging/stg_yellow_trips.sql',
+    why: 'One clean, typed view over every raw month, with the schema change between years handled.',
+  },
+  {
+    path: 'warehouse/models/staging/audit_dropped_rows.sql',
+    why: 'Counts the rows each cleaning rule removes, per month, so a sudden jump is visible.',
+  },
+  {
+    path: 'warehouse/models/marts/dim_zones.sql',
+    why: 'Zone ID, borough, zone name and whether the zone is inside the Congestion Relief Zone.',
+  },
+  {
+    path: 'warehouse/models/marts/fct_trips.sql',
+    why: 'Grain: one row per trip. Keys to zones and dates, plus the money columns.',
+  },
+  {
+    path: 'warehouse/models/marts/mart_daily_zone.sql',
+    why: 'Grain: one row per day per pickup zone. The table the analysis and any dashboard read.',
+  },
+  {
+    path: 'warehouse/models/schema.yml',
+    why: 'Descriptions (including each model’s grain) and generic tests: not null, unique keys.',
+  },
+  {
+    path: 'warehouse/tests/assert_trip_zones_exist.sql',
+    why: 'A singular test: returns any trip whose pickup zone is missing from dim_zones. Zero rows means pass.',
+  },
   { path: 'tests/test_ingest.py', why: 'Running ingest twice for one month leaves the manifest unchanged.' },
 ];
 
@@ -45,7 +93,15 @@ export const flowNodes: FlowNode[] = [
   { id: 'stg', label: 'Staging', detail: 'typed, cleaned, audited', x: 400, y: 0, w: 170 },
   { id: 'fct', label: 'fct_trips', detail: 'grain: trip', x: 400, y: 90, w: 170, status: 'ok' },
   { id: 'dim', label: 'dim_zones, dim_date', detail: 'lookups', x: 190, y: 90, w: 170 },
-  { id: 'mart', label: 'mart_daily_zone', detail: 'grain: day × zone', x: 0, y: 90, w: 150, status: 'active' },
+  {
+    id: 'mart',
+    label: 'mart_daily_zone',
+    detail: 'grain: day × zone',
+    x: 0,
+    y: 90,
+    w: 150,
+    status: 'active',
+  },
   { id: 'analysis', label: 'Analysis', detail: 'diff-in-diff', x: 0, y: 180, w: 150 },
   { id: 'sched', label: 'Monthly schedule', detail: 'refresh + tests', x: 190, y: 180, w: 170 },
 ];

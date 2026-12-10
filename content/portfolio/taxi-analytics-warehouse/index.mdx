@@ -105,7 +105,7 @@ Set up with pinned versions (the latest on PyPI on 9 December 2026, checked to i
 The staging model. This SQL was run with DuckDB 2.0.1 on two small synthetic files, one shaped like 2024 and one like
 2025, to check that the schema change is handled; the real files are millions of rows per month:
 
-<Code example={stagingSql} title="warehouse/models/staging/stg_yellow_trips.sql" />
+<Code example={stagingSql} title="models/staging/stg_yellow_trips.sql" />
 
 And the tests that protect the grain:
 
