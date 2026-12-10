@@ -1,0 +1,198 @@
+import { est, estimateDemo } from './code';
+import { estimateExercise, questions } from './quiz';
+
+<Section kind="intuition" title="How many pizzas for the party?">
+
+If you are throwing a party for 60 people, you do not need a spreadsheet to order pizza. You think: people eat about
+three slices, a pizza has eight, so 60 × 3 ÷ 8 is about 23 pizzas, call it 25 in case people are hungry. The answer is
+not exact and does not need to be. It tells you that you need about 25, not 5 and not 100, and that is enough to make
+the decision.
+
+A <Term id="back-of-envelope-estimate">back-of-the-envelope estimate</Term> in system design is the same move. With a
+few round numbers (how many users, how often they use the product, how long one prediction takes) you can say how
+many requests per second the system must answer, how many machines that needs, and how much storage the logs will
+take. Nobody expects precision. What matters is the order of magnitude, because that is what changes designs: 10
+machines and 1,000 machines are different projects, and 40 GB fits in memory while 40 TB does not.
+
+Interviewers ask for these numbers because they show whether you can tell which part of a design is expensive. This
+lesson gives you three formulas that cover most of it, and the habits that keep the arithmetic easy to say aloud.
+
+</Section>
+
+<Section kind="technical" title="From users to requests, requests to machines, and logs to terabytes">
+
+**The big picture.** Users × requests per user gives requests per day → divided by the seconds in a day gives average
+QPS → times a peak factor gives peak QPS, which is what you size for → a measured latency, through Little's law, gives
+what one machine can serve → peak ÷ (per-machine capacity × target utilization) gives the number of machines → and
+requests × bytes logged × days kept gives storage.
+
+### 1. From users to requests per second
+
+Start with daily active users and how often each one triggers a prediction: 10 million users who refresh their feed
+20 times a day make 200 million requests a day. Systems are sized per second, so divide by the seconds in a day.
+There are 86,400; round it to **100,000** and the arithmetic becomes easy: 200 million ÷ 100,000 ≈ 2,000 per second.
+(The exact answer is 2,315. The 16% rounding error is far smaller than your uncertainty about the inputs, so it never
+changes a decision.) This is the average <Term id="qps">QPS</Term>, queries per second.
+
+### 2. Size for the peak, not the average
+
+Traffic is not spread evenly over the day. Evenings are busy and 4 a.m. is quiet, so the busiest minutes carry
+several times the average load. The ratio is the <Term id="peak-factor">peak factor</Term>; 2 to 3 is common for a
+consumer app with a daily cycle, more for events such as a sports final or a sale. With a factor of 3, our feed must
+handle about **6,944 QPS** at peak. A system sized for the average would fall over every evening.
+
+### 3. From latency to machines, with Little's law
+
+Next, how much one machine (one replica of the model server) can handle. Measure two things on a single replica: how
+long one request takes (20 ms here) and how many requests it can work on at once (4 here, for example four worker
+threads or a small batch). <Term id="littles-law">Little's law</Term> connects them:
+
+$$
+\text{throughput} = \frac{\text{requests in flight}}{\text{time per request}} = \frac{4}{0.020\ \text{s}} = 200\ \text{requests per second}
+$$
+
+The intuition: if each request occupies a slot for 20 ms, one slot can serve 50 requests a second, and four slots
+serve 200. Halving the latency or doubling the slots doubles the <Term id="throughput">throughput</Term>.
+
+Then divide the peak by what one replica can serve, but not at 100%: as a server gets close to full, small bursts
+make requests queue, and <Term id="latency-percentile">tail latency</Term> (p99) shoots up. Planning for about 60–70%
+utilization at peak leaves headroom for bursts and for one replica failing:
+
+$$
+\text{replicas} = \left\lceil \frac{6{,}944}{200 \times 0.6} \right\rceil = \lceil 57.9 \rceil = 58
+$$
+
+### 4. Storage: logs, features and embeddings
+
+Every request in an ML system should be logged with the features the model saw, its prediction, and later the
+outcome, because those logs are the next model's training data. At 2 KB per request, 200 million requests are 400 GB a
+day, and 90 days of history is **36 TB**. That decides where the logs live (object storage, not a database) and what
+they cost.
+
+Two more storage estimates come up constantly:
+
+- **Embedding tables.** Items × dimensions × bytes per number. 50 million items with 128-dimensional float32
+  embeddings take 50M × 128 × 4 = 25.6 GB: it fits in one large machine's memory, so one server can hold the
+  nearest-neighbour index. At 768 dimensions it is 154 GB, and you start thinking about compression or sharding.
+- **Feature stores.** Users × features × bytes. 10 million users × 200 features × 8 bytes is 16 GB: small enough to
+  serve from an in-memory key-value store.
+
+### 5. Use the numbers to decide something
+
+An estimate is only worth the time if it changes a decision. Typical ones:
+
+- **Precompute or compute per request?** If only 20% of users are active each day, a nightly batch job wastes 80% of
+  its predictions (lesson 6).
+- **One stage or two?** If scoring the whole catalog per request would take seconds, you need retrieval first
+  (lesson 7).
+- **CPU or GPU, one region or several?** If 58 CPU replicas cost less than the GPUs needed for a bigger model, the
+  bigger model has to earn its cost in the online metric.
+
+<Callout kind="simplification">
+Little's law holds for averages in a steady state, and the 60% utilization target is a common rule of thumb rather
+than a law. Real capacity plans measure throughput under load (the inference track's load-testing lesson), model
+batching on GPUs separately, and add replicas per region and per availability zone for failures.
+</Callout>
+
+</Section>
+
+<Section kind="visual" title="Try it: size the feed service">
+
+Each line of the chain is computed from the line above it. Change one input and watch which lines move.
+
+<Experiment def={est} title="Capacity estimate">
+  <SdEstimateView />
+  <Readout title="The numbers that matter" />
+</Experiment>
+
+Things to try:
+
+- **The defaults**: 10 million users, 20 requests each, peak factor 3, 20 ms per request, 4 in flight. Peak 6,944 QPS,
+  58 replicas, 36 TB of logs.
+- **Double the model time to 40 ms.** One replica now serves 100 QPS and you need 116 replicas: a model twice as slow
+  costs twice the machines.
+- **Set 8 requests in flight** (back at 20 ms). One replica serves 400 QPS and 29 replicas are enough. Batching and
+  concurrency are capacity levers, as the inference track showed.
+- **Grow to 100 million users.** Peak traffic is 69,444 QPS and you need 579 replicas: now a 10% faster model saves
+  dozens of machines.
+- **Keep logs for 365 days.** 146 TB. Retention is a cost decision, and old logs may matter less once the world has
+  drifted.
+
+</Section>
+
+<Section kind="code" title="The estimate in code">
+
+The same chain in plain Python. Every line is one sentence you could say in an interview:
+
+<PythonRunner example={estimateDemo} title="estimate.py" />
+
+</Section>
+
+<Section kind="mistakes" title="How estimates go wrong">
+
+<CommonMistake
+  title="Sizing for the average"
+  wrong={'replicas = avg_qps / replica_qps   # 2,315 / 200 = 12'}
+  error="(no error) p99 latency of 3 s and timeouts every evening between 19:00 and 22:00"
+  cause="Peak traffic is about three times the average here; 12 replicas cover a third of it."
+  fix="Multiply by a peak factor, and divide by a target utilization below 1 for headroom."
+/>
+
+<CommonMistake
+  title="False precision"
+  wrong={'"We will need 57.87 replicas, and 35,999.9 GB of storage."'}
+  error="(no error) the interviewer asks where 20 requests per user came from"
+  cause="Decimal places suggest an accuracy the inputs do not have, and hide the assumptions."
+  fix="Round, state each assumption aloud (“say 20 refreshes a day”), and give a range when unsure."
+/>
+
+<CommonMistake
+  title="Estimating without deciding anything"
+  wrong={'# ten minutes of arithmetic about bandwidth, then on to the model'}
+  error="(no error) time spent, design unchanged"
+  cause="The estimate did not answer a question the design depended on."
+  fix="Estimate the numbers that decide something: batch versus online, one stage versus two, memory versus disk, CPU versus GPU."
+/>
+
+</Section>
+
+<Section kind="practice" title="Estimation habits">
+
+- **Memorize the shortcuts**: a day ≈ 100,000 seconds; a million a day ≈ 12 per second; 1 KB × 1 billion = 1 TB.
+- **Say assumptions aloud** and keep them in one place so others can challenge them.
+- **Size for peak QPS** at a target utilization, with a replica to spare for failures.
+- **Measure latency and concurrency on one replica** before multiplying.
+- **Estimate storage for logs, features and embeddings**, and check what fits in memory.
+- **Stop when the decision is clear**; precision beyond that is wasted time.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={estimateExercise}>
+  The three capacity formulas as functions.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+Back-of-the-envelope estimates find the order of magnitude, which is what changes designs. Users times requests gives
+requests per day; dividing by about 100,000 seconds gives average QPS; a peak factor gives the peak you must size
+for. Little's law turns one replica's measured latency and concurrency into its throughput, and dividing the peak by
+that throughput at a 60–70% target utilization gives the number of replicas. Requests times bytes times days gives log
+storage, and items times dimensions times bytes tells you whether embeddings fit in memory.
+
+The numbers are worth computing only when they answer a design question: whether to precompute, whether retrieval is
+needed, whether the bigger model is affordable. With the goal, metrics and scale in hand, the framing chapter is
+complete. The next chapter turns to the data, starting with where labels come from and when they arrive.
+
+Next: [Labels: where they come from and when they arrive](#/learn/sysdesign/data/labels-feedback).
+
+</Section>

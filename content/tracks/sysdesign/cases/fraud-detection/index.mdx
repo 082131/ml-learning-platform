@@ -1,0 +1,281 @@
+import { fraudDemo, fraudDesign, fraudLab } from './code';
+import { questions, fraudExercise } from './quiz';
+
+<Section kind="intuition" title="A security guard with three doors">
+
+Picture a security guard at a busy shop entrance who has about one second per customer. Almost everyone is a normal
+shopper. Now and then a shoplifter walks in. The guard cannot search everyone, and stopping a normal shopper is
+embarrassing and loses a sale, but letting a shoplifter through costs much more.
+
+A sensible guard does not make a yes-or-no call on everyone. They wave most people through, stop the few who are
+obviously suspicious, and for the people in between, they ask a colleague to keep an eye on them. That middle option is
+limited: the colleague can only watch so many people at once. So how suspicious someone must be to get stopped depends
+on how busy the colleague is.
+
+Card fraud detection is that guard, working up to 3,000 times a second. Each purchase gets a fraud score in under 100 ms. The
+system then chooses one of three doors: **approve**, **send to a human analyst**, or **block**. This lesson walks
+through the whole design in the order of the design round from lesson 1, and spends most of its time on the part that
+makes fraud special: choosing where the doors are, when one kind of mistake costs fifteen times as much as the other
+and only 1 purchase in 100 is fraud.
+
+</Section>
+
+<Section kind="technical" title="Designing a fraud system, step by step">
+
+**The big picture.** Clarify the goal and the limits (100 ms, 3,000 a second, labels after weeks) → choose metrics
+that survive 1% fraud, priced in money → build training data from matured chargeback labels plus faster analyst
+verdicts → compute velocity features in a stream → score with rules plus a model → turn the score into three decisions
+under the analysts' capacity → launch in shadow, monitor in layers, and expect an adversary who adapts.
+
+### Step 1: clarify the problem
+
+The opening questions decide the skeleton, so ask them before drawing anything:
+
+- **What are we protecting, and what does each error cost?** Here: card-not-present purchases on an online store.
+  A fraudulent purchase that gets through costs the amount plus a chargeback fee, about \$150 on average. Blocking a
+  genuine customer costs lost margin, a support call and some risk that they leave, about \$10.
+- **When is the answer needed?** During payment authorization, so online, within a 100 ms budget for the whole fraud
+  check (lesson 6).
+- **How much traffic?** About 100 million purchases a day. Lesson 3's arithmetic: divide by about 100,000 seconds for
+  roughly 1,000 a second on average, times a peak factor of 3 for about 3,000 a second at peak. Each score must be
+  cheap.
+- **Is there a human team?** Yes: analysts with a fixed number of reviews per day. This becomes a hard constraint later.
+- **What if the model is down?** Authorization cannot wait, so there must be a fallback (step 6).
+
+### Step 2: choose metrics that mean something at 1% fraud
+
+To keep the numbers readable, the rest of this lesson and its lab follow one slice of that traffic, a group of
+merchants with 20,000 purchases a day, 200 of them fraud (1%), and the 600 daily reviews of the analysts assigned to it.
+That 1% is
+<Term id="class-imbalance">class imbalance</Term>, and it breaks the most familiar metric. A "model" that approves
+everything is right on 19,800 purchases out of 20,000: 99.0% accuracy, and it stops no fraud at all. So accuracy
+cannot tell a useful fraud model from a useless one.
+
+Two questions replace it, the <Term id="precision-recall">precision and recall</Term> pair:
+
+- **Recall**: of all the fraud, what share did we stop? (Stopped means blocked or caught in review.)
+- **Precision**: of the purchases we blocked, what share were really fraud? Low precision means many angry customers.
+
+The two pull against each other: block more and recall rises while precision falls. To pick a point on that curve,
+put a price on each kind of error. That turns "which threshold?" into "which threshold costs the least per day?", a
+question with one answer. Money is the north-star metric here; recall and precision explain where the money goes.
+
+### Why the threshold is not 0.5: the break-even probability
+
+Suppose we knew the true probability $p$ that a purchase is fraud. Blocking it costs \$10 if it is genuine, which
+happens with probability $1 - p$. Approving it costs \$150 if it is fraud, which happens with probability $p$. So
+blocking is the cheaper choice when
+
+$$
+p \times 150 > (1 - p) \times 10 \quad\Longrightarrow\quad p > \frac{10}{150 + 10} = 0.0625
+$$
+
+In words: **block when the expected cost of approving is larger than the expected cost of blocking**. Because a miss
+costs 15 times as much as a false block, it is worth blocking a purchase that is 94% likely to be genuine. The general
+rule is $p > \frac{\text{cost of a false block}}{\text{cost of a miss} + \text{cost of a false block}}$, and it is the
+core of cost-sensitive decisions.
+
+There is a catch: a model's raw **score** is usually not a probability. In our data, purchases scored between 0.5 and
+0.6 are only 7.4% fraud (20 of 270), and those scored 0.4 to 0.5 are 3.8% fraud. So the break-even of 6.25% falls
+between them, and "block at score 0.5" is the cheapest single threshold, even though 0.5 looks nothing like 0.0625.
+The practical lesson: set thresholds on the **measured fraud rate of each score range** (or on a calibrated score),
+never on the score's face value.
+
+### Step 3: data and labels
+
+The label is whether a purchase was fraud, and it arrives mostly as a <Term id="chargeback">chargeback</Term>: the
+cardholder disputes the charge, which can take weeks. This is the <Term id="label-delay">label delay</Term> problem
+from lesson 4. If you train on "the last 30 days", most recent fraud has not been reported yet and looks genuine, so
+the model learns that the newest fraud tactics are safe.
+
+The fix is the <Term id="label-maturity-window">label maturity window</Term>: train on purchases old enough that their
+chargebacks have mostly arrived (lesson 4's numbers: 88% complete after 30 days, 97% after 60). Faster, partial labels
+narrow the gap: analyst verdicts (hours), customer reports to support (days), and cards that the bank closes for fraud.
+Watch for a <Term id="feedback-loop">feedback loop</Term> too: a purchase you blocked never gets a chargeback, so you
+never learn whether it was really fraud. Many teams approve a tiny random sample of would-be blocks (with low amounts)
+to keep an unbiased view of what the model is blocking.
+
+### Step 4: features, mostly about behaviour over time
+
+Fraud is a story told across purchases, so the strongest features describe the recent past of the card, the device
+and the merchant:
+
+- **Velocity**: purchases by this card in the last hour, amount in the last day, new cards seen on this device today.
+  A stolen card is typically used many times quickly, so these must be fresh within seconds, which needs a stream job
+  writing to an online feature store (lesson 5's fourth-purchase example).
+- **Relative to normal**: the amount divided by this card's typical amount; a new shipping address; a country different
+  from the card's. "\$900" means little; "nine times what this card usually spends" means a lot.
+- **Reputation**: the merchant's fraud rate over 30 days, whether the device or email has been seen before.
+
+Each feature must be computed the same way in training and serving, as of the purchase time, or the model learns from
+information it will not have live.
+
+### Step 5: rules plus a model
+
+Production fraud systems keep two layers. **Rules** run first: a blocklisted card or device, a sanctioned country.
+Rules are instant to change when a new attack appears today, and some decisions must be certain. Then a **model**,
+usually gradient-boosted trees on a few hundred features: fast (a few milliseconds), strong on tabular data, and easy
+to explain feature by feature to an analyst. A neural model can add value with sequences of purchases, but start with
+the baseline and say what the upgrade would buy.
+
+### Step 6: from one score to three decisions
+
+The score feeds two thresholds: at or above the **block** threshold, decline; between the **review** threshold and the
+block threshold, approve but put the case in the <Term id="review-queue">manual review queue</Term>; below it, approve.
+Review handles uncertainty cheaply: \$3 of analyst time per case instead of risking \$150 or \$10.
+
+The catch is capacity. Analysts work the queue from the riskiest case down and can handle 600 a day; anything beyond
+that is approved without a look. So the two thresholds are chosen together, under the capacity:
+
+- Block at 0.5 with no review: \$13,100 a day, recall 73%, and 500 genuine customers blocked.
+- Block at 0.8 and review from 0.5: the same 73% recall, but only 20 genuine customers blocked, for \$9,962. The middle
+  band (554 cases) now goes to analysts instead of being declined.
+- Review from 0.4 as well: the queue fills at 600, and the cost falls a little further to \$9,835, the cheapest
+  combination for this team.
+
+And when the team grows to 2,000 reviews a day, the cheapest block threshold *rises* to 0.9: humans can now check the
+0.8–0.9 cases, so blocking their 15 genuine customers is no longer worth it. More review capacity means less blocking.
+
+The fallback closes this step: if the model or the feature store fails, run rules only, approve small amounts and hold
+large ones for review, so payments keep flowing without opening the door to fraud.
+
+### Step 7: launch, monitor, retrain, and expect an adversary
+
+Launch the model in shadow first (it scores live traffic, decisions still come from the old system), compare its
+decisions offline as labels mature, then roll out gradually (lesson 8). Monitor in layers (lesson 9): service latency
+and fallback share in minutes; block rate, review queue length and score distribution in hours; recall and dollars lost
+on matured labels in weeks.
+
+Fraud adds one thing other problems lack: **an opponent who adapts**. When the model learns a pattern, fraudsters
+change it, which is <Term id="concept-drift">concept drift</Term> on purpose. Rules and fresh velocity features answer
+a new attack in hours; regular retraining on matured labels (weekly, by lesson 9's square-root rule) catches up in days.
+A design that relies on the model alone is always one attack behind.
+
+<Callout kind="simplification">
+The lab's ten score bins, the costs (\$150, \$10, \$3) and the capacity are illustrative, chosen so the arithmetic is
+easy to follow. Real systems estimate the cost of a miss per purchase (it grows with the amount), treat each review
+outcome separately, and set thresholds per segment (country, merchant type). The structure of the decision, prices on
+errors and thresholds chosen under capacity, is the same.
+</Callout>
+
+</Section>
+
+<Section kind="visual" title="Try it: place the doors">
+
+Each row is a score range for one day of 20,000 purchases, labelled with the door it goes through. The bars show where
+the money goes.
+
+<Experiment def={fraudLab} title="Block, review or approve">
+  <SdFraudView />
+  <Readout title="This policy" />
+</Experiment>
+
+Things to try:
+
+- **The start: block from 0.5, no review band.** Recall 73%, but only 22.6% of blocked purchases are fraud: 500 genuine
+  customers declined. Daily cost \$13,100 = \$8,100 of missed fraud + \$5,000 of friction.
+- **Raise block to 0.8 and keep review at 0.5.** The same 146 frauds are stopped, now 74 of them by analysts. Only 20
+  genuine customers are blocked, and the cost falls to \$9,962.
+- **Lower review to 0.4.** The queue hits its 600-case limit partway through the 0.4 bin: \$9,835, the best this team
+  can do.
+- **Block at 0.7 and review from 0.3.** 1,574 cases are sent to review; 974 of them overflow and are approved without a
+  look. A review band wider than the team is not extra safety.
+- **Set capacity to 2,000, then try block 0.9 with review 0.4.** \$8,801 and recall 81%. Then **set capacity to 200**:
+  the best block threshold drops to 0.6 (\$11,978). The fewer analysts, the more the model must block on its own.
+- **Turn the review band off and block only at 0.9** (set block to 0.9, then review up to 0.9). Recall falls to 20%
+  and the cost rises to \$24,050. Then **move block and review to 1** (block nothing, review nothing): \$30,000.
+  Doing nothing is the most expensive choice of all, even though it is 99% accurate.
+
+</Section>
+
+<Section kind="code" title="The threshold search in code, and the architecture on one page">
+
+The cost of a policy, the 99%-accurate do-nothing baseline, and the best thresholds for three team sizes:
+
+<PythonRunner example={fraudDemo} title="fraud.py" />
+
+The whole design on one page, the way you might sketch it at the end of an interview:
+
+<Code example={fraudDesign} title="fraud-design.yaml (illustration; not run here)" />
+
+</Section>
+
+<Section kind="mistakes" title="How fraud designs go wrong">
+
+<CommonMistake
+  title="Reporting accuracy"
+  wrong={'print(f"accuracy: {accuracy_score(y, y_pred):.1%}")   # 99.1%, ship it'}
+  error="(no error) the model stops 20 frauds out of 200; approving everything already scores 99.0%"
+  cause="With 1% fraud, accuracy is dominated by the easy genuine purchases."
+  fix="Report recall, precision at the chosen thresholds, and the daily cost of each kind of error."
+/>
+
+<CommonMistake
+  title="Using 0.5 because it is the default"
+  wrong={'decision = "block" if model.predict_proba(x)[1] >= 0.5 else "approve"'}
+  error="(no error) the threshold ignores that a miss costs 15× a false block, and that raw scores are not probabilities"
+  cause="0.5 is only the break-even point when both errors cost the same and the score is calibrated."
+  fix="Measure the fraud rate per score range, compute the break-even probability from the costs, and search thresholds by cost."
+/>
+
+<CommonMistake
+  title="A review band wider than the team"
+  wrong={'REVIEW_FROM = 0.2   # "humans will catch anything we are unsure about"'}
+  error="(no error) 3,000 cases a day reach a queue that clears 600; 2,400 are approved unreviewed"
+  cause="Review capacity is a hard limit, and overflow silently becomes approval."
+  fix="Choose block and review thresholds together under the capacity, and alert on queue length."
+/>
+
+<CommonMistake
+  title="Training on the freshest data"
+  wrong={'train = txns[txns.date >= today - 30]   # "newest patterns matter most"'}
+  error="(no error) half of last month's fraud has no chargeback yet, so the model learns it is genuine"
+  cause="Chargebacks arrive weeks late, so recent fraud looks like genuine purchases."
+  fix="Train on purchases older than the maturity window, and add fast labels from analysts and customer reports."
+/>
+
+</Section>
+
+<Section kind="practice" title="Habits for fraud and other rare-event designs">
+
+- **Price the errors first**: a miss, a false block, a review. Every later choice is arithmetic on those prices.
+- **Replace accuracy** with recall, precision at the operating point, and money.
+- **Set thresholds on measured rates**, not raw scores, and use the break-even probability as a sanity check.
+- **Design three doors** and size the middle one to the review team.
+- **Keep rules beside the model**, because the adversary moves faster than retraining.
+- **Respect label delay**: matured labels for training, fast partial labels for monitoring, and a small random
+  sample of approvals to see what blocking hides.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={fraudExercise}>
+  The break-even probability, the daily cost of a block threshold, and the cheapest threshold for any prices.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+Fraud detection starts from the money: a missed fraud costs about fifteen times a wrongly blocked customer, and only
+1% of purchases are fraud. That makes accuracy useless (doing nothing is 99% accurate) and makes the thresholds the
+most important design decision. Prices on errors give a break-even probability, 6.25% here, and because raw scores are
+not probabilities, thresholds are set on the measured fraud rate of each score range.
+
+The score then feeds three doors. Blocking handles near-certain fraud, a review band handles the uncertain middle, and
+the band's width is set by how many cases analysts can clear, which is why more analysts push the block threshold up.
+Around that decision sits the rest of the design: velocity features from a stream, rules beside a gradient-boosted
+model inside 100 ms, a fallback, training on matured chargeback labels plus fast analyst labels, and monitoring in
+layers against an opponent who adapts. The next case flips almost every requirement: a feed with millions of items,
+labels within seconds, and a new problem called exploration.
+
+Next: [Case study: a feed recommender](#/learn/sysdesign/cases/feed-recommender).
+
+</Section>

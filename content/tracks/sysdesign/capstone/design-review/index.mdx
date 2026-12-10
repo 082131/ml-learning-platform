@@ -1,0 +1,225 @@
+import { brief, capstoneLab, checkDemo, designDoc } from './code';
+import { capstoneExercise, questions } from './quiz';
+
+<Section kind="intuition" title="Reviewing a plan, the way an interviewer does">
+
+Every lesson in this track answered one question. How do requirements shape a design? What should the model optimize,
+and how do you know it helps? How much traffic, money and time is involved? Where do labels come from, and when are
+they complete? How fresh must features be? Batch or online? One stage or a funnel? How do you launch safely, notice
+decay and retrain? The three case studies then showed those answers working together for fraud, a feed and search.
+
+A real design, or a real interview, asks all of those questions at once, and the answers constrain each other. The
+cheapest serving mode may miss the deadline. The fastest one may blow the budget. A sensible retraining cadence may
+be impossible with the label window you chose. A design review is the habit of checking every one of those links
+with a number.
+
+This capstone gives you a design written in a hurry for a new product: **breaking-news push notifications for a news
+app with 30 million users**. The brief: a story should reach interested readers within 10 minutes of being
+published, scoring must cost at most \$2,000 a day, and readers must not be annoyed into turning notifications off.
+The starting plan passes one of eight checks. Your job is to find out why, fix it, and then write a design of your own
+that would pass the same review.
+
+</Section>
+
+<Section kind="technical" title="From the brief to eight checks">
+
+**The big picture.** Turn each requirement into a check with a number → each check comes from one earlier lesson →
+the decisions interact (which users are scored and when scoring runs together decide both cost and delivery time) →
+fix the hardest constraints first → the plan passes when every check passes with a figure you can show.
+
+| Check | The question it asks | Lesson |
+| --- | --- | --- |
+| Objective | Does the training target count the harm of a bad push? | [Goals and metrics](#/learn/sysdesign/foundations/goals-metrics) |
+| Deadline | Does breaking news reach phones within 10 minutes? | [Batch vs online](#/learn/sysdesign/serving/batch-vs-online) |
+| Budget | Does scoring cost at most \$2,000 a day? | [Back-of-envelope](#/learn/sysdesign/foundations/back-of-envelope) |
+| Fatigue | Is there a limit on pushes per user? | [Feed recommender](#/learn/sysdesign/cases/feed-recommender) |
+| Labels | Are labels complete before each retrain? | [Labels and feedback](#/learn/sysdesign/data/labels-feedback) |
+| Retraining | Does the model keep up with changing interests? | [Monitoring and retraining](#/learn/sysdesign/operations/monitoring-retraining) |
+| Rollout | Is the launch gradual, with a guardrail? | [Safe rollout](#/learn/sysdesign/operations/safe-rollout) |
+| Fallback | What happens when scoring fails? | [The design round](#/learn/sysdesign/foundations/design-round) |
+
+### 1. The estimate comes first, because it forces the design
+
+Start with the numbers, as in every design round. There are 50 stories a day and 30 million users. Scoring one user
+for one story costs \$0.01 per 1,000, and the scoring service handles 1 million users a minute.
+
+If every story is scored for every user, that is 50 × 30 million = 1.5 billion scores a day, which costs
+1.5 billion ÷ 1,000 × \$0.01 = **\$15,000 a day**, seven and a half times the budget. And each story takes 30 million ÷
+1 million = **30 minutes** just to score, three times the whole deadline. Two checks fail on arithmetic alone, before
+any question about the model.
+
+The fix is the retrieval idea from the funnel lesson, applied to people instead of items. Most users do not care about
+most stories: only about 2 million have an interest in a given story's topic. Select those first with a cheap rule
+(topic follows, reading history), and score only them. Now the cost is 50 × 2 million ÷ 1,000 × \$0.01 = **\$1,000 a
+day**, and scoring takes **2 minutes**.
+
+### 2. Delivery time is a chain of stages
+
+Even with 2 minutes of scoring, the starter plan runs an **hourly batch**. A story that breaks at a random moment waits
+on average half an hour for the next run. Delivery time is the sum of the stages:
+
+$$
+\text{delivery} = \underbrace{\text{wait for the run}}_{30\ \text{min hourly}} + \underbrace{\frac{\text{users scored}}{\text{users per minute}}}_{2\ \text{min}} + \underbrace{\text{send}}_{1\ \text{min}} = 33\ \text{minutes}
+$$
+
+That still fails. The batch-versus-online lesson's rule applies: when the answer is needed sooner than a batch cycle,
+score on the event. With event-driven scoring (a published story triggers the run), the wait disappears and delivery
+takes **3 minutes**. Notice that neither fix works alone: event-driven scoring of all 30 million users still takes 31
+minutes, and scoring only interested users in an hourly batch takes 33. The chain has two long links, and both must be
+cut.
+
+### 3. An objective that prices the harm
+
+The starter plan trains the model to predict opens. That sounds right, and it is the clickbait trap from the goals
+lesson in a new form: a model rewarded only for opens learns that more pushes, and more sensational ones, always pay.
+But each annoyed reader can turn notifications off, and an **opt-out** removes them from every future push. So the
+objective must subtract a heavy penalty for each opt-out the push is likely to cause, and the opt-out rate becomes the
+guardrail during launch.
+
+### 4. A frequency cap turns scores into choices
+
+On a busy news day, a reader may match a dozen stories. Without a limit, they get a dozen pushes and switch
+notifications off. A <Term id="frequency-cap">frequency cap</Term> of 3 pushes per user per day fixes that, and it
+changes what the model is for: it no longer decides "send or not" story by story, it ranks the day's candidates for
+each reader so that the cap keeps the best three. Like the feed's re-ranking rules, the cap shapes the result of the
+model rather than replacing it.
+
+### 5. Labels and retraining must agree
+
+The starter plan labels a push as opened if it is opened within **7 days**, and never retrains. Never retraining fails
+on its own: news interests shift within days. But the obvious fix, retraining daily, creates a new failure: on each
+day, the last 7 days of pushes are still inside their label window, so some of them will still be opened, and the
+model would learn them as "not opened". That is the label maturity problem from the data chapter.
+
+The way out is to look at how labels actually arrive. Push opens are fast: almost all happen within the first hour.
+So a **1-hour label window** loses very few real opens, and makes daily retraining honest: by the time the model
+trains, every push it sees has a complete label. Weekly retraining with the 7-day window would also be consistent, but
+too slow for news. The checker compares the window with the gap between retrains, in days.
+
+### 6. Launch and fallback
+
+A push cannot be taken back once sent, so the launch is gradual: shadow scoring first, then a canary at 1% of users
+with the opt-out rate as the stop signal, as in the safe-rollout lesson. Big-bang launches expose all 30 million
+readers before the opt-out numbers come in. And if scoring fails on a big news day, breaking news must still go out:
+the editors' rules-based pushes are the fallback, the same "something sensible beats nothing" rule as rules for fraud
+and a popular list for the feed.
+
+### What a reviewer listens for
+
+Passing all eight checks is the technical bar. In an interview or a real review, people also listen for how you got
+there: did you state the requirements as numbers before choosing anything; did each decision name the requirement
+that forced it; did you notice which checks interact; and did you say what you would monitor and what you would do
+when it fires. The capstone project below asks you to do exactly that for a product of your own.
+
+<Callout kind="simplification">
+The checker uses illustrative numbers: a flat price of \$0.01 per 1,000 scores, a scoring service at 1 million users a
+minute, exactly 2 million interested users per story, and a fixed 1-minute send. Real systems have sending limits per
+provider, time zones (no 3 a.m. pushes), per-user quiet hours and stories of very different reach. The structure of the
+review, each requirement turned into a check with a formula from one lesson, carries over unchanged.
+</Callout>
+
+</Section>
+
+<Section kind="visual" title="Try it: make the design pass the review">
+
+The plan below passes one check of eight. Change one decision at a time and watch which checks turn green, and what
+each change does to the others.
+
+<Experiment def={capstoneLab} title="Design review">
+  <SdCapstoneView />
+  <Readout title="Plan" />
+</Experiment>
+
+Things to try:
+
+- **Set the objective to "Opens minus opt-out penalty".** The objective check passes: 2 of 8.
+- **Score only users with a matching interest.** The budget check passes (\$1,000 a day), but delivery still takes 33
+  minutes. Then **switch to event-driven scoring**: 3 minutes, a pass. Try event-driven with all 30 million users to
+  see that it needs both changes (31 minutes, \$15,000).
+- **Set retraining to daily.** The retraining check passes, but the labels check, which passed only because the model
+  was never retrained, now fails: a 7-day window cannot be complete every day. **Set the label window to 1 hour**: both
+  pass. Try weekly retraining with the 7-day window: labels pass, retraining fails.
+- **Add the cap, the canary and the editors' fallback.** 8 of 8: \$1,000 a day and 3 minutes from story to phone.
+- **Try the daily batch** with everything else passing: delivery takes about 723 minutes, twelve hours of waiting for
+  the next run.
+
+</Section>
+
+<Section kind="code" title="The checks as code, and a design document template">
+
+The review's three numeric checks, for the starter plan and four variations:
+
+<PythonRunner example={checkDemo} title="check_plan.py" />
+
+A design document for the passing plan, in the order a reviewer reads it. The capstone project asks for one like it,
+for your own product:
+
+<Code example={designDoc} title="DESIGN.md (template)" />
+
+</Section>
+
+<Section kind="mistakes" title="How design reviews go wrong">
+
+<CommonMistake
+  title="Choosing the model before the numbers"
+  wrong={'## Model\nA transformer over each user\'s reading history, scored for every user on every story.'}
+  error="(no error) the plan costs $15,000 a day and needs 30 minutes per story before anyone checks"
+  cause="The estimate was skipped, so the two constraints that force the design were never seen."
+  fix="Write the estimate section first: scores per day, cost per day, minutes per stage."
+/>
+
+<CommonMistake
+  title="Fixing one check and breaking another"
+  wrong={'retrain: daily      # fixes "stale model"\nlabel_window: 7d   # unchanged'}
+  error="(no error) every retrain learns this week's pushes as unopened"
+  cause="The retraining cadence and the label window are linked; changing one silently broke the other."
+  fix="After every change, re-run every check, not only the one you were fixing."
+/>
+
+<CommonMistake
+  title="No guardrail on the harm the metric misses"
+  wrong={'rollout: 100% on Monday, compare opens after a week'}
+  error="(no error) opens rise 12%; 400,000 readers turned notifications off before anyone looked"
+  cause="The launch measured the proxy (opens) and not the harm (opt-outs), and exposed everyone at once."
+  fix="Canary with the opt-out rate as a stop signal, and the opt-out penalty in the objective."
+/>
+
+</Section>
+
+<Section kind="practice" title="The brief">
+
+<Project brief={brief} />
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={capstoneExercise}>
+  The review's cost, delivery-time and label checks, and a function that lists which ones a plan fails.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+A design review is a chain of checks, and each link comes from one lesson. The estimate comes first, because it
+forces the biggest decisions: scoring all 30 million users per story costs \$15,000 a day and 30 minutes per story, so
+the design narrows to interested users first and scores on the event, reaching phones in 3 minutes for \$1,000 a day.
+The objective prices the harm that opens ignore, a frequency cap turns scores into a ranking of the day's stories, and
+the label window is chosen to match how fast labels really arrive, so that daily retraining learns from complete
+labels. A canary guarded by opt-outs and an editors' fallback make it safe to run.
+
+The same review applies to any ML system: state the requirements as numbers, connect each decision to the requirement
+that forced it, check how decisions interact, and say how you will know when it breaks. That is the whole track in one
+habit, and it is what an ML system design interview is testing.
+
+Back to the [ML System Design track](#/learn/sysdesign), or test yourself with the
+[ML System Design certification exam](#/exam/sysdesign).
+
+</Section>

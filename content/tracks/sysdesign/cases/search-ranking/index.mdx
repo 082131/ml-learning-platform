@@ -1,0 +1,264 @@
+import { rankingDemo, rankingLab, searchDesign } from './code';
+import { questions, rankingExercise } from './quiz';
+
+<Section kind="intuition" title="A librarian with a queue of visitors">
+
+A visitor walks up to a librarian and says: "I need running shoes for flat feet." The librarian does not read every
+book in the building. They first think about what the visitor means (a shopper, not a doctor), pull a cart of
+promising books from a few shelves, then put the best five on the desk in order, with the most useful one on top.
+
+How would you grade that librarian? Not by whether the cart contained something useful somewhere, because the visitor
+will read the top of the pile and stop. A great answer at the top is worth a lot; the same answer fifth is worth
+less; a useless book on top wastes the visitor's best attention. And some answers are better than others: a buyer's
+guide beats a sale flyer, which beats a pack of shoelaces.
+
+Search ranking is that librarian at millions of queries an hour. The architecture reuses the funnel you already know.
+What is new in this case study is the question the user brings: in a feed, the system guesses what you want; in
+search, you have told it, so the hard parts become **understanding the request** and **measuring how good an
+ordering is**. That measurement, NDCG, is the centre of this lesson.
+
+</Section>
+
+<Section kind="technical" title="Designing search, step by step">
+
+**The big picture.** Clarify the goal and scale → understand the query → retrieve candidates with both keywords and
+embeddings → order them with a learning-to-rank model → evaluate the ordering with graded relevance and NDCG at the
+cutoff users actually see → collect labels from human raters and from debiased clicks → launch with interleaving and
+A/B tests, and watch for queries that fail.
+
+### Step 1: clarify the problem
+
+Product search on a large store:
+
+- **What is the goal?** Users find what they came for quickly and buy it. Signals: a purchase or add-to-cart after
+  searching, few reformulated queries, few searches abandoned with no click.
+- **How many items?** 50 million product pages and articles. The funnel from lesson 7 applies again.
+- **How fast?** Results within about 300 ms, at 2,000 queries a second at peak.
+- **Labels?** Two kinds: careful **human grades** (slow, expensive, accurate) and **behaviour** such as clicks and
+  dwell time (instant, plentiful, biased). Step 6 explains how to use both.
+- **Fallback?** If the ranker fails, show results in keyword order. Worse, but still search.
+
+### Step 2: understand the query
+
+Queries are short and messy. Before retrieving anything, fix spelling ("runing shoes"), detect the language, and
+classify the intent: a product code ("ASX-2041") needs exact matching, a brand name needs that brand's products first,
+a how-to question ("how to choose running shoes") wants articles. Each of these changes which retrievers and features
+matter most, so query understanding is a small model or rule set of its own, run in about 20 ms.
+
+### Step 3: hybrid retrieval
+
+Two retrievers nominate about 1,000 candidates together, an approach called
+<Term id="hybrid-search">hybrid search</Term>:
+
+- **Keyword retrieval**, usually <Term id="bm25">BM25</Term>, scores documents by shared words, weighting rare words
+  more. It is unbeatable for exact names and codes, and blind to meaning. In this lesson's example it ranks "Flat
+  shoe laces, pack of 3" second, because it shares "flat" and "shoe", and ranks a stability shoe that "supports low
+  arches" sixth, because "low arches" shares no words with "flat feet".
+- **Embedding retrieval** maps the query and each document to vectors and finds the nearest ones, the same
+  approximate nearest-neighbour search as the feed. It understands that "low arches" and "flat feet" are related, but
+  it can blur exact identifiers.
+
+Each covers the other's blind spot, so production search keeps both and merges their candidates.
+
+### Step 4: learning to rank
+
+The final order comes from a model trained specifically to order results:
+<Term id="learning-to-rank">learning to rank</Term> (LTR). Its features describe the query–document pair: the BM25
+score, the embedding similarity, whether the title matches, the document's overall quality and freshness, and how often
+users clicked this document for this query (corrected for position). The retrieval scores are inputs, not the answer;
+the model learns how much to trust each one for each kind of query.
+
+The classic model is gradient-boosted trees with a LambdaMART loss. "Listwise" losses such as this one care about the
+order of the whole list rather than each document's score on its own: they push hardest on mistakes near the top,
+where NDCG (next step) is most sensitive. If the latency budget allows, a heavier cross-encoder model can re-score the
+top 20, reading the query and each document together.
+
+### Step 5: measuring an ordering with NDCG
+
+To compare rankings you need one number per query that rewards good results, rewards them more near the top, and can
+be averaged across queries. <Term id="ndcg">NDCG</Term> (normalized discounted cumulative gain) builds that number in
+three steps, each answering one question.
+
+**1. How valuable is each result?** Human raters grade each result for the query: 3 perfect, 2 relevant, 1 somewhat, 0
+irrelevant. The **gain** is $2^{\text{grade}} - 1$, which gives 7, 3, 1 and 0. The exponent makes one perfect result
+worth more than two relevant ones, matching how users feel: the buyer's guide is far better than a sale page.
+
+**2. How much does position matter?** Users read from the top and stop. So each gain is divided by
+$\log_2(\text{position} + 1)$: by 1 at position 1, about 1.58 at position 2, 2 at position 3, 3 at position 7. The logarithm grows slowly, so
+lower positions still count, just less. Adding the discounted gains of the first $k$ results gives the **DCG@k**:
+
+$$
+\text{DCG@}k = \sum_{i=1}^{k} \frac{2^{\text{grade}_i} - 1}{\log_2(i + 1)}
+$$
+
+**3. Compared with what?** A query with many great results can reach a high DCG easily; one with a single good result
+cannot. Dividing by the DCG of the best possible order of the same results, the **ideal DCG**, gives a score from 0 to
+1 that means the same thing for every query:
+
+$$
+\text{NDCG@}k = \frac{\text{DCG@}k}{\text{ideal DCG@}k}
+$$
+
+A worked example, with the lab's query and $k = 5$. The ideal order is two perfect results, two relevant, one somewhat:
+$7 + 7/1.585 + 3/2 + 3/2.322 + 1/2.585 = 14.60$. The keyword ranking puts a sale page (grade 1) first, the shoelaces
+(0) second, an article on causes (1) third, and the buyer's guide (3) only fourth:
+$1 + 0 + 1/2 + 7/2.322 + 1/2.585 = 4.90$. So NDCG@5 = 4.90 / 14.60 = 0.336. The embedding ranking puts the guide first
+and scores 0.841; the learned ranker scores 0.994.
+
+### Other ranking metrics, and when each fits
+
+- **Reciprocal rank**: 1 divided by the position of the first relevant result; averaged over queries it is the
+  <Term id="mean-reciprocal-rank">mean reciprocal rank</Term> (MRR). It fits searches with one right answer, such as
+  finding a known product page. It ignores everything after the first hit, so the embedding and learned rankings tie
+  at 1.0 here.
+- **Precision@k**: the share of the top $k$ that are relevant. Easy to explain, but blind to order inside the top $k$
+  and to grades.
+- **NDCG@k**: the default when users scan several results and relevance has degrees.
+
+Whichever you choose, pick $k$ from the product: if a phone shows three results on the first screen, NDCG@3 measures
+the experience; NDCG@8 lets good results far below the fold rescue a poor first screen.
+
+### Step 6: labels from raters and from clicks
+
+**Human grades** come from trained raters following written guidelines, judging sampled queries. They are the gold
+standard for offline NDCG, but cost real money per judgment and cover only a sample of queries.
+
+**Behaviour** is free and plentiful: clicks, time spent on the result page, whether the user came back and
+reformulated the query (a strong sign the results failed). But clicks carry position bias, as in the feed: results on
+top are clicked because they are on top. Training on raw clicks teaches the model to keep its current order. The fix
+is to estimate how likely users are to look at each position (for example, by occasionally swapping two results) and
+weight clicks accordingly; this is called unbiased learning to rank.
+
+One evaluation trap deserves a name. If you compute NDCG only on the candidates that retrieval returned, the ideal
+order is built from those candidates, so a relevant document that retrieval missed lowers nothing. A ranker can score
+1.0 on a query where four relevant documents never made the list. Measure retrieval recall separately, or build the
+ideal order from all judged documents.
+
+### Step 7: launch and monitor
+
+Offline NDCG decides which models are worth testing online. Online, ranking changes are often too subtle for a normal
+A/B test to detect quickly, so search teams use <Term id="interleaving">interleaving</Term> (lesson 8): mix two
+rankers' results into one list and see which one's results get clicked. Then confirm with an A/B test on business
+metrics. Monitor the rate of searches with no click, the reformulation rate, and the slowest query types, and keep a
+list of "head" queries (the most common ones) whose results are checked by hand after every launch.
+
+<Callout kind="simplification">
+The lab uses one query, eight results and hand-assigned grades, so you can follow every number. Real evaluation
+averages NDCG over thousands of sampled queries, weights them by traffic, and checks slices such as rare queries and
+each language. Raters also disagree, so grades are usually collected from several raters per result.
+</Callout>
+
+</Section>
+
+<Section kind="visual" title="Try it: grade three rankings">
+
+The query is "running shoes for flat feet". Each result has a hand-assigned grade. Pick a ranking and a cutoff $k$:
+results below the cutoff are dimmed and do not count.
+
+<Experiment def={rankingLab} title="Ranking metrics">
+  <SdRankingView />
+  <Readout title="This ranking" />
+</Experiment>
+
+Things to try:
+
+- **Keyword match, k = 5** (the start): a sale page and shoelaces on top, the buyer's guide fourth. NDCG@5 0.336,
+  reciprocal rank 0.25 (first relevant result at position 4), precision@5 0.2.
+- **Embedding similarity.** The guide moves to the top: NDCG@5 0.841, reciprocal rank 1.0.
+- **Learning-to-rank model.** Both perfect results in the top two: NDCG@5 0.994. Reciprocal rank is still 1.0, the
+  same as embeddings; only NDCG sees the second perfect result.
+- **Set k to 3** (a phone's first screen). Keyword drops to 0.116, embeddings to 0.707, the learned ranker reaches
+  1.0. Then **set k to 8**: keyword rises to 0.611, because its good results at positions 6 to 8 now count. The
+  cutoff can make a poor first screen look acceptable.
+- **Ideal order** is 1.0 at every cutoff, by definition: it is the denominator.
+
+</Section>
+
+<Section kind="code" title="Ranking metrics in code, and the search design on one page">
+
+DCG, NDCG and reciprocal rank for the three rankings:
+
+<PythonRunner example={rankingDemo} title="ranking.py" />
+
+The whole search design, as you might summarize it at the end of an interview:
+
+<Code example={searchDesign} title="search-design.yaml (illustration; not run here)" />
+
+</Section>
+
+<Section kind="mistakes" title="How search designs go wrong">
+
+<CommonMistake
+  title="Measuring with precision when relevance has degrees"
+  wrong={'metric = precision_at(results, k=10)   # "7 of 10 relevant"'}
+  error="(no error) a ranking with the best result tenth scores the same as one with it first"
+  cause="Precision ignores order inside the top k and treats a perfect result like a barely relevant one."
+  fix="Use NDCG@k with graded relevance, with k set to what users see."
+/>
+
+<CommonMistake
+  title="Evaluating the ranker only on what retrieval returned"
+  wrong={'ndcg(ranker(retrieve(q))[:5], k=5)   # ideal order from the same list'}
+  error="(no error) NDCG@5 = 1.0 while four relevant documents were never retrieved"
+  cause="The ideal DCG is computed from the retrieved list, so retrieval misses are invisible."
+  fix="Measure retrieval recall separately, or compute the ideal order from all judged documents."
+/>
+
+<CommonMistake
+  title="Training on raw clicks"
+  wrong={'label = clicked   # for every shown result'}
+  error="(no error) the new ranker learns to reproduce the old order, top results stay on top"
+  cause="Clicks depend on position as much as on relevance."
+  fix="Correct clicks for position (estimated by occasional swaps) and use reformulations and dwell as extra signals."
+/>
+
+<CommonMistake
+  title="Only embeddings"
+  wrong={'candidates = vector_index.search(embed(query), k=1000)'}
+  error="(no error) the query 'ASX-2041' returns similar-looking products but not ASX-2041"
+  cause="Embeddings capture meaning and blur exact identifiers and rare words."
+  fix="Use hybrid retrieval: keyword and vector candidates, merged, with a learned ranker on top."
+/>
+
+</Section>
+
+<Section kind="practice" title="Habits for search systems">
+
+- **Understand the query** before retrieving: spelling, language, intent.
+- **Retrieve with both keywords and embeddings**, then let a learned ranker weigh the signals.
+- **Evaluate with graded NDCG@k**, with k from the product, and check retrieval recall separately.
+- **Use two kinds of labels**: human grades for offline truth, debiased behaviour for scale.
+- **Test with interleaving**, confirm with A/B tests, and hand-check the head queries after every launch.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={rankingExercise}>
+  DCG, NDCG and precision@k from a list of grades.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+Search keeps the funnel of the feed, but the user states what they want, so the design starts with understanding the
+query and retrieves with both keywords (exact words, codes) and embeddings (meaning). A learning-to-rank model then
+weighs those signals, plus quality, freshness and debiased clicks, into one order.
+
+Judging that order needs a metric that values good results more near the top and handles degrees of relevance: NDCG
+gives each result a gain from its grade, discounts it by position, and divides by the best possible order so that
+queries can be compared. Reciprocal rank fits one-answer queries, the cutoff comes from what users see, and an ideal
+built only from retrieved results hides retrieval misses. Labels come from raters and from clicks corrected for
+position. With three cases done, the capstone asks you to review a full design yourself, the way an interviewer
+would.
+
+Next: [Capstone: review a system design](#/learn/sysdesign/capstone/design-review).
+
+</Section>

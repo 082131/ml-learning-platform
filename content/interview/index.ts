@@ -15,6 +15,7 @@ import { pythonQuestions } from './questions/python';
 import { sqlQuestions } from './questions/sql';
 import { statsQuestions } from './questions/stats';
 import { rlQuestions } from './questions/rl';
+import { sysdesignQuestions } from './questions/sysdesign';
 
 export { getScreen, screens } from './screens';
 
@@ -111,6 +112,12 @@ export const roles: RoleInfo[] = [
     loop: 'Asked in RL research engineer, recommender and LLM post-training loops: RL fundamentals, implementing an algorithm from scratch (DQN, PPO, GAE), off-policy evaluation, RLHF and DPO, and an applied design round.',
   },
   {
+    id: 'sysdesign',
+    chip: 'System design',
+    title: 'ML system design',
+    loop: 'The ML system design round in ML engineer, applied scientist and MLE-infra loops: 45 to 60 minutes on one open problem (a feed, fraud, search, ads or notifications), scored on framing, data and labels, features, modeling, serving, evaluation and trade-offs.',
+  },
+  {
     id: 'behavioral',
     chip: 'Behavioral',
     title: 'Behavioral round',
@@ -134,6 +141,7 @@ export const questions: InterviewQuestion[] = [
   ...nlpQuestions,
   ...cloudQuestions,
   ...rlQuestions,
+  ...sysdesignQuestions,
   ...behavioralQuestions,
 ];
 

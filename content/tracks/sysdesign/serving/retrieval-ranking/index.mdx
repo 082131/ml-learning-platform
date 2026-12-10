@@ -1,0 +1,203 @@
+import { funnelDemo, funnelLab, twoTowerCode } from './code';
+import { funnelExercise, questions } from './quiz';
+
+<Section kind="intuition" title="Hiring from ten thousand applications">
+
+A company advertises one job and receives ten thousand applications. Nobody can interview ten thousand people, so the
+process becomes a funnel. First, a quick screen: a recruiter skims each CV for a minute and keeps three hundred that
+look plausible. Then a careful step: a hiring manager reads those three hundred properly and picks thirty for a phone
+call. Finally a panel interviews a handful and makes the offer, also thinking about the team as a whole. Each step is
+more expensive per person and sees fewer people. The cheap steps exist so the expensive ones are affordable.
+
+Recommenders and search engines face the same problem at a far larger scale. A video platform has millions of videos
+and must choose the best ten for you in a fifth of a second. The accurate model, the one that knows how you react to
+each creator and topic, is far too slow to score millions of videos per request. So the system uses a funnel of models:
+a cheap stage that finds a thousand plausible candidates, an expensive ranker that orders them carefully, and a final
+step that arranges the page.
+
+The funnel solves a speed problem but creates a new one: a good video that the cheap stage misses can never be shown,
+however clever the ranker is. This lesson is about designing the stages so that the whole funnel is fast and still
+finds the best items.
+
+</Section>
+
+<Section kind="technical" title="Candidate generation, ranking and re-ranking">
+
+**The big picture.** The catalog is too large to score with an accurate model → so a cheap stage (candidate
+generation) keeps a few hundred or thousand plausible items → an expensive ranker scores only those, with rich
+features → a re-ranker arranges the final list with page-level rules → each stage has its own latency budget and its
+own metric → and because quality multiplies through the stages, the weakest stage limits the whole funnel.
+
+### Why one model cannot do it all
+
+Lesson 1 gave the arithmetic. A ranker that takes 0.02 ms per item needs 200 seconds to score ten million items, a
+thousand times a 200 ms budget. Even a model ten times faster would need 20 seconds. No amount of hardware makes the
+accurate model affordable for every item on every request, so the work is split into a
+<Term id="multi-stage-ranking">multi-stage funnel</Term>.
+
+### Stage 1: candidate generation, cheap and wide
+
+<Term id="candidate-generation">Candidate generation</Term> (also called retrieval) must be extremely cheap per item
+and must not miss good items. It does not need to order them well. Typical sources, usually several merged together:
+
+- **Embedding retrieval.** A <Term id="two-tower-model">two-tower model</Term> has one network that turns a user (or a
+  search query) into a vector and another that turns each item into a vector, trained so that items a user engaged with
+  get a high dot product with that user's vector. The trick is that the item tower never looks at the user. So every
+  item's vector can be computed offline once, and per request you only compute the user's vector and search for the
+  items with the highest dot product using an <Term id="ann-index">approximate nearest-neighbour index</Term> such as
+  <Term id="hnsw">HNSW</Term>. That takes milliseconds over millions of items.
+- **Rules and graphs.** Creators you follow, items often watched after the one you just finished ("co-visitation"),
+  trending items in your region, new items that need exposure.
+
+Retrieval is judged by <Term id="recall-at-k">recall@K</Term>: of the items the user actually went on to engage with,
+how many were among the K candidates? An item retrieval drops is gone for good.
+
+### Stage 2: ranking, expensive and precise
+
+The ranker scores each candidate with everything the system knows, including **cross features** that need the user and
+the item together: has this user watched this creator before, how long did they watch similar videos, what time is it
+for them. It usually predicts several outcomes (click, watch time, like) and blends them, as lesson 2 described. Because
+it only sees K items, it can afford a large model. It is judged by ranking metrics such as NDCG on held-out
+interactions (lesson 12).
+
+### Stage 3: re-ranking, rules for the page as a whole
+
+The ranker scores items one at a time, so it cannot see problems with the list: five videos from the same creator,
+items the user has already seen, nothing new. A light re-ranking step on the top few dozen fixes these with
+diversity rules, deduplication, freshness boosts and business constraints (sponsored slots, content policies).
+
+### Choosing K: recall against latency
+
+The number of candidates K connects the stages. More candidates mean retrieval keeps more of the best items, but the
+ranker's cost grows with every candidate. In the lab's simulation, retrieval keeps a share $K / (K + 400)$ of the ten
+truly best items: 20% at K = 100, 71% at K = 1,000, 93% at K = 5,000. Each extra candidate helps less than the one
+before, while ranking cost grows in a straight line:
+
+$$
+\text{latency} \approx \underbrace{8 + 0.002K}_{\text{retrieval}} + \underbrace{10 + 0.02K}_{\text{heavy ranker}} + \underbrace{5}_{\text{re-rank}} + \underbrace{20}_{\text{network}}\ \text{ms}
+$$
+
+At K = 1,000 that is 65 ms; at 5,000, 153 ms; at 8,000, 219 ms, over the 200 ms budget. So the best K is around where
+the budget runs out, about 7,000 here, or earlier if the extra recall is not worth the cost.
+
+### Quality multiplies through the stages
+
+The number of truly best items that reach the screen is roughly
+
+$$
+\text{best shown} = 10 \times \text{retrieval recall} \times \text{ranker accuracy}
+$$
+
+So a perfect ranker cannot fix weak retrieval, and great retrieval is wasted on a weak ranker. With 50% recall and a
+90% ranker, improving the ranker to 95% gives 47.5%; improving recall to 70% gives 63%. In a design discussion, find
+the weakest stage before upgrading the strongest.
+
+<Callout kind="simplification">
+The recall curve $K/(K+400)$, the per-item costs and the fixed ranker "accuracy" are a labeled simulation chosen to
+show the shape of the trade-off. Real funnels measure recall@K on logged engagement, run rankers in batches on GPUs
+(cost is not exactly linear) and often add a light pre-ranking stage between retrieval and the heavy ranker.
+</Callout>
+
+</Section>
+
+<Section kind="visual" title="Try it: tune the funnel">
+
+Ten million items, a 200 ms budget. Choose how many candidates retrieval passes on and which ranker scores them.
+
+<Experiment def={funnelLab} title="A retrieval and ranking funnel">
+  <SdFunnelView />
+  <Readout title="This funnel" />
+</Experiment>
+
+Things to try:
+
+- **1,000 candidates, heavy ranker** (the start): 65 ms, and 5.7 of the 10 best items reach the screen.
+- **Raise K to 5,000.** 153 ms and 7.4 of 10: retrieval now keeps 93% of the best items.
+- **Raise K to 8,000.** 219 ms: over budget, for 7.6 of 10. The last 3,000 candidates bought 0.2 items.
+- **Switch to the light ranker at 10,000 candidates.** Only 78 ms, but 5.8 of 10: the light model ranks poorly, so the
+  extra candidates are wasted on it.
+- **Skip retrieval.** The heavy ranker on all 10 million items takes about 200 seconds. That is why the funnel
+  exists.
+
+</Section>
+
+<Section kind="code" title="The funnel in code, and two-tower retrieval">
+
+The lab's arithmetic for a few values of K:
+
+<PythonRunner example={funnelDemo} title="funnel.py" />
+
+How retrieval works in a real system: items embedded offline, the user embedded per request, an approximate search,
+several sources merged, then the ranker on the few that remain:
+
+<Code example={twoTowerCode} title="retrieval.py (illustration; not run here)" />
+
+</Section>
+
+<Section kind="mistakes" title="How funnels go wrong">
+
+<CommonMistake
+  title="Upgrading the ranker when retrieval is the bottleneck"
+  wrong={'# quarter goal: ranker v7, +2% offline NDCG'}
+  error="(no error) online engagement flat; the best items were never among the candidates"
+  cause="Quality multiplies through the stages, and retrieval recall was the weak factor."
+  fix="Measure recall@K of retrieval on logged engagement first; improve the weakest stage."
+/>
+
+<CommonMistake
+  title="Evaluating retrieval with a ranking metric"
+  wrong={'print(ndcg_at_5(candidates_from_retrieval))'}
+  error="(no error) a retriever with better recall looks worse because its candidates are unordered"
+  cause="Retrieval’s job is to not miss good items; ordering is the ranker’s job."
+  fix="Judge retrieval by recall@K and the ranker by NDCG; judge the funnel by the online metric."
+/>
+
+<CommonMistake
+  title="Diversity rules inside the ranker"
+  wrong={'score -= 0.3 if creator in already_ranked else 0   # inside a per-item model'}
+  error="(no error) results depend on scoring order; the model cannot see the whole list"
+  cause="Per-item scoring cannot enforce list-level constraints."
+  fix="Apply diversity, deduplication and business rules in a re-ranking step over the ranked list."
+/>
+
+</Section>
+
+<Section kind="practice" title="Funnel habits">
+
+- **Do the arithmetic**: catalog × cost per item against the budget tells you how many stages you need.
+- **Merge several candidate sources**: embeddings, follows, co-visitation, trends, fresh items.
+- **Choose K from the budget**, and check that the extra recall is worth the latency.
+- **Give each stage its own metric**: recall@K, NDCG, list rules, and one online metric for the whole funnel.
+- **Find the weakest stage** before investing in any one model.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={funnelExercise}>
+  Compute funnel latency and quality, and find the largest K that fits.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+When a product chooses from millions of items, no accurate model can score them all per request, so it uses a funnel.
+Candidate generation is cheap and wide: two-tower embeddings searched with an ANN index (possible because item vectors
+do not depend on the user and can be precomputed), plus rule and graph sources. The ranker is expensive and precise,
+using user-item cross features on only K candidates. A re-ranker applies page-level rules such as diversity.
+
+The number of candidates trades retrieval recall, which has diminishing returns, against ranker latency, which grows
+in a straight line, and quality multiplies through the stages, so the weakest stage limits the whole funnel. With
+serving designed, the next chapter asks how to launch a new model without hurting users, and how to keep it healthy
+afterwards.
+
+Next: [From offline evaluation to a safe rollout](#/learn/sysdesign/operations/safe-rollout).
+
+</Section>

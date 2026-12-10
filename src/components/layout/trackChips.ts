@@ -16,6 +16,7 @@ const TRACK_CHIP: Record<string, string> = {
   nlp: 'NLP',
   cloud: 'Cloud',
   rl: 'RL',
+  sysdesign: 'System design',
 };
 
 export const trackChip = (id: string) => TRACK_CHIP[id] ?? id;

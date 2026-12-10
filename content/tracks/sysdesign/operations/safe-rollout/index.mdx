@@ -1,0 +1,204 @@
+import { rolloutDemo, rolloutLab, rolloutPlanCode } from './code';
+import { questions, rolloutExercise } from './quiz';
+
+<Section kind="intuition" title="Tasting the soup before serving the whole room">
+
+A chef with a new recipe does not serve it to a hundred guests straight away. First they taste it in the kitchen.
+Then a waiter tries it. Then it goes to one table, and the chef watches their faces. Only when that table is happy does
+it go to the whole room. Each step costs a little time, and each one catches problems the previous one could not: the
+kitchen taste catches too much salt, but only a real guest shows whether people actually like it.
+
+Launching a new model is the same, with one twist that makes caution even more important: the "faces" arrive late.
+Whether people clicked, came back, or were defrauded shows up in dashboards hours or days after they saw the model's
+answers. If you give the new model to everyone and wait for the numbers, everyone has already eaten the soup.
+
+This lesson builds the ladder of checks a model climbs on its way to users: tests on historical data, a silent run on
+real traffic, a small live group, a proper experiment, and finally everyone, with a small group kept back to watch the
+long run. For each step, you will see what it can catch, what it cannot, and how to compute what it costs.
+
+</Section>
+
+<Section kind="technical" title="A ladder of checks, each catching what the last one cannot">
+
+**The big picture.** Pass an offline gate on data the model has never seen → run in shadow on real traffic with no
+user impact → expose a small canary group, guarded by metrics that must not get worse → measure the effect properly in
+an A/B test (or interleaving, for rankers) → ramp to everyone and keep a small holdback for long-term effects → at
+every live step, roll back automatically when a guardrail breaks.
+
+### Step 1: the offline gate
+
+Before any user sees the model, it must beat the current production model (the *champion*; the new one is the
+*challenger*, a pattern called <Term id="champion-challenger">champion-challenger</Term>) on data neither has trained
+on. Three details make the gate trustworthy:
+
+1. **A time-based holdout.** Serving always predicts the future from the past, so train on weeks 1–8 and test on week
+   9. A random split lets the model learn from days after the ones it is tested on, which makes it look better than it
+   will be.
+2. **Slices, not just the average.** A model can win overall while getting worse for new users, one country or one
+   device. Check each important slice against the champion.
+3. **Cost and latency.** A model that wins by 0.5% but is three times slower may break the latency budget or the
+   bill. Load-test it before it touches traffic.
+
+The gate is cheap and catches most bad models. What it cannot see is how users react to answers they were never shown,
+which is lesson 4's feedback-loop problem.
+
+### Step 2: shadow deployment
+
+In a <Term id="shadow-deployment">shadow deployment</Term> the new model receives a copy of real requests and computes
+answers that are logged and thrown away. Users see only the old model. Shadow mode finds crashes, timeouts, missing
+features in the live path, and odd score distributions, all with zero harm. It tells you nothing about clicks or
+satisfaction, because nobody saw its answers.
+
+### Step 3: canary and A/B test
+
+A <Term id="canary-release">canary</Term> gives the new model to a small share of traffic, say 1%, and watches
+**guardrails**: error rates, latency, complaints, hide rates. If one gets significantly worse, the system rolls back
+automatically. If not, the share grows: 1% → 10% → 50% → 100%. A proper <Term id="ab-test">A/B test</Term> is usually
+run at one of these steps (for example 10% versus 10%) to measure the primary metric with enough statistical power, as
+the statistics track describes.
+
+For rankers there is a faster first check: <Term id="interleaving">interleaving</Term>. Each user gets one list that
+mixes results from both rankers, and the system counts which ranker's results get clicked. Because each user compares
+both models, interleaving needs far fewer users than an A/B test to tell which ranker is better. Netflix reported
+it needing orders of magnitude less traffic. It picks winners; the A/B test then measures the business effect.
+
+### How much harm does a bad model do before you notice?
+
+Here is the calculation that justifies the whole ladder. A bad model is noticed when two things are true: enough
+people have been exposed for the drop to be statistically clear, and the metrics for that period have arrived. So for
+a first step that exposes a share $s$ of traffic $T$ per hour:
+
+$$
+\text{hours to notice} = \frac{\text{exposures needed}}{s \cdot T} + \text{metrics delay}, \qquad \text{harm} = s \cdot T \cdot \text{hours to notice} \cdot \text{bad rate}
+$$
+
+With 1,000,000 requests an hour, 50,000 exposures needed, a 6-hour metrics delay and 5% bad answers:
+
+- **Big bang (100%)**: 50,000 exposures take 3 minutes, then everyone keeps getting the bad model while the metrics
+  take 6 hours: 1,000,000 × 6.05 × 0.05 = **302,500** bad answers.
+- **1% canary**: 50,000 exposures take 5 hours, plus the 6-hour delay, but only 10,000 requests an hour are exposed:
+  10,000 × 11 × 0.05 = **5,500**. Fifty-five times fewer.
+
+The delay is the key. If metrics arrived instantly, both plans would stop after the same 50,000 exposures and harm the
+same 2,500 requests. The canary's protection comes from paying the waiting time at 1% instead of 100%.
+
+The price is speed: a good model waits at 1%, 10% and 50%, which in this example takes 23.6 hours before it reaches
+everyone. A day of delay for a 55× smaller worst case is a trade almost every team accepts.
+
+### Step 4: ramp, holdback and rollback
+
+At 100%, keep a small **holdback**, 1% that stays on the old model for weeks. Some effects only appear slowly:
+notification fatigue, long-term retention, a feedback loop narrowing what users see. And make
+<Term id="rollback">rollback</Term> boring: the old model stays deployed and one switch, or an automatic guardrail
+breach, sends traffic back to it.
+
+<Callout kind="simplification">
+The lab assumes a quality bug is detected exactly when a fixed number of exposures and a fixed delay have passed, and
+that a crash bug shows in system metrics after 10 minutes. Real detection depends on effect size, variance and the
+statistical test (see the statistics track's power and peeking lessons), and real canaries compare against a control
+group of the same size rather than against history.
+</Callout>
+
+</Section>
+
+<Section kind="visual" title="Try it: how far does a bad model get?">
+
+One million requests an hour. Pick a rollout plan and what is wrong with the new model.
+
+<Experiment def={rolloutLab} title="Rollout plans">
+  <SdRolloutView />
+  <Readout title="This rollout" />
+</Experiment>
+
+Things to try:
+
+- **Big bang, quality bug** (the start): 302,500 bad answers before anyone notices, after about 6 hours.
+- **Canary, quality bug.** Caught at the 1% step after 11 hours, with 5,500 bad answers.
+- **Set the metrics delay to 0** and compare both plans again: 2,500 bad answers each. Then try 24 hours: 1,202,500
+  for the big bang against 14,500 for the canary. The slower your metrics, the more a canary matters.
+- **Crash bug.** Big bang: 8,333 errors in 10 minutes. Canary: 83. Shadow then canary: 0, because shadow traffic
+  catches crashes before any user sees the model.
+- **"Nothing: it is a good model".** The cost of caution: 23.6 hours to reach 100% with a canary, 47.6 hours with a
+  day of shadow first.
+
+</Section>
+
+<Section kind="code" title="The arithmetic, and a rollout plan">
+
+The lab's numbers for a big bang and a canary:
+
+<PythonRunner example={rolloutDemo} title="rollout.py" />
+
+A rollout plan written down before launch, with every stage's stop condition:
+
+<Code example={rolloutPlanCode} title="rollout.yaml (illustration; not run here)" />
+
+</Section>
+
+<Section kind="mistakes" title="How launches go wrong">
+
+<CommonMistake
+  title="Ramping before the numbers arrive"
+  wrong={'canary: steps [1%, 10%, 50%, 100%], 1 hour each   # user metrics arrive after 6 hours'}
+  error="(no error) the model is at 100% when the 1% numbers show the drop"
+  cause="Each step was shorter than the metrics delay, so the canary protected nobody."
+  fix="Hold each step until enough exposures have accumulated and the delayed metrics for them have arrived."
+/>
+
+<CommonMistake
+  title="A random split for the offline gate"
+  wrong={'train, test = train_test_split(logs, test_size=0.2)   # logs span 9 weeks'}
+  error="(no error) offline gain +4%; online gain 0%"
+  cause="The model learned from days after the ones it was tested on, so the test did not resemble serving."
+  fix="Use a time-based holdout: train on the past, test on the following period."
+/>
+
+<CommonMistake
+  title="Launching on the primary metric alone"
+  wrong={'if ab_test.primary_lift > 0 and ab_test.p_value < 0.05: launch()'}
+  error="(no error) satisfied sessions +1.5%; crash rate on older phones +40%"
+  cause="No guardrails were checked, so a harmful side effect launched with the win."
+  fix="Define guardrails (errors, latency, complaints, slices) before the test and block the launch if any is significantly worse."
+/>
+
+</Section>
+
+<Section kind="practice" title="Launch habits">
+
+- **Gate offline** with a time-based holdout, slice checks against the champion, and a load test.
+- **Shadow first** whenever the serving path changed (new features, new infrastructure).
+- **Canary with guardrails and automatic rollback**; hold each step until the delayed metrics arrive.
+- **Use interleaving to pick between rankers quickly**, then an A/B test to measure the effect.
+- **Keep a holdback** for weeks to catch slow effects, and keep the old model deployed.
+- **Write the plan down** before launch, including what stops it.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={rolloutExercise}>
+  Compute the harm and the delay of a rollout plan.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+A new model climbs a ladder of checks, each catching what the last one cannot. The offline gate uses a time-based
+holdout, slices and a load test to stop most bad models cheaply. Shadow traffic tests the serving machinery with no
+user harm. A canary with guardrails and automatic rollback exposes a small share to real reactions, an A/B test (or
+interleaving for rankers) measures the effect, and a holdback watches the long run.
+
+The harm a bad model does is exposed traffic × time to notice × bad rate, and the time to notice is dominated by the
+delay of user metrics. Paying that delay at 1% instead of 100% is what makes canaries worth their day of waiting.
+Once a model is live, it starts to age; the next lesson is about noticing that and deciding how often to retrain.
+
+Next: [Monitoring and retraining: keeping a model healthy](#/learn/sysdesign/operations/monitoring-retraining).
+
+</Section>

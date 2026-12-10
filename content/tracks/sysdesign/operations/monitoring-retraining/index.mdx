@@ -1,0 +1,222 @@
+import { monitoringCode, retrainDemo, retrainLab } from './code';
+import { questions, retrainExercise } from './quiz';
+
+<Section kind="intuition" title="A map of a city that keeps changing">
+
+A printed city map is perfect on the day it is made. Then a road closes, a new bridge opens, a neighbourhood is
+rebuilt, and month by month the map gets a little more wrong. You could reprint it every day, but printing costs money
+and most days almost nothing changed. You could never reprint it, and one day it would send you into a river. The
+sensible answer lies in between, and it depends on how fast the city changes and how much a reprint costs.
+
+A trained model is a map of the world as it was in its training data. The world keeps moving: prices change,
+fashions change, fraudsters change tactics, a pandemic changes what everyone buys. So a model's quality drifts down
+after launch, usually slowly and silently. Nothing crashes; the predictions just become a little less right every week.
+
+That gives a live ML system two jobs. It must **notice** when the model is getting worse, which is harder than it
+sounds when the true answers arrive weeks late. And it must **refresh** the model often enough, but not so often that
+retraining costs more than it saves. This lesson covers both, and gives you a formula for the second.
+
+</Section>
+
+<Section kind="technical" title="Monitor in layers, retrain on a schedule plus triggers">
+
+**The big picture.** Monitor from fast to slow: service health in minutes, input and output drift in hours, quality
+on labels in days or weeks → use the fast, label-free layers as early warnings while labels are delayed → retrain on
+a schedule chosen by balancing retraining cost against the cost of decay → add triggers for sudden changes → and put
+every retrained model through the same gate and rollout as a new one.
+
+### Why monitoring an ML system is different
+
+A normal service fails loudly: errors, timeouts, crashes. An ML model usually fails quietly: it keeps answering, fast
+and without errors, while its answers get worse. And the truest check, comparing predictions with the real outcomes,
+waits for labels, which lesson 4 showed can take weeks. So monitoring needs several layers, each faster and less
+direct than the one below it.
+
+### Layer 1: service health, in minutes
+
+Error rate, latency percentiles, throughput, and how often the fallback answered instead of the model. These need no
+labels and break within minutes, so they are the alerts that page someone. A rising fallback share is often the first
+sign that a feature service or the model server is struggling.
+
+### Layer 2: inputs, in hours
+
+Is the data the model sees still like the data it was trained on? Watch missing-value rates, value ranges, and the
+distribution of each important feature against the training window, for example with the
+<Term id="population-stability-index">population stability index</Term> (PSI) from the DataOps track, where values
+above about 0.2 are usually treated as a significant shift. Watch feature freshness too: a streaming pipeline that has
+fallen behind turns into lesson 5's stale-feature problem.
+
+A shift in the inputs is <Term id="data-drift">data drift</Term>. It does not always hurt: during a holiday sale,
+purchase amounts double, but the patterns that separate fraud from genuine purchases may be unchanged. Input monitors
+are also how most silent pipeline breaks are found: an upstream team switches a currency field from dollars to cents,
+and the amount feature jumps a hundredfold within hours.
+
+### Layer 3: outputs, in hours
+
+Watch what the model does: the distribution of its scores, the share of purchases it blocks, the mix of items it
+recommends. If the block rate doubles overnight, something changed, in the world or in the pipeline, even before any
+label can say whether the blocks were right.
+
+### Layer 4: quality on labels, in days or weeks
+
+Finally, the true check: precision, recall, NDCG or calibration on examples whose labels have arrived. For fraud that
+means purchases older than the maturity window. This layer catches <Term id="concept-drift">concept drift</Term>, when
+the relationship between inputs and the right answer changes: fraudsters switch tactics and the same feature values
+now mean something different. Concept drift almost always hurts, and only labels (or fast proxies for them) reveal it.
+Above all of this sit the business metrics from lesson 2, reviewed weekly.
+
+### How often to retrain: two costs pulling in opposite directions
+
+Retraining is not free. Each run costs compute, evaluation, a human review of the results and a rollout through the
+gates from the last lesson, say \$2,000 all in. And not retraining is not free either: if the model loses 0.2 accuracy
+points a day as the world drifts, and each point is worth \$500 a day to the business, every day of age costs money.
+
+Retrain every $T$ days. Right after a retrain the model is fresh; just before the next one it is $T$ days old; on
+average it is $T/2$ days old. So the cost per day is
+
+$$
+\text{cost per day} = \underbrace{\frac{\text{retrain cost}}{T}}_{\text{falls as } T \text{ grows}} + \underbrace{\text{value} \times \text{decay} \times \frac{T}{2}}_{\text{grows with } T}
+$$
+
+The first part falls as you retrain less often; the second rises. The total is smallest where they balance, which a
+little calculus puts at
+
+$$
+T^* = \sqrt{\frac{2 \times \text{retrain cost}}{\text{value} \times \text{decay}}} = \sqrt{\frac{2 \times 2{,}000}{500 \times 0.2}} = \sqrt{40} \approx 6.3\ \text{days}
+$$
+
+The same square-root rule appeared in the cloud track as Young's checkpoint interval, and in inventory planning as the
+economic order quantity: a fixed cost per action against a cost that grows with the time between actions. Two useful
+consequences: if decay doubles, the best interval shrinks by $\sqrt{2}$, not by half; and the cost curve is flat near
+the minimum, so weekly (\$636 a day) is almost as good as the exact optimum (\$633), while monthly (\$1,567) and daily
+(\$2,050) are both far worse.
+
+### Label delay is a floor under staleness
+
+There is a catch the formula's simple version hides. A model retrained today can only learn from examples whose labels
+have matured. With a 14-day label delay, the freshest model is already 14 days old on the day it is deployed, so its
+average age is $14 + T/2$. Retraining more often cannot remove those 14 days; it only shrinks the $T/2$. In the lab,
+the same weekly schedule costs \$2,036 a day instead of \$636 once a 14-day delay is added. Shrinking that floor needs
+faster labels: analyst decisions, customer reports, or early proxy signals.
+
+### Triggers and automation
+
+A schedule handles slow drift. Sudden changes, such as a new fraud campaign or a broken pipeline, need **triggers**:
+retrain (or roll back, or fix the pipeline) when a drift or quality monitor fires. Before retraining on a trigger, check
+the cause, because a model retrained on broken data is broken too. Teams that retrain automatically, a setup called
+<Term id="continuous-training">continuous training</Term>, run every new model through the same offline gate,
+comparison with the production model and gradual rollout as a hand-built one. Automation without gates just ships bad
+models faster.
+
+<Callout kind="simplification">
+Linear decay at a constant rate is a simplification: real models often decay slowly and then drop suddenly when
+something in the world changes, and the value of an accuracy point is rarely known precisely. The formula is still
+useful for the order of magnitude ("weekly, not daily or quarterly") and for the direction of each trade-off.
+</Callout>
+
+</Section>
+
+<Section kind="visual" title="Try it: choose a retraining cadence">
+
+The chart shows accuracy over 60 days of serving, resetting at each retrain. The bars show the two daily costs.
+
+<Experiment def={retrainLab} title="Retraining cadence">
+  <SdRetrainView />
+  <Readout title="This cadence" />
+</Experiment>
+
+Things to try:
+
+- **Every 30 days** (the start): accuracy sags to 84% before each retrain and averages 87%. Cost: \$67 of retraining +
+  \$1,500 of lost accuracy = \$1,567 a day.
+- **Every 7 days.** Average accuracy 89.3% and \$636 a day: close to the cheapest cadence, every 6.3 days.
+- **Every 1 day.** Accuracy barely drops, but retraining alone costs \$2,000 a day: \$2,050 in total.
+- **Double the decay to 0.4.** The cheapest cadence moves from 6.3 to 4.5 days: faster drift, more frequent
+  retraining, but by √2, not by half.
+- **Set the label delay to 14 days** (at weekly retraining). The sawtooth drops: every retrain now resets the model to
+  only 87.2%, average accuracy falls to 86.5%, and the cost jumps to \$2,036 a day, yet the cheapest cadence is still
+  6.3 days. Label delay is a floor that cadence cannot remove.
+
+</Section>
+
+<Section kind="code" title="The cadence in code, and a layered monitoring plan">
+
+The cost of five schedules, the cheapest interval, and the effect of label delay:
+
+<PythonRunner example={retrainDemo} title="retrain.py" />
+
+A monitoring plan in layers, each with how fast it can fire and what happens when it does:
+
+<Code example={monitoringCode} title="monitors.yaml (illustration; not run here)" />
+
+</Section>
+
+<Section kind="mistakes" title="How monitoring and retraining go wrong">
+
+<CommonMistake
+  title="Only monitoring accuracy"
+  wrong={'alert if weekly_recall < 0.70   # the only model alert'}
+  error="(no error) a units bug upstream runs for five weeks before the matured labels show it"
+  cause="Quality metrics need labels, and labels are delayed; nothing faster was watched."
+  fix="Add label-free layers: input distributions and freshness, output distributions and decision rates."
+/>
+
+<CommonMistake
+  title="Retraining on a trigger without asking why"
+  wrong={'if psi(amount) > 0.2: retrain_and_deploy()'}
+  error="(no error) the new model learns amounts in cents and blocks every genuine purchase over $10"
+  cause="The drift came from a broken pipeline; retraining baked the bug into the model."
+  fix="When drift fires, find the cause first. Fix pipelines; retrain for real-world change; always pass the gate."
+/>
+
+<CommonMistake
+  title="Daily retraining to fight label delay"
+  wrong={'schedule: "0 2 * * *"   # retrain nightly; labels mature after 30 days'}
+  error="(no error) costs rise 7×; the model is still at least 30 days stale"
+  cause="Each retrain still uses only matured labels, so frequency cannot remove the delay."
+  fix="Choose the cadence with the cost formula; shrink the delay with faster labels or proxies."
+/>
+
+</Section>
+
+<Section kind="practice" title="Habits for a model in production">
+
+- **Monitor in layers**: service (minutes), inputs and freshness (hours), outputs (hours), quality on matured labels
+  (days), business metrics (weeks).
+- **Tell data drift from concept drift**, and investigate before retraining.
+- **Pick a cadence with the square-root rule**, then round to a calendar unit; the curve is flat near the minimum.
+- **Add triggers for shocks**, and gates for every retrained model.
+- **Attack label delay with faster labels**, not with more frequent retraining.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={retrainExercise}>
+  The retraining cost formula, the ideal interval and the best whole-day schedule.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+A model in production fails quietly, so it is monitored in layers from fast to slow: service health in minutes,
+input distributions and freshness in hours (catching data drift and pipeline breaks), outputs in hours, and quality on
+matured labels in days or weeks (catching concept drift), with business metrics on top. The fast, label-free layers
+stand in while labels are delayed.
+
+Retraining balances a fixed cost per retrain against the cost of a model getting older; the cheapest interval is
+$\sqrt{2 \times \text{cost} / (\text{value} \times \text{decay})}$, and the cost curve is flat around it. Label delay
+adds staleness that no cadence can remove, triggers handle sudden changes, and every retrained model goes through the
+same gate and rollout. That completes the building blocks. The next chapter puts them together, starting with the
+classic design question: card fraud detection.
+
+Next: [Case study: card fraud detection](#/learn/sysdesign/cases/fraud-detection).
+
+</Section>

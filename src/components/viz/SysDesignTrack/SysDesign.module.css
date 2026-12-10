@@ -1,0 +1,320 @@
+/* ML system design track visualizations (started from the Cloud track styles). Colors come from tokens; every status also has a text label. */
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-13);
+  overflow-wrap: anywhere;
+}
+.muted {
+  color: var(--ink-2);
+  font-size: var(--fs-13);
+}
+.list {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: var(--s-2);
+  padding: 4px 0;
+  border-bottom: 1px dashed var(--line);
+  font-size: var(--fs-13);
+}
+.row:last-child {
+  border-bottom: 0;
+}
+.row[data-dim='true'] {
+  color: var(--ink-2);
+}
+.tag {
+  padding: 1px 6px;
+  border: 1px solid var(--line-strong);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.tag[data-tone='ok'] {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+.tag[data-tone='err'] {
+  border-color: var(--err);
+  color: var(--err);
+}
+.tag[data-tone='warn'] {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+.tag[data-tone='accent'] {
+  border-color: var(--accent);
+  color: var(--ink);
+}
+.decision {
+  display: grid;
+  grid-template-columns: minmax(84px, 110px) minmax(0, 1fr);
+  gap: var(--s-1) var(--s-2);
+  padding: var(--s-1) 0;
+  border-bottom: 1px dashed var(--line);
+  font-size: var(--fs-13);
+}
+.decision:last-child {
+  border-bottom: 0;
+}
+.decision strong {
+  display: block;
+}
+.area {
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.bars {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.bar {
+  display: grid;
+  grid-template-columns: minmax(96px, 200px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--s-2);
+  font-size: var(--fs-13);
+}
+.barTrack {
+  position: relative;
+  height: 16px;
+  background: var(--surface-2);
+  border: 1px solid var(--line);
+}
+.barFill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  background: var(--accent);
+}
+.barFill[data-tone='err'] {
+  background: var(--err);
+}
+.barFill[data-tone='ok'] {
+  background: var(--ok);
+}
+.barFill[data-tone='warn'] {
+  background: var(--warn);
+}
+.barFill[data-tone='muted'] {
+  background: var(--ink-3);
+}
+.note {
+  grid-column: 2 / -1;
+  margin-top: -4px;
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.big {
+  margin: var(--s-2) 0 0;
+  font-family: var(--font-mono);
+  font-size: 20px;
+  font-weight: 600;
+}
+.chain {
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: step;
+}
+.chain > li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s-2);
+  padding: var(--s-1) var(--s-2);
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: var(--fs-13);
+}
+.chain .formula {
+  grid-column: 1 / -1;
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.cols {
+  display: flex;
+  align-items: flex-end;
+  gap: 3px;
+  height: 140px;
+  border-bottom: 1px solid var(--ink-2);
+}
+.cols > span {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  background: var(--accent);
+}
+.cols > span[data-tone='muted'] {
+  background: var(--ink-3);
+}
+.cols > span[data-tone='err'] {
+  background: repeating-linear-gradient(45deg, var(--err) 0 3px, transparent 3px 6px);
+  border: 1px solid var(--err);
+}
+.axis {
+  display: flex;
+  gap: 3px;
+  margin-top: 4px;
+}
+.axis > span {
+  flex: 1 1 0;
+  min-width: 0;
+  text-align: center;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-2);
+}
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.swatch {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 4px;
+  vertical-align: middle;
+  background: var(--accent);
+}
+.swatch[data-tone='err'] {
+  background: var(--err);
+}
+.swatch[data-tone='warn'] {
+  background: var(--warn);
+}
+.swatch[data-tone='ok'] {
+  background: var(--ok);
+}
+.swatch[data-tone='muted'] {
+  background: var(--ink-3);
+}
+.zones {
+  display: grid;
+  grid-template-columns: repeat(10, minmax(0, 1fr));
+  gap: 2px;
+}
+.zone {
+  display: grid;
+  gap: 2px;
+  padding: 4px 2px;
+  border: 1px solid var(--line);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+.zone[data-zone='block'] {
+  border-color: var(--err);
+  border-width: 2px;
+}
+.zone[data-zone='review'] {
+  border-color: var(--warn);
+  border-style: dashed;
+  border-width: 2px;
+}
+.zoneName {
+  color: var(--ink-2);
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-13);
+}
+.table th,
+.table td {
+  padding: 4px 6px;
+  border-bottom: 1px solid var(--line);
+  text-align: left;
+}
+.table th {
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+}
+.table td.num {
+  font-family: var(--font-mono);
+  text-align: right;
+}
+.table tr[data-fraud='true'] td:first-child {
+  font-weight: 600;
+}
+.scroll {
+  overflow-x: auto;
+}
+.steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.step {
+  padding: 4px 8px;
+  border: 1px solid var(--line-strong);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+.step[data-state='caught'] {
+  border-color: var(--err);
+  color: var(--err);
+  font-weight: 600;
+}
+.step[data-state='skipped'] {
+  border-style: dashed;
+  color: var(--ink-2);
+}
+.step[data-state='passed'] {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+@media (max-width: 520px) {
+  .bar {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .bar > .barTrack {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .note {
+    grid-column: 1 / -1;
+    margin-top: 0;
+  }
+  .decision {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .zones {
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .barFill {
+    transition: width 160ms ease;
+  }
+}

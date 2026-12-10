@@ -33,6 +33,7 @@ for (const track of [
   'nlp',
   'cloud',
   'rl',
+  'sysdesign',
 ]) {
   test(`the ${track} exam page shows its blueprint and certifications`, async ({ page }) => {
     await page.goto(`./#/exam/${track}`);

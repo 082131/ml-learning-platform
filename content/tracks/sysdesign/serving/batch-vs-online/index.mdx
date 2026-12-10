@@ -1,0 +1,212 @@
+import { hybridCode, serving, servingDemo } from './code';
+import { questions, servingExercise } from './quiz';
+
+<Section kind="intuition" title="Cooking ahead or cooking to order">
+
+A restaurant can feed people in two ways. A canteen cooks everything in the morning and keeps it warm: serving is
+instant and cheap per plate, but the food is hours old, the menu is fixed, and whatever nobody eats is thrown away. A
+restaurant kitchen cooks each dish when it is ordered: it is fresh and made for that customer, but every plate costs
+more and takes longer. Most good restaurants do both: they prepare sauces and chopped vegetables in the morning, and
+finish each plate to order.
+
+ML predictions can be served the same three ways. **Batch** prediction computes answers ahead of time for everyone
+and stores them, so a request is a quick lookup. **Online** prediction computes the answer when the request arrives,
+using the freshest information. And **hybrid** designs precompute the expensive, slow-changing part and finish the
+answer per request.
+
+Which one fits is not a matter of taste. It follows from the requirements the first lesson collected: how soon the
+answer is needed, how fresh it must be, how many users and items there are, and how much each approach costs. This
+lesson turns those into a decision you can defend with numbers.
+
+</Section>
+
+<Section kind="technical" title="Four questions decide the serving pattern">
+
+**The big picture.** Is the input known before the request? If not, you must compute online → if it is, how stale
+can the answer be? → how many of the precomputed answers will anyone use? → what do new users and items get? → the
+answers point to batch, online, streaming or, most often, a hybrid that precomputes the heavy part and computes the
+fresh part per request.
+
+### The three patterns
+
+1. **<Term id="batch-inference">Batch prediction</Term>.** A scheduled job (nightly, hourly) scores every user or item
+   and writes the results to a key-value store: <Term id="precomputed-predictions">precomputed predictions</Term>. The
+   request path is a lookup of 1–5 ms. It runs on cheap bulk capacity and is simple to operate and debug. Its costs:
+   answers are as old as the last run, users and items created after the run have no answer, and predictions are
+   computed for people who never show up.
+2. **<Term id="online-inference">Online prediction</Term>.** The model runs inside the request, with features fetched
+   at that moment. It is fresh, handles new users and items, and can use information only known at request time (the
+   search query, the purchase being made, what the user did a minute ago). Its costs: a service sized for peak traffic
+   with tight latency (tens of milliseconds), more expensive per prediction, and more things that can fail while a user
+   waits.
+3. **<Term id="streaming-inference">Streaming prediction</Term>.** Events flow through a queue and are scored within
+   seconds to minutes, without a user waiting: "flag this account for review", "send this alert". It sits between the
+   two: fresher than batch, cheaper and more forgiving than online.
+
+### Question 1: is the input known before the request?
+
+This decides more than anything else. A search query, a card purchase, a message to classify: none exists until the
+request does, so they must be scored online (or streaming, if nobody waits). A home feed or a weekly email depends on
+who the user is, which is known in advance, so batch is possible.
+
+### Question 2: how stale can the answer be?
+
+A batch list is fresh right after the run and as old as the full interval just before the next one, so on average
+its age is **half the interval**: 12 hours for a nightly job. If the product depends on reacting to what the user did
+in this session (they just watched three cooking videos), a list from last night cannot show that. Running batch more
+often helps, but cost grows with every run.
+
+### Question 3: how many precomputed answers will be used?
+
+Batch scores everyone; online scores only the requests that happen. With 10 million users of whom 20% open the app on
+a given day, a nightly job computes 10 million lists and 8 million of them are never seen. Whether that waste matters
+depends on prices. In the lab's illustrative prices, batch costs \$0.002 per 1,000 predictions and the online service
+\$0.01 per 1,000 (five times more, because it is sized for the peak and must be fast):
+
+$$
+\underbrace{10\text{M} \times \tfrac{\$0.002}{1{,}000}}_{\text{batch: } \$20} \quad\text{versus}\quad \underbrace{10\text{M} \times 0.2 \times 5 \times \tfrac{\$0.01}{1{,}000}}_{\text{online: } \$100}
+$$
+
+Batch is cheaper here despite the waste. The two lines cross when the active share falls to $0.002 \div (5 \times 0.01)
+= 4\%$: below that, precomputing for everyone wastes more than online's higher price costs. Products with many
+registered but few daily users (a tax app, a travel site) are often in that zone.
+
+### Question 4: what do new users and items get?
+
+Batch outputs only cover keys that existed when the job ran. A user who signed up this morning has no precomputed
+list until tonight, and an item published at noon is never recommended until the next run. Every batch design needs
+an answer for those gaps: a fallback such as regional popularity, or an online path just for them.
+
+### Hybrid: precompute the heavy part, compute the fresh part
+
+Most production recommenders combine the patterns, as Netflix described with its offline, nearline and online layers:
+
+- **Offline (batch):** the expensive, slow-changing work. Train models, compute item embeddings, and generate a few
+  hundred candidates per user.
+- **Nearline (streaming):** update features and candidate lists within seconds or minutes of events.
+- **Online:** at request time, re-rank the candidates with fresh context (session, time, device) using a small model,
+  under a timeout, falling back to the precomputed order if it is slow.
+
+The lab's "hybrid" is the simplest version: batch for known users plus online scoring for today's new users, which
+costs \$22.50 instead of \$20 and gives everyone a personalized list on day one.
+
+### Splitting the latency budget
+
+When part of the answer is online, write down where the milliseconds go. For a 150 ms page: network and rendering
+50 ms, feature lookups 20 ms, candidate retrieval 30 ms, which leaves 50 ms for the ranking model. Budgets like this
+explain why online models are often smaller than batch ones, and why every online call needs a timeout and a fallback.
+
+<Callout kind="simplification">
+The lab's prices per 1,000 predictions are illustrative, assume each active user needs 5 lists a day, and ignore the
+storage of precomputed results and the fixed cost of running an online service at all hours. Real comparisons also
+count engineering and on-call effort, which usually favours batch.
+</Callout>
+
+</Section>
+
+<Section kind="visual" title="Try it: serve a home feed three ways">
+
+Ten million users, 50,000 sign-ups a day, five feed opens per active user. Compare cost, waste, freshness and how new
+users are treated.
+
+<Experiment def={serving} title="Batch, online or hybrid">
+  <SdServingView />
+  <Readout title="This pattern" />
+</Experiment>
+
+Things to try:
+
+- **Batch** (the start): \$20 a day, 8,000,000 lists nobody looks at, 12-hour-old lists, and new users get a generic
+  page on their first day.
+- **Online:** \$100 a day, nothing wasted, always fresh, new users personalized, but each request now takes about 60 ms
+  instead of 5 ms.
+- **Hybrid:** \$22.50 a day: almost the batch price, with day-one personalization. Lists for returning users are still
+  12 hours old, which is where an online re-ranking step would come in.
+- **Batch, active share 3%.** Batch still costs \$20; switch to online and it costs \$15. Below 4% daily actives,
+  online is cheaper.
+- **Batch every 6 hours.** Lists are 3 hours old on average, but the job runs four times: \$80 a day. Freshness bought
+  with batch runs gets expensive quickly.
+
+</Section>
+
+<Section kind="code" title="The costs in code, and a hybrid request handler">
+
+The lab's comparison, including the break-even active share:
+
+<PythonRunner example={servingDemo} title="serving.py" />
+
+A hybrid handler: a lookup of precomputed candidates, a fallback for users the batch job never saw, and a fresh
+online re-ranking with a timeout:
+
+<Code example={hybridCode} title="feed_handler.py (illustration; not run here)" />
+
+</Section>
+
+<Section kind="mistakes" title="How serving choices go wrong">
+
+<CommonMistake
+  title="Online inference for answers nobody is waiting for"
+  wrong={'# weekly digest: call the model API once per subscriber, at send time, under a 100 ms SLO'}
+  error="(no error) a 24/7 low-latency service and on-call rota for an email sent once a week"
+  cause="The input was known in advance and staleness did not matter, but the most complex pattern was chosen."
+  fix="Use batch when nobody waits and a day-old answer is fine; it is cheaper, simpler and easier to debug."
+/>
+
+<CommonMistake
+  title="Batch with no answer for new keys"
+  wrong={'return kv_store.get(f"recs:{user_id}")   # None for today’s sign-ups'}
+  error="TypeError: 'NoneType' object is not iterable   # on the home page of every new user"
+  cause="Batch outputs only cover keys that existed when the job last ran."
+  fix="Always handle missing keys: a popularity fallback, or online scoring for new users and items."
+/>
+
+<CommonMistake
+  title="No timeout on the online call"
+  wrong={'scores = ranker.predict(candidates)   # waits as long as it takes'}
+  error="(no error) p99 page latency 4 s whenever the ranker’s GPU node is busy"
+  cause="One slow dependency holds every request that needs it."
+  fix="Give every online call a timeout below its share of the latency budget, and fall back to the precomputed order."
+/>
+
+</Section>
+
+<Section kind="practice" title="Serving habits">
+
+- **Start from the input**: if it only exists at request time, the model runs online or streaming.
+- **State the staleness you can accept** and compare it with half the batch interval.
+- **Estimate the waste**: the share of precomputed answers nobody uses, against the price difference.
+- **Plan for new users and items** in every batch design.
+- **Prefer hybrids**: batch the heavy work, compute the fresh part per request, with a timeout and a fallback.
+- **Write the latency budget down** and give each online step its share.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={servingExercise}>
+  Compare batch and online costs and staleness as functions.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+Predictions can be computed ahead of time (batch), on request (online), from an event stream (streaming), or as a
+hybrid. The choice follows from four questions: is the input known before the request, how stale can the answer be
+(a batch answer is on average half its interval old), how many precomputed answers will be used (in the example
+online becomes cheaper below 4% daily actives), and what new users and items get.
+
+Most real systems are hybrids: they batch the expensive, slow-changing work, compute the fresh part per request with
+a timeout, and fall back to the precomputed answer when the online part fails. That still leaves one hard problem for
+products that choose from huge catalogs: even online, nobody can score ten million items per request. The next lesson
+solves it with a funnel of models.
+
+Next: [Retrieval and ranking: the multi-stage funnel](#/learn/sysdesign/serving/retrieval-ranking).
+
+</Section>

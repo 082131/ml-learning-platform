@@ -1,0 +1,252 @@
+import { exploreDemo, exploreLab, feedDesign } from './code';
+import { questions, exploreExercise } from './quiz';
+
+<Section kind="intuition" title="A DJ who only plays requests">
+
+Imagine a DJ who decides tonight's playlist only from how much the crowd danced to each song last week. Songs that
+filled the floor get played again, the crowd dances again, and those songs look even better next week. That works,
+until a great new song comes out. The DJ has no dance data for it, so it never makes the playlist, so it never gets any
+dance data. The DJ is not wrong about the songs it plays. It is blind to the songs it does not.
+
+A good DJ fixes this with a small habit: now and then, slip in a new song and watch the floor. Most new songs are
+fine, some flop, and occasionally one becomes the night's best track. The cost is a few slightly weaker minutes; the
+reward is finding the hits before anyone else.
+
+A feed recommender is that DJ for 50 million people. It ranks videos by what people engaged with, and its next
+training data comes only from what it chose to show. This case study designs a short-video feed end to end, and
+focuses on the two things that make feeds different from fraud: the system **creates its own training data**, so it
+must deliberately **explore**, and the goal (people enjoying the feed) is different from the easiest thing to measure
+(clicks).
+
+</Section>
+
+<Section kind="technical" title="Designing a feed, step by step">
+
+**The big picture.** Clarify the goal and scale (50 million users, 10 million videos, 200 ms) → choose an objective
+that tracks satisfaction, not only clicks → log impressions as training data and correct for position bias → narrow
+10 million videos to about 1,000 with several retrieval sources → rank with a multi-task model → re-rank the page for
+variety and a small exploration budget → launch with A/B tests and guardrails, and watch for the feedback loop.
+
+### Step 1: clarify the problem, and notice how it differs from fraud
+
+Ask the same opening questions as in every design round (lesson 1), and the answers flip almost every one of fraud's:
+
+- **What is the goal?** People who enjoy the app and come back. Revenue follows from time spent, but a feed that
+  maximizes time by being addictive or by clickbait loses trust. The goal needs a careful definition (step 2).
+- **How many items per request?** 10 million videos, far too many to score each one per request. That forces a
+  funnel (lesson 7).
+- **When is the answer needed?** When the user opens the app: about 200 ms. Scale: 50 million daily users loading the
+  feed about 20 times each is a billion requests a day, roughly 10,000 a second on average and 30,000 at peak with
+  lesson 3's peak factor of 3.
+- **How fast are labels?** Seconds: a click, a watch of 30 seconds, a like, a "not interested". Fraud waited weeks;
+  here the problem is not delay but **bias**: labels exist only for what was shown, in the position it was shown.
+- **What if the ranker is down?** A cached "popular in your region" list: a dull feed beats an error.
+
+### Step 2: an objective that tracks enjoyment
+
+Clicks are the obvious label, and lesson 2 showed where they lead: ranking a slate by click probability fills it with
+clickbait, which earns the most clicks and the fewest satisfied ones. Clicks are a <Term id="proxy-metric">proxy</Term>
+for enjoyment, and a model optimizing a proxy hard enough finds where proxy and goal disagree.
+
+So the ranking score combines several predictions, each a different signal of enjoyment:
+
+$$
+\text{score} = p(\text{click}) \times p(\text{watch} > 30\,\text{s} \mid \text{click}) - \lambda \times p(\text{hide})
+$$
+
+Read it left to right: the chance the user opens the video, times the chance that opening it leads to a real watch,
+minus a penalty for the chance they tap "not interested". The first two multiply into "the chance of a satisfying
+watch". The weight $\lambda$ (lambda) is a business choice: how many satisfying watches is one annoyed user worth? It is
+tuned with A/B tests, using long-term metrics such as 7-day return rate as the
+<Term id="north-star-metric">north star</Term> and hides or reports as <Term id="guardrail-metric">guardrails</Term>.
+
+### Step 3: training data comes from what was shown
+
+Each time the feed shows a video, log an **impression**: user, video, position on the screen, time, model version, and
+what happened next (click, watch time, hide). Impressions with no click are the negatives; this is
+<Term id="implicit-feedback">implicit feedback</Term> from lesson 4. Two biases come with it:
+
+- **Position bias.** Users click the top of the screen more, whatever is there. If the logs do not record position, the
+  model learns "videos we ranked first are good" instead of "these videos are good" (lesson 4's
+  <Term id="ranking-position-bias">position bias</Term>). Log the position and correct for it, for example by giving the
+  model position as a feature during training and fixing it to the top slot when serving.
+- **Selection bias, the feedback loop.** The logs contain only videos the system chose to show. Whatever the model
+  undervalues, it never shows, so it never sees evidence against its own mistake. This is the recommender form of a
+  <Term id="feedback-loop">feedback loop</Term>, and it is the reason step 6 exists.
+
+### Step 4: retrieval from several sources
+
+From lesson 7's funnel: a cheap stage nominates about 1,000 candidates, a heavy stage ranks them. In a feed, the cheap
+stage is usually several sources merged:
+
+- **Embeddings**: a <Term id="two-tower-model">two-tower model</Term> maps users and videos into the same space; an
+  approximate nearest-neighbour index returns the videos closest to the user.
+- **Social**: new videos from creators the user follows.
+- **Fresh**: videos uploaded in the last day, ranked by early engagement. This source exists for the
+  <Term id="item-cold-start">item cold start</Term> problem: a video uploaded five minutes ago has no interactions, so
+  an embedding learned from interactions cannot place it, and without a source of its own it would never be nominated.
+
+### Step 5: multi-task ranking
+
+The ranker scores about 1,000 candidates with rich features: the user's recent watches, the video's topic and creator,
+how similar the video is to what the user liked, the time of day, the device. It is usually one neural network with
+several output heads, one per prediction in the objective (click, long watch, like, hide), because the heads share most
+of what they need to learn. Lesson 7's numbers set the budget: the heavy ranker on 1,000 candidates takes about 65 ms.
+
+### Step 6: re-ranking, and an exploration budget
+
+The ranker scores videos one at a time, but a user sees a page. A re-ranking step over the top 50 applies page-level
+rules: no more than two videos in a row from one creator, a mix of topics, and a few **exploration slots**.
+
+Exploration is how the system breaks the feedback loop. This is the
+<Term id="exploration-exploitation">exploration–exploitation trade-off</Term> from the RL track: exploiting shows what
+looks best now; exploring spends a little traffic to learn about what might be better. The simplest version is
+<Term id="epsilon-greedy">epsilon-greedy</Term>: a share $\varepsilon$ (epsilon) of impressions goes to items chosen
+evenly at random, the rest to the current best.
+
+How big should $\varepsilon$ be? Weigh the cost against what it can find. Exploring moves $\varepsilon \times$ traffic
+from the best item to an average one, so the cost per day is
+
+$$
+\text{clicks lost per day} = \varepsilon \times \text{impressions} \times (\text{best rate} - \text{average rate})
+$$
+
+In the lab, with 10,000 impressions a day, a leader at 5% and an average of 3.3%, exploring 2% costs about
+$0.02 \times 10{,}000 \times 0.017 \approx 3.4$ clicks a day. If that finds a new video at 7%, the reward is about two
+points on 9,800 impressions, roughly 200 clicks **every day** from then on. Cheap insurance, as long as $\varepsilon$
+stays small: exploration keeps costing every day, even after there is little left to learn. Smarter bandits, such as
+<Term id="ucb">UCB</Term> or Thompson sampling, explore where the model is uncertain and stop on their own as
+uncertainty falls; epsilon-greedy is the easy baseline to describe first.
+
+### Step 7: launch and monitor
+
+Launch new rankers through A/B tests (lesson 8), and because ranking changes are subtle, consider interleaving for
+quick comparisons. Monitor what is special to feeds: the share of impressions going to items under a day old (if it
+falls to zero, the cold-start path broke), the diversity of creators shown, and long-term return rate, which can fall
+while short-term clicks rise. Retrain often, daily or even continuously, because labels arrive in seconds and new
+videos arrive every minute.
+
+<Callout kind="simplification">
+The lab tracks one global feed with eight items and expected clicks (no randomness), so the numbers are exact and
+repeatable. Real feeds personalize per user, have noisy clicks that make exploration even more important, and use
+contextual bandits rather than a fixed ε. The core trade-off, a small steady cost to learn versus a large gain from
+discovering better items, is the same.
+</Callout>
+
+</Section>
+
+<Section kind="visual" title="Try it: explore, or never find out">
+
+Six established videos have years of data. Two new ones have none: one will be a hit at 7% clicks, the other a dud at
+2%. Each day 10,000 impressions go mostly to the item with the best estimate, and the share you choose is spread
+evenly over all eight.
+
+<Experiment def={exploreLab} title="Exploration in a feed">
+  <SdExploreView />
+  <Readout title="30 days" />
+</Experiment>
+
+Things to try:
+
+- **0% exploration** (the start): every impression goes to the established leader at 5%: 15,000 clicks, against
+  21,000 if the system had known about the hit from day 1. The new hit is never shown, and its estimate stays at the
+  2% prior.
+- **2%.** Each item gets 25 impressions a day from exploration. By day 4 the hit's estimate passes the leader and it
+  takes over: 20,228 clicks, the best of all settings.
+- **5% and 10%.** The hit is found earlier (day 3, day 2), but the total falls to 20,161 and 19,901: after the
+  discovery, every day still spends the exploration share on known-worse items.
+- **50%.** Half the traffic is spread evenly forever: 16,306 clicks, barely better than never exploring.
+- **Look at the dud** at any setting above 0: it receives only exploration impressions, and its estimate settles near
+  its true 2%. Exploring also teaches the system what is bad, which is how it avoids showing it more.
+
+</Section>
+
+<Section kind="code" title="The exploration trade-off in code, and the feed design on one page">
+
+The same simulation in Python, comparing six exploration shares:
+
+<PythonRunner example={exploreDemo} title="feed.py" />
+
+The whole feed design, as you might summarize it at the end of an interview:
+
+<Code example={feedDesign} title="feed-design.yaml (illustration; not run here)" />
+
+</Section>
+
+<Section kind="mistakes" title="How feed designs go wrong">
+
+<CommonMistake
+  title="Ranking by clicks alone"
+  wrong={'score = model.predict_click(user, video)'}
+  error="(no error) clicks rise for a month; watch time, likes and 7-day return all fall"
+  cause="Clicks are a proxy for enjoyment, and clickbait wins on the proxy."
+  fix="Rank by a combined score (click × long watch − hide penalty), with long-term metrics as guardrails."
+/>
+
+<CommonMistake
+  title="Training only on what was clicked, without position"
+  wrong={'log(user, video, clicked)   # no position, no model version'}
+  error="(no error) the model learns that whatever it ranked first is great, and becomes ever more confident"
+  cause="Top positions get clicks because they are on top; without position in the logs this looks like quality."
+  fix="Log position, model version and exploration flags with every impression, and correct for position bias."
+/>
+
+<CommonMistake
+  title="No path for new items"
+  wrong={'candidates = ann_index.search(user_embedding, k=1000)   # the only source'}
+  error="(no error) videos uploaded today are never nominated; creators stop uploading"
+  cause="Embeddings learned from interactions cannot place items with no interactions."
+  fix="Add a fresh-items retrieval source, content features in the ranker, and a small exploration budget."
+/>
+
+<CommonMistake
+  title="Exploring too much, forever"
+  wrong={'EPSILON = 0.3   # "more exploration means more learning"'}
+  error="(no error) a third of every feed is random; engagement drops and stays down"
+  cause="Exploration costs every day, long after the uncertain items have been measured."
+  fix="Keep ε small, or use a bandit that explores where it is uncertain and less as data arrives."
+/>
+
+</Section>
+
+<Section kind="practice" title="Habits for feeds and other recommenders">
+
+- **Define the objective as a mix of signals**, and protect long-term metrics with guardrails.
+- **Log every impression** with position, model version and an exploration flag: today's logs are tomorrow's labels.
+- **Retrieve from several sources**, including one for fresh items.
+- **Rank with a multi-task model**, then re-rank the page for variety.
+- **Budget exploration**: compare its daily cost with the value of a discovery, and keep it small.
+- **Watch for the loop**: monitor the share of new items and creator diversity, not only clicks.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={exploreExercise}>
+  A smoothed click-rate estimate, an epsilon-greedy allocation, and the daily cost of exploring.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+A feed recommender chooses among millions of items in 200 ms, so it uses lesson 7's funnel: several retrieval sources
+(embeddings, follows, fresh items) nominate about a thousand videos, a multi-task ranker scores them, and a re-ranker
+shapes the page. Its objective combines clicks, real watches and hides, because clicks alone reward clickbait.
+
+What makes feeds different is that the system creates its own training data: it learns only about what it shows, in
+the position it shows it. Logging positions corrects one bias; deliberate exploration breaks the other, the feedback
+loop that hides new items forever. A small exploration share costs a few clicks a day and can find an item worth
+hundreds a day, while a large one keeps paying long after the learning is done. The last case keeps the funnel but
+changes the question: in search, the user tells you what they want, and the hard part becomes measuring how good an
+ordering is.
+
+Next: [Case study: search ranking](#/learn/sysdesign/cases/search-ranking).
+
+</Section>

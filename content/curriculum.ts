@@ -1094,4 +1094,67 @@ export const tracks: Track[] = [
       },
     ],
   },
+  {
+    id: 'sysdesign',
+    title: 'ML System Design',
+    code: 'T.19',
+    summary:
+      'Design a whole ML system end to end, the way the system design interview asks: turn a vague goal into requirements and metrics, estimate scale, find labels and fresh features, choose batch or online serving and a retrieval-then-ranking funnel, roll out safely, monitor and retrain, then put it together for fraud detection, a feed recommender and search ranking.',
+    chapters: [
+      {
+        id: 'foundations',
+        title: 'Framing the problem',
+        level: 'beginner',
+        lessons: [
+          { id: 'sysdesign/foundations/design-round', status: 'written' },
+          { id: 'sysdesign/foundations/goals-metrics', status: 'written' },
+          { id: 'sysdesign/foundations/back-of-envelope', status: 'written' },
+        ],
+      },
+      {
+        id: 'data',
+        title: 'Labels and features',
+        level: 'intermediate',
+        lessons: [
+          { id: 'sysdesign/data/labels-feedback', status: 'written' },
+          { id: 'sysdesign/data/features-freshness', status: 'written' },
+        ],
+      },
+      {
+        id: 'serving',
+        title: 'Serving architecture',
+        level: 'intermediate',
+        lessons: [
+          { id: 'sysdesign/serving/batch-vs-online', status: 'written' },
+          { id: 'sysdesign/serving/retrieval-ranking', status: 'written' },
+        ],
+      },
+      {
+        id: 'operations',
+        title: 'Launching and keeping it healthy',
+        level: 'advanced',
+        lessons: [
+          { id: 'sysdesign/operations/safe-rollout', status: 'written' },
+          { id: 'sysdesign/operations/monitoring-retraining', status: 'written' },
+        ],
+      },
+      {
+        id: 'cases',
+        title: 'Case studies',
+        level: 'advanced',
+        lessons: [
+          { id: 'sysdesign/cases/fraud-detection', status: 'written' },
+          { id: 'sysdesign/cases/feed-recommender', status: 'written' },
+          { id: 'sysdesign/cases/search-ranking', status: 'written' },
+        ],
+      },
+      {
+        id: 'capstone',
+        title: 'Capstone',
+        level: 'advanced',
+        project: 'sysdesign/capstone/design-review',
+        lessons: [{ id: 'sysdesign/capstone/design-review', status: 'written' }],
+      },
+    ],
+  },
 ];
