@@ -1124,7 +1124,7 @@ export const tracks: Track[] = [
         lessons: [
           { id: 'causal/adjustment/stratification-simpson', status: 'written' },
           { id: 'causal/adjustment/regression-adjustment', status: 'written' },
-          { id: 'causal/adjustment/propensity-scores', status: 'outline' },
+          { id: 'causal/adjustment/propensity-scores', status: 'written' },
         ],
       },
       {

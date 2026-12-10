@@ -80,7 +80,7 @@ _t = [0, 0, 0, 0, 1, 1, 1, 1]
 _y = [10 + 2 * a + 5 * b for a, b in zip(_x, _t)]
 assert abs(adjusted_effect(_x, _t, _y) - 5) < 1e-9, adjusted_effect(_x, _t, _y)
 _y2 = [v + (0.5 if i % 2 else -0.5) for i, v in enumerate(_y)]
-assert abs(adjusted_effect(_x, _t, _y2) - 5) < 1e-9`,
+assert abs(adjusted_effect(_x, _t, _y2) - 4.8) < 1e-9, adjusted_effect(_x, _t, _y2)`,
   explanation:
-    'In the test data the treated users have x one unit higher on average, so the naive gap is 5 + 2 = 7; the regression recovers 5 because it compares at equal x. That works here because y really is linear in x.',
+    'In the test data the treated users have x one unit higher on average, so the naive gap is 5 + 2 = 7; the regression recovers 5 because it compares at equal x. That works here because y really is linear in x. The second test adds ±0.5 noise that happens to line up with x inside each group, so the exact least-squares answer moves to 4.8: a real fit reproduces that, a hard-coded 5 does not.',
 };

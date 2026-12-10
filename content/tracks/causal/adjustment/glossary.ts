@@ -3,13 +3,6 @@ import type { GlossaryTerm } from '@/lib/types';
 // Glossary terms for the causal/adjustment chapter (merged into the glossary by content/index.ts).
 export default [
   {
-    id: 'simpsons-paradox',
-    term: "Simpson's paradox",
-    short: 'A comparison that favours one option in the combined data and the other option inside every subgroup. It happens when group sizes differ between the options; the causal graph says which comparison to trust.',
-    introducedIn: 'causal/adjustment/stratification-simpson',
-    aliases: ['Simpson paradox'],
-  },
-  {
     id: 'stratification',
     term: 'Stratification',
     short: 'Splitting the data by the values of a confounder and comparing treated and untreated units inside each group (stratum), where the confounder cannot differ.',

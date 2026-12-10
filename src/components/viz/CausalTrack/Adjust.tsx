@@ -261,7 +261,9 @@ export function PropensityView() {
           yDomain={[-top, top]}
           xLabel="estimated propensity to opt in"
           yLabel="users (above: opted in)"
-          format={(v) => String(Math.abs(Math.round(v)))}
+          format={(v) =>
+            v === 0 ? '0' : Math.abs(v) < 1.5 ? Math.abs(v).toFixed(1) : String(Math.abs(Math.round(v)))
+          }
         >
           {(x, y) => (
             <>
