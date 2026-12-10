@@ -1,0 +1,200 @@
+/* Recommender Systems track visualizations. Colors come from tokens; every status also has a text label. */
+.stack {
+  display: grid;
+  gap: var(--s-3);
+  min-width: 0;
+}
+.grid2 {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--s-3);
+  align-items: start;
+}
+.panel {
+  min-width: 0;
+  padding: var(--s-2) var(--s-3);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.panelHead {
+  margin: 0 0 var(--s-1);
+  color: var(--ink-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  letter-spacing: 0.02em;
+}
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-13);
+  overflow-wrap: anywhere;
+}
+.muted {
+  margin: 0;
+  color: var(--ink-2);
+  font-size: var(--fs-13);
+}
+.list {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tag {
+  padding: 1px 6px;
+  border: 1px solid var(--line-strong);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+.tag[data-tone='ok'] {
+  border-color: var(--ok);
+  color: var(--ok);
+}
+.tag[data-tone='err'] {
+  border-color: var(--err);
+  color: var(--err);
+}
+
+/* horizontal bars: label, track, value */
+.hbar {
+  display: grid;
+  grid-template-columns: minmax(96px, 1.1fr) 2fr minmax(56px, auto);
+  gap: var(--s-2);
+  align-items: center;
+  font-size: var(--fs-13);
+}
+.hbarTrack {
+  position: relative;
+  height: 16px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+}
+.hbarFill,
+.hbarRef {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.hbarFill {
+  background: var(--accent);
+}
+.hbarFill[data-neg] {
+  background: var(--err);
+}
+.hbarRef {
+  top: auto;
+  height: 5px;
+  background: var(--ink-2);
+}
+.hbarMid {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  left: 50%;
+  border-left: 1px solid var(--ink-2);
+}
+.hbar[data-marked] > :first-child {
+  font-weight: 600;
+  color: var(--accent);
+}
+
+/* the user × item matrix */
+.matrixWrap {
+  overflow-x: auto;
+}
+.matrix {
+  border-collapse: collapse;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  width: 100%;
+  min-width: 520px;
+}
+.matrix th {
+  padding: 3px 4px;
+  color: var(--ink-2);
+  font-weight: 500;
+  text-align: center;
+  vertical-align: bottom;
+}
+.matrix th[scope='row'] {
+  text-align: left;
+}
+.matrix td {
+  height: 28px;
+  border: 1px solid var(--line);
+  text-align: center;
+  color: var(--ink);
+}
+.matrix td[data-empty] {
+  color: var(--ink-2);
+  background: repeating-linear-gradient(45deg, var(--surface) 0 4px, var(--surface-2) 4px 8px);
+}
+.matrix td[data-level='1'] {
+  background: var(--accent-soft);
+}
+.matrix td[data-level='2'] {
+  background: var(--accent-soft);
+  font-weight: 700;
+}
+.matrix td[data-target] {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+  font-weight: 700;
+}
+.matrix td[data-neighbour],
+.matrix th[data-neighbour] {
+  box-shadow: inset 0 0 0 2px var(--ok);
+}
+.matrix td[data-heldout] {
+  outline: 2px dashed var(--err);
+  outline-offset: -3px;
+}
+
+/* columns of bars (long tail) */
+.cols {
+  display: flex;
+  align-items: flex-end;
+  gap: 1px;
+  height: 140px;
+  border-bottom: 1px solid var(--ink-2);
+}
+.col {
+  flex: 1 1 0;
+  min-width: 0;
+  background: var(--line-strong);
+}
+.col[data-top] {
+  background: var(--accent);
+}
+
+/* ranked lists */
+.rank {
+  display: grid;
+  grid-template-columns: 2.2em minmax(0, 1fr) auto;
+  gap: var(--s-2);
+  align-items: baseline;
+  padding: 3px 0;
+  border-bottom: 1px dashed var(--line);
+  font-size: var(--fs-13);
+}
+.rank:last-child {
+  border-bottom: 0;
+}
+.rank[data-cut] {
+  border-bottom: 2px solid var(--accent);
+}
+.rankNo {
+  font-family: var(--font-mono);
+  color: var(--ink-2);
+}
+.formula {
+  margin: 0;
+  padding: var(--s-2);
+  border-left: 3px solid var(--accent);
+  background: var(--surface-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
