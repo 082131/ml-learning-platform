@@ -1,0 +1,218 @@
+.page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-6);
+  max-width: calc(var(--prose) + 2 * var(--s-6));
+  padding: 0 var(--s-6) var(--s-16);
+}
+@media (max-width: 600px) {
+  .page {
+    padding: 0 var(--s-4) var(--s-12);
+  }
+}
+.lead {
+  margin: 0;
+  max-width: var(--prose);
+  color: var(--ink-2);
+  font-size: var(--fs-17);
+}
+.muted {
+  margin: 0;
+  color: var(--ink-2);
+  line-height: 1.5;
+}
+.h2 {
+  margin: 0;
+  font-size: var(--fs-20);
+  font-weight: 600;
+}
+.h3 {
+  margin: var(--s-4) 0 0;
+  font-size: var(--fs-17);
+  font-weight: 600;
+}
+
+/* Track filter */
+.chipRow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-1);
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  min-height: 32px;
+  padding: 0 var(--s-3);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: var(--fs-13);
+  cursor: pointer;
+}
+.chip:hover {
+  border-color: var(--ink);
+}
+.chip[aria-pressed='true'] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--bg);
+}
+.chip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* The card */
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+}
+.cardTop {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s-2);
+}
+.answer {
+  padding-top: var(--s-3);
+  border-top: 1px dashed var(--line-strong);
+}
+.answer p {
+  margin: 0 0 var(--s-3);
+  line-height: 1.6;
+}
+.answer p:last-child {
+  margin-bottom: 0;
+}
+.answerTitle {
+  margin: 0 0 var(--s-2);
+  font-family: var(--font-mono);
+  font-size: var(--fs-13);
+  font-weight: 500;
+  color: var(--ink-2);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.source {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-13);
+  color: var(--ink-2);
+}
+
+/* Grade buttons */
+.grades {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: var(--s-2);
+}
+.grade {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--s-1);
+  height: auto;
+  min-height: 56px;
+  padding: var(--s-2) var(--s-3);
+  text-align: left;
+  white-space: normal;
+}
+.grade[data-grade='good'] {
+  border-color: var(--accent);
+}
+.gradeLabel {
+  font-weight: 600;
+}
+.gradeMeta {
+  text-transform: none;
+  letter-spacing: 0;
+  font-family: var(--font-mono);
+  font-size: var(--fs-13);
+  color: var(--ink-2);
+  font-weight: 400;
+}
+.kbd {
+  display: inline-block;
+  min-width: 1.4em;
+  padding: 0 0.3em;
+  border: 1px solid var(--line-strong);
+  border-radius: 3px;
+  font-family: var(--font-mono);
+  font-size: var(--fs-13);
+  text-align: center;
+}
+@media (max-width: 600px) {
+  .kbd {
+    display: none;
+  }
+}
+
+.done {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-2);
+  padding: var(--s-6);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.setting {
+  display: flex;
+  align-items: center;
+  gap: var(--s-3);
+  font-size: var(--fs-15);
+  color: var(--ink-2);
+}
+.setting select {
+  padding: var(--s-1) var(--s-2);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink);
+  font-family: var(--font-mono);
+}
+
+/* Explanation */
+.how {
+  display: flex;
+  flex-direction: column;
+  gap: var(--s-3);
+  margin-top: var(--s-6);
+  padding-top: var(--s-6);
+  border-top: 1px solid var(--line);
+  scroll-margin-top: var(--s-16);
+}
+.how p,
+.how ul {
+  margin: 0;
+  line-height: 1.6;
+}
+.how li + li {
+  margin-top: var(--s-2);
+}
+
+/* Dashboard line */
+.nudge {
+  display: flex;
+  align-items: baseline;
+  gap: var(--s-3);
+  margin: var(--s-4) 0 0;
+  padding: var(--s-3) var(--s-4);
+  max-width: var(--prose);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--ink-2);
+}
+.nudge[data-due='true'] {
+  border-color: var(--accent);
+}
+.nudgeCount {
+  flex: none;
+  font-family: var(--font-mono);
+  font-size: var(--fs-13);
+  color: var(--ink);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
