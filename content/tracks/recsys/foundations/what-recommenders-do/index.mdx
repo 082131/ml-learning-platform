@@ -1,0 +1,207 @@
+import { club, feedbackPy, tail } from './code';
+import { densityExercise, questions } from './quiz';
+
+<Section kind="intuition" title="A friend who knows the shelves">
+
+Imagine a video shop with 50,000 films and a clerk who has watched them all. You walk in, she looks at you, remembers
+that last month you loved a slow science-fiction film and returned a romantic comedy half-watched, and hands you
+three films. You do not browse 50,000 shelves; you look at three. If one of them is great, she did her job.
+
+A <Term id="recommender-system">recommender system</Term> is that clerk turned into software. Netflix, Spotify, an
+online shop, a news app: each has far more items than anyone could look at, and each has to decide, for **one
+person at one moment**, which handful to put on the screen.
+
+Two things make this hard, and this whole track is about dealing with them:
+
+1. **Almost everything is unknown.** Each person has touched a tiny fraction of the catalog. The clerk has to guess
+   your opinion of films you have never mentioned.
+2. **Only the top of the list matters.** You will look at three to ten items. Being right about item number 4,000
+   is worth nothing; being wrong about item number 1 costs a lot.
+
+</Section>
+
+<Section kind="technical" title="The data: a mostly empty table">
+
+### The user–item matrix
+
+Every recommender starts from the same picture: a table with one row per person and one column per item. This is
+the <Term id="user-item-matrix">user–item matrix</Term>. A cell holds what we know about that person and that item,
+and most cells hold nothing.
+
+This track uses a small invented example so that you can check every number by hand: **the movie club**. Eight
+people (Ana, Ben, Chloe, Dev, Ema, Femi, Gus and Hana) have rated some of ten made-up films on a 1 to 5 star scale.
+There are 8 × 10 = 80 cells and 44 ratings, so 44 / 80 = 55% of the cells are known.
+
+The job of a recommender, stated as plainly as possible: **use the known cells to guess the unknown ones, then show
+each person the unknown items with the best guesses.** Everything else is a method for making those guesses well.
+
+### Two kinds of feedback
+
+The cells can hold two very different kinds of signal, and confusing them causes real bugs.
+
+- <Term id="explicit-feedback">Explicit feedback</Term> is an opinion the person states on purpose: 4 stars, thumbs
+  down, a review. It says *how much* they liked something, including that they disliked it. It is precious but rare:
+  most people never rate anything.
+- <Term id="implicit-feedback">Implicit feedback</Term> is behaviour: a click, a play, a purchase, 40 minutes of
+  watch time. It is plentiful, because every visit produces it, but it only records what people *did*. There are no
+  real zeros in it, only absences.
+
+The difference matters most for the empty cells. In a rating matrix, an empty cell means "no rating yet". In a click
+log, an empty cell could mean "saw it and did not care" or "never knew it existed", and the log cannot tell which.
+Most people have never seen most of the catalog, so most absences are about exposure, not taste. Keep that in mind:
+lesson 6 is built on it.
+
+| | Explicit feedback | Implicit feedback |
+| --- | --- | --- |
+| Example | 4 stars for *Orbit Nine* | played *Orbit Nine* for 90 minutes |
+| Says how much? | yes, including dislike | only indirectly (repeat plays, watch time) |
+| Amount | little: few people rate | a lot: every action is logged |
+| What an empty cell means | not rated yet | not done: unknown reason |
+| Typical model goal | predict the rating | rank the items the person will act on |
+
+### Sparsity: how empty is empty?
+
+The share of empty cells is the <Term id="data-sparsity">sparsity</Term> of the matrix. The movie club is 45% empty,
+which is wildly optimistic. A real shop with 2,000,000 customers and 500,000 products has a trillion cells; even 50
+million purchases fill only 0.005% of them. In the MovieLens 25M research dataset (about 162,000 users and 62,000
+films), the 25 million ratings fill well under 1% of the matrix.
+
+Sparsity is why recommendation needs cleverness. Your own row says almost nothing directly, so a recommender has to
+borrow strength: from items that resemble what you liked (lessons 3), from people who behave like you (lesson 4), or
+from compact patterns learned across everyone (lessons 5 and 6). A matrix this empty is also stored differently: as
+a list of known cells, a <Term id="sparse-matrix">sparse matrix</Term>, never as a full table of mostly blanks.
+
+### Popularity and the long tail
+
+The second fact of life is that attention is unequal. Sort items by how many interactions they have and the counts
+fall fast: a few hits at the front, then a <Term id="long-tail">long tail</Term> of items that each get a little.
+
+That shape has two consequences that pull in opposite directions. First, recommending the most popular items is a
+**strong baseline**: many people really do pick them. Second, a system that only does that shows everyone the same
+list and never helps anyone find the niche film they would love, which is where personalization earns its keep. The
+rest of the track keeps both in view: beat popularity on accuracy, and do not collapse into it.
+
+### Why it is a ranking problem
+
+You might expect the goal to be "predict every missing rating as accurately as possible". That was the framing of
+the famous Netflix Prize (2006 to 2009). But the screen shows a short list, so what the product needs is the **right
+items at the top**. A model can predict ratings well on average and still put the wrong films in the top three. That
+is why most of this track measures ranking quality (lesson 7) and why modern systems are trained to rank.
+
+### The families of recommenders, and where each lesson fits
+
+| Idea | How it fills a cell | Lessons |
+| --- | --- | --- |
+| Non-personalized | the same answer for everyone: popular, highly rated | 2 |
+| Content-based | items similar *in their features* to what you liked | 3 |
+| Collaborative filtering | what *people similar to you* liked | 4 |
+| Matrix factorization | learned taste vectors for people and items | 5, 6 |
+| Deep and sequential models | neural towers, ranking models, the order of your actions | 9, 10, 11 |
+| Exploration and re-ranking | learning about new items, keeping lists varied and fair | 12, 13 |
+
+</Section>
+
+<Section kind="visual" title="Try it: the movie club three ways">
+
+The same 44 known cells, read as star ratings, as "watched or not", or as "liked or not". Switch views and watch what
+the cells can and cannot tell you.
+
+<Experiment def={club} title="Movie club explorer">
+  <RecsysMatrix />
+  <Readout title="What is known" />
+</Experiment>
+
+Things to try:
+
+- **Star ratings**: the 4 and 5 star cells are highlighted. Ana, Ben, Dev and Gus love the sci-fi and action films;
+  Chloe, Ema and Hana love romance and drama. Femi loves comedy of any kind. A good recommender should discover these
+  groups without being told.
+- **Watched or not**: every known cell becomes 1, including Chloe's 1★ for *Orbit Nine*. A strong dislike now looks
+  exactly like a strong like. This is what implicit data hides.
+- **Liked**, with the threshold at 4: now there are 0s and 1s, but the ? cells are still unknown. Move the threshold
+  to 5 and count how few cells remain positive. Every threshold is a modelling choice.
+
+Now the simulated store that later lessons use: 300 users, 60 items and 4,800 interactions, built from a fixed seed so
+everyone sees the same log.
+
+<Experiment def={tail} title="Long tail explorer">
+  <RecsysTail />
+  <Readout title="Concentration" />
+</Experiment>
+
+At the default 20%, the 12 most popular items take 43.3% of all interactions. Move the slider: the top 5% (3 items)
+already take 14.9%, and the top half take 77.7%. Real logs are usually far more skewed than this small store.
+
+</Section>
+
+<Section kind="code" title="Measuring a log in Python">
+
+A real log is just a list of (user, item) events. Three questions you should ask of any log before building
+anything: how sparse is it, how concentrated is it, and what does absence mean?
+
+<PythonRunner example={feedbackPy} title="feedback.py" />
+
+Read the output as a chain. The toy log fills 27.8% of its grid, so even here most cells are unknown. *Orbit Nine*
+is the most popular item with 4 of the 20 interactions, and it alone is the "top 20%" of 9 items (9 // 5 = 1 item),
+taking 20% of activity. Finally, Ana and *Letters from Lyon* never appear together, and the code is honest that this
+means "unknown", not "disliked".
+
+</Section>
+
+<Section kind="mistakes" title="Mistakes people make with feedback data">
+
+<CommonMistake
+  title="Treating every missing cell as a dislike"
+  wrong={'y = 1 if (user, item) in log else 0   # train a classifier on every pair'}
+  error="(no error) the model learns that obscure items are bad, because almost nobody saw them"
+  cause="Absence mostly means 'never exposed', so this labels the whole long tail as disliked."
+  fix="Treat missing cells as unknown with low confidence, or sample a few as negatives on purpose (lesson 6)."
+/>
+
+<CommonMistake
+  title="Counting repeats as new cells"
+  wrong={'density = len(log) / (n_users * n_items)'}
+  error="(no error) density is overstated when people repeat purchases or replays"
+  cause="Ten plays of one song fill one cell, not ten."
+  fix="Use the number of distinct (user, item) pairs for density; keep counts separately as a strength signal."
+/>
+
+<CommonMistake
+  title="Judging a recommender by rating accuracy alone"
+  wrong="Our RMSE dropped from 0.92 to 0.90, so the home page will be better."
+  error="(misconception) users see the top few items, not the average error"
+  cause="An average over all cells is dominated by items nobody will ever be shown."
+  fix="Measure the quality of the top of each person's list (lesson 7), and compare with a popularity baseline."
+/>
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={densityExercise}>
+  Measure a log: its density and how much of it the single most popular item takes.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain of this lesson: a catalog is too big to browse, so a recommender picks a **short ranked list** for each
+person. It starts from the **user–item matrix**, whose known cells are either **explicit** opinions (stars) or
+**implicit** behaviour (clicks), and whose empty cells, the vast majority, are what it must guess. Implicit data has
+no real zeros, so an empty cell means "unknown", not "disliked". Attention is unequal, so **popularity** is a strong
+baseline, and the **long tail** is where personalization matters. Because people only see the top of the list,
+the real goal is ranking.
+
+The obvious first recommender ignores personalization entirely: show what is popular or highly rated. It sounds
+trivial, but doing it well has a trap in it, and every later model must beat it. That is the next lesson.
+
+Next: [Baselines: popularity, averages and biases](#/learn/recsys/foundations/baselines).
+
+</Section>

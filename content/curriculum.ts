@@ -1106,8 +1106,8 @@ export const tracks: Track[] = [
         title: 'What a recommender does',
         level: 'beginner',
         lessons: [
-          { id: 'recsys/foundations/what-recommenders-do', status: 'outline' },
-          { id: 'recsys/foundations/baselines', status: 'outline' },
+          { id: 'recsys/foundations/what-recommenders-do', status: 'written' },
+          { id: 'recsys/foundations/baselines', status: 'written' },
         ],
       },
       {
@@ -1115,8 +1115,8 @@ export const tracks: Track[] = [
         title: 'Recommending by similarity',
         level: 'beginner',
         lessons: [
-          { id: 'recsys/similarity/content-based', status: 'outline' },
-          { id: 'recsys/similarity/collaborative-filtering', status: 'outline' },
+          { id: 'recsys/similarity/content-based', status: 'written' },
+          { id: 'recsys/similarity/collaborative-filtering', status: 'written' },
         ],
       },
       {

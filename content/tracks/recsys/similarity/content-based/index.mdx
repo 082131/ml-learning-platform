@@ -1,0 +1,194 @@
+import { content, contentCode, contentPy } from './code';
+import { profileExercise, questions } from './quiz';
+
+<Section kind="intuition" title="More like this">
+
+A bookseller who has never met you can still help if you name two books you loved. "You liked a space adventure and a
+popular-science book about deep time? Try this hard science-fiction novel." She is not using anyone else's opinion,
+only what the books are *about*.
+
+That is <Term id="content-based-filtering">content-based filtering</Term>: describe every item by its features,
+describe the person by the features of what they liked, and recommend the items that look most like the person.
+
+The last lesson ended on a problem: baselines give everyone the same answer, and the movie club splits into camps.
+Content-based filtering is the first step to a personal answer, and the simplest one, because it needs nothing but
+item descriptions and the person's own history.
+
+</Section>
+
+<Section kind="technical" title="From features to a ranked list, in three steps">
+
+The whole method is a chain: describe the items as vectors, put the person in the same space, then measure distance.
+
+### Step 1: describe each item as a vector
+
+<Term id="item-features">Item features</Term> are anything known about an item before anyone interacts with it:
+genres, tags, the words of its description, its price band. To compare items we turn them into vectors. With our
+eight genres, each film becomes a list of eight numbers, one per genre: 1 if the film has the genre, 0 if not. *Orbit
+Nine* (sci-fi, action) is `[1, 1, 0, 0, 0, 0, 0, 0]`.
+
+That binary version has a flaw: every genre counts the same. But four of our ten films are sci-fi and only one is a
+documentary. Two films sharing "sci-fi" is weak evidence that they are alike; two films sharing "documentary" is
+strong evidence. The fix is the same one search engines use for words, <Term id="tf-idf">TF-IDF</Term>'s
+**inverse document frequency**:
+
+$$
+\text{idf}(g) = \log \frac{\text{number of films}}{\text{number of films with genre } g}
+$$
+
+Sci-fi gets $\log(10/4) = 0.916$; documentary gets $\log(10/1) = 2.303$. A film's vector holds the IDF of each genre it
+has, so rare genres pull harder.
+
+### Step 2: describe the person in the same space
+
+A <Term id="user-profile">user profile</Term> is a vector over the same genres, built from what the person rated.
+Add the vectors of liked films, subtract the vectors of disliked ones, and divide by how many films were rated:
+
+$$
+\text{profile} = \frac{1}{n}\sum_{\text{rated } i} w_i \, \mathbf{v}_i \qquad (w_i = +1 \text{ liked}, \; -1 \text{ disliked})
+$$
+
+Say you liked *Orbit Nine* (sci-fi, action) and *Deep Time* (documentary, sci-fi) and disliked *Letters from Lyon*
+(romance, drama). With IDF weights, sci-fi appears in two liked films: $(0.916 + 0.916) / 3 = 0.611$. Documentary
+appears once: $2.303 / 3 = 0.768$. Romance is subtracted once: $-1.609 / 3 = -0.536$. The profile says, in numbers,
+"likes sci-fi and documentaries and some action, dislikes romance and drama".
+
+### Step 3: score every unseen item by cosine similarity
+
+Now the person and every item live in the same space, so we can ask how well each item points in the profile's
+direction. <Term id="cosine-similarity">Cosine similarity</Term> does exactly that:
+
+$$
+\cos(\mathbf{p}, \mathbf{v}) = \frac{\mathbf{p} \cdot \mathbf{v}}{\lVert \mathbf{p} \rVert \, \lVert \mathbf{v} \rVert}
+$$
+
+The top part, the dot product, adds up agreement genre by genre (positive where both are positive, negative where the
+profile dislikes a genre the film has). The bottom part divides by both lengths, so the score is about direction
+only: between −1 (opposite) and +1 (same direction). Dividing by length also stops a film with many genres from
+winning just by having more of them.
+
+A hand trace for *Iron Harbor* (action 1.204, thriller 1.609). The profile has action 0.401 and thriller 0, so the dot
+product is $0.401 \times 1.204 = 0.483$. The profile's length is 1.254 and the film's is 2.010, so the cosine is
+$0.483 / (1.254 \times 2.010) = 0.192$. For *Robot Dawn* (sci-fi 0.916, drama 1.204) the dot product is
+$0.611 \times 0.916 - 0.401 \times 1.204 = 0.077$: the liked sci-fi is cancelled by the disliked drama, and the cosine
+is only 0.040.
+
+### What this buys, and what it cannot do
+
+Content-based filtering has real strengths:
+
+- **New items work on day one.** A film added this morning has genres before it has viewers, so it can be recommended
+  immediately. (Lesson 12 returns to this "cold start".)
+- **Each person is independent.** It needs only your history, so it works for someone with unusual taste and no
+  look-alikes.
+- **Explanations are free.** "Because you liked *Deep Time*" is literally how the score was built.
+
+And two real limits:
+
+- **It cannot judge quality.** Two films with the same genres get the same score, however good or bad they are. Quality
+  shows up in how people react, which features do not capture.
+- **It cannot surprise.** If your profile has no weight on comedy, every comedy scores 0. This is
+  <Term id="overspecialization">overspecialization</Term>: the system only ever offers more of what you already
+  showed. It can never learn that sci-fi fans often also enjoy *Kitchen Wars*, because that pattern lives in other
+  people's behaviour, not in the films' descriptions.
+
+Both limits point to the next lesson: use what *other people* did.
+
+### Richer features
+
+Genres are the simplest features. Real systems use tags, the words of descriptions (with TF-IDF, exactly as in the
+[bag-of-words lesson](#/learn/nlp/classic/bag-of-words-tfidf)), or <Term id="embedding">embeddings</Term> of text and
+images from pretrained models, which place similar items close together even when they share no words. The three
+steps stay the same: vectors for items, a profile in the same space, similarity to rank.
+
+</Section>
+
+<Section kind="visual" title="Try it: build a profile and watch the ranking">
+
+Pick two films you liked and one you disliked. The left panel is your profile (blue = liked genre, red = disliked);
+the right panel ranks every film you have not rated by cosine similarity to it.
+
+<Experiment def={content} title="Content-based explorer">
+  <RecsysContent />
+  <Readout title="Recommendations" />
+  <Code example={contentCode} title="settings.py" />
+</Experiment>
+
+Things to try:
+
+- **The defaults** (liked *Orbit Nine* and *Deep Time*, disliked *Letters from Lyon*, IDF): *Iron Harbor* and
+  *Midnight Chase* tie at 0.192, just as in the hand trace. Romance and drama films sink below zero.
+- **Switch to binary weights**: *Pixel Pets* jumps to first (0.408), because sci-fi, the genre it shares, now counts as
+  much as any other.
+- **Set "You disliked" to nothing**: *Robot Dawn* rises to first (0.349), since nothing cancels its drama any more.
+- **Like *Kitchen Wars* and *Paris in Spring***: now every action and sci-fi film except *Pixel Pets* scores exactly 0.
+  That flat zero is overspecialization made visible.
+
+</Section>
+
+<Section kind="code" title="Content-based scoring in Python">
+
+The same ten films, IDF weights, profile and cosine ranking as the explorer's default settings.
+
+<PythonRunner example={contentPy} title="content.py" />
+
+The printed profile matches the numbers worked out above (sci-fi 0.611, documentary 0.768, romance −0.536), and so do
+the scores: 0.192 for the two action thrillers, 0.040 for *Robot Dawn*.
+
+</Section>
+
+<Section kind="mistakes" title="Content-based mistakes">
+
+<CommonMistake
+  title="Using raw counts instead of IDF"
+  wrong={'vec = [1 if g in genres else 0 for g in GENRES]   # every genre equal'}
+  error="(no error) common features dominate every recommendation"
+  cause="A feature that most items have says little about any one item."
+  fix="Weight features by IDF (or use TF-IDF on text), so rare, specific features count more."
+/>
+
+<CommonMistake
+  title="Comparing with the dot product instead of cosine"
+  wrong={'score = sum(p * v for p, v in zip(profile, vec))'}
+  error="(no error) items with many features or long descriptions win by size"
+  cause="The dot product grows with the length of both vectors."
+  fix="Divide by both lengths (cosine), or normalize vectors to length 1 first."
+/>
+
+<CommonMistake
+  title="Recommending what the person already rated"
+  wrong={'ranked = sorted(all_items, key=score, reverse=True)'}
+  error="(no error) the top of the list is the films the profile was built from"
+  cause="Rated items are, by construction, the most similar to the profile."
+  fix="Exclude rated or purchased items before ranking (unless re-consumption is the goal, as with music)."
+/>
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={profileExercise}>
+  Build the profile from liked and disliked items and return the top n unseen items by cosine similarity.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+The chain: describe items by **features** and turn them into vectors, weighting rare features up with **IDF**. Put
+the person in the same space with a **profile**: the average of liked item vectors minus disliked ones. Rank unseen
+items by **cosine similarity** to the profile. This works for brand-new items and explains itself, but it cannot judge
+**quality** and it **overspecializes**: it never offers a kind of item the person has not already shown.
+
+Both gaps are filled by looking at other people: what did people who rated like you go on to enjoy? That is
+collaborative filtering, and it needs no item features at all.
+
+Next: [Collaborative filtering with neighbours](#/learn/recsys/similarity/collaborative-filtering).
+
+</Section>
