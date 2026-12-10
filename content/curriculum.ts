@@ -1132,7 +1132,7 @@ export const tracks: Track[] = [
         title: 'Natural experiments',
         level: 'advanced',
         lessons: [
-          { id: 'causal/quasi/difference-in-differences', status: 'outline' },
+          { id: 'causal/quasi/difference-in-differences', status: 'written' },
           { id: 'causal/quasi/instrumental-variables', status: 'outline' },
           { id: 'causal/quasi/regression-discontinuity', status: 'outline' },
         ],

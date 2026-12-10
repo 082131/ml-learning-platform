@@ -1,0 +1,242 @@
+import { did, fourCode, simRunner } from './code';
+import { didExercise, questions } from './quiz';
+
+<Section kind="intuition" title="Let a comparison group tell you what would have happened anyway">
+
+Every method so far in this track needed us to **measure** the confounders: stratify on ticket type, regress on
+engagement, model the propensity from engagement. That works when we know and have every important confounder. Often
+we do not. A food-delivery app launches a new checkout in one city, Berlin, and not in Munich. Berlin and Munich differ
+in a hundred ways nobody has in a table: size, income, weather, how many restaurants deliver. Comparing Berlin's
+orders with Munich's after the launch mixes the new checkout with all of that.
+
+So try the other obvious comparison: Berlin after the launch against Berlin before it. Now the hundred city
+differences vanish, because Berlin is compared with itself. But something else sneaks in: time. Orders were growing
+anyway, it is getting colder, a holiday is coming. Before-vs-after mixes the checkout with everything that changed
+over those weeks.
+
+Here is the idea that rescues us. Munich did not get the checkout, but it lived through the same weeks: the same
+season, the same holiday, the same growth of the delivery market. So **Munich's change over time** is an estimate of
+how much Berlin would have changed without the launch. Subtract it from Berlin's change, and what remains is the part
+of Berlin's change that Munich did not share: the launch.
+
+That is <Term id="difference-in-differences">difference-in-differences</Term> (DiD): one difference over time inside
+each city, and a second difference between the two cities' changes. The first difference removes everything fixed
+about a city; the second removes everything that changed for both. No confounder has to be measured. The price is one
+assumption, which this lesson is mostly about: that the two cities would have moved **in parallel** without the
+launch.
+
+</Section>
+
+<Section kind="technical" title="Two biased comparisons, and how subtracting cancels both">
+
+### The two simple comparisons and what is wrong with each
+
+Take the explorer's default numbers. Average daily orders in Berlin were 122.5 in the four weeks before the launch and
+140.5 in the four weeks after. Munich went from 107.5 to 119.5. The true effect of the checkout, which we know because
+we built the data, is 6 extra orders a day.
+
+- **Before vs after, Berlin only**: 140.5 − 122.5 = 18. This is the effect plus everything that changed over time.
+  Orders grow by 3 a day every week in both cities, and the after weeks are on average 4 weeks later than the before
+  weeks, so 12 of those 18 orders are growth that would have happened anyway.
+- **Berlin vs Munich, after only**: 140.5 − 119.5 = 21. This is the effect plus everything that differs between the
+  cities. Berlin simply has 15 more orders a day, launch or not.
+
+Each comparison removes one source of bias and keeps the other. Before-vs-after removes the city difference (15) but
+keeps time (12). Berlin-vs-Munich removes time but keeps the city difference.
+
+### Difference-in-differences
+
+Now subtract one change from the other:
+
+$$
+\text{DiD} = (\bar{Y}_{\text{treated, after}} - \bar{Y}_{\text{treated, before}}) - (\bar{Y}_{\text{control, after}} - \bar{Y}_{\text{control, before}})
+$$
+
+Read it piece by piece. The first bracket is Berlin's change: 18, which is the effect plus 12 of growth. The second
+bracket is Munich's change over the same weeks: 12, which is the growth alone. Their difference is 18 − 12 = 6, the
+effect. The 15-order city gap never appears, because it sat inside both of Berlin's averages and cancelled in the
+first bracket.
+
+You can also read the same number the other way round: the gap between the cities grew from 15 before the launch to
+21 after it, so the launch added 21 − 15 = 6. Same four numbers, same answer, which is why the method's name has two
+"differences" and the order does not matter.
+
+### The assumption: parallel trends
+
+DiD works by using Munich's change as a stand-in for Berlin's change without the launch. That is only right if,
+without the launch, the two cities would have changed by the same amount. This is the
+<Term id="parallel-trends">parallel trends</Term> assumption. In potential-outcome terms (lesson 2): the change in
+$Y(0)$ over time is the same in both groups.
+
+Notice what the assumption does **not** need. Berlin can be bigger, richer and fonder of pizza than Munich; the levels
+can differ by any amount. It only needs the **changes** to match. That is much weaker than "the groups are comparable",
+and it is why DiD is so popular: it tolerates large, unmeasured, fixed differences between groups.
+
+When the assumption fails, DiD credits the gap in trends to the treatment. In the explorer, set Berlin's extra weekly
+growth to +1. Now Berlin would have grown 4 more orders a day than Munich over the 4-week distance between the period
+averages even without the checkout, and DiD reports 6 + 4 = 10. Nothing in the after-period data alone can tell you
+that 4 of those 10 are not the launch.
+
+### Checking the assumption with the past
+
+We can never see Berlin's after-launch path without the launch, so parallel trends cannot be proven. But we can look
+at the weeks **before** the launch, when neither city had the checkout. If the two cities moved in parallel for
+months before, it is more believable that they would have kept doing so. If they were already drifting apart, the
+estimate is in trouble.
+
+The standard tool is the <Term id="event-study">event study</Term> plot: for every week, the gap between the groups
+minus the gap in the last week before treatment. Before the launch the points should sit near zero; a steady slope
+there means diverging trends. After the launch the points show the effect week by week, which also tells you whether
+it appears at once, grows or fades. The explorer draws this under the main chart. With the growth slider at +1, the
+pre-launch points slope from −3 up to 0 instead of lying flat.
+
+Passing this check is evidence, not proof. Something could start exactly at the launch and hit only Berlin, such as a
+competitor closing that same week, and the pre-period would never show it.
+
+### DiD as a regression
+
+In practice DiD is run as a regression, because it gives a standard error and lets you add more groups, periods and
+controls. With $D$ = 1 for treated units, $\text{Post}$ = 1 for periods after the launch:
+
+$$
+Y = \beta_0 + \beta_1 D + \beta_2 \text{Post} + \beta_3 (D \times \text{Post}) + \varepsilon
+$$
+
+Each coefficient has a job. $\beta_1$ absorbs the fixed gap between groups (the 15). $\beta_2$ absorbs the change
+every group had (the 12). The interaction $D \times \text{Post}$ is 1 only for treated units after the launch, so
+$\beta_3$ is the extra change only they had: exactly the DiD. With many units and periods, the usual version replaces
+$D$ and $\text{Post}$ with a dummy for every unit and every period ("two-way fixed effects"), which does the same job
+more flexibly.
+
+Two practical notes. Standard errors should be **clustered** by unit (city, store), because the weeks of one city are
+not independent observations. And when different units start treatment at different times ("staggered adoption"), the
+simple two-way fixed-effects regression can give misleading averages; modern estimators (Callaway and Sant'Anna, Sun
+and Abraham) compare each cohort only with not-yet-treated units. The reference list has a survey.
+
+</Section>
+
+<Section kind="visual" title="Try it: break parallel trends">
+
+Weekly orders in Berlin (the launch city) and Munich (the comparison city), with no noise, so you can see the logic
+exactly. The dashed line is Berlin without the
+launch, something we never see in real data. The readout shows the two naive comparisons and the DiD.
+
+<Experiment def={did} title="Difference-in-differences explorer">
+  <DidView />
+  <Readout title="Estimates" />
+</Experiment>
+
+Things to try:
+
+- **The defaults**: before-vs-after 18, after-only 21, DiD 6, exactly the true effect. The event study is flat before
+  the launch and jumps to 6 after.
+- **Move the starting gap** anywhere from −30 to +30. The after-only comparison swings with it; DiD does not move.
+  Fixed differences between groups cancel.
+- **Set the extra weekly growth to +1**: DiD becomes 10, before-vs-after 22 and after-only 27.5. The event study's
+  pre-launch points now slope upwards: the warning you would see in real data.
+- **Set it to −1**: DiD becomes 2. A treated group that was falling behind makes a good launch look weak.
+- **Set the true effect to 0** with growth +1: DiD reports 4 for a launch that did nothing.
+
+</Section>
+
+<Section kind="code" title="DiD in code">
+
+The four averages from the explorer, and the two subtractions. Change the sliders and the numbers follow.
+
+<Experiment def={did} title="did.py, linked to the explorer" controls={false}>
+  <Code example={fourCode} title="did.py" />
+  <Readout title="Estimates" />
+</Experiment>
+
+Real data has noise. The next example simulates 40 cities over 8 weeks, 20 of which launch in week 5, with city
+differences, shared weekly shocks and random noise. It computes DiD from four averages, again as the interaction
+coefficient of a regression, and prints an event study.
+
+<PythonRunner example={simRunner} title="did_cities.py" />
+
+Before-vs-after says 16.9 and after-only says 22.6; DiD says 6.15 against a true 6. The regression's interaction
+coefficient is the same 6.15, as it must be: with only a group dummy, a period dummy and their product, the regression
+reproduces the four averages exactly. The event study's pre-launch values wobble between −3.0 and −0.7 around zero:
+that is noise in averages of 20 cities, not a trend, and telling the two apart is why real analyses add confidence
+intervals to each point.
+
+</Section>
+
+<Section kind="mistakes" title="DiD pitfalls">
+
+<CommonMistake
+  title="Checking only that the groups look similar"
+  wrong={'# "Berlin and Munich have similar order levels, so Munich is a good control"'}
+  error="(no error) similar levels say nothing about similar trends"
+  cause="DiD does not need equal levels; it needs equal changes. Two cities at the same level can be growing at different rates."
+  fix="Plot the pre-period for both groups and look at the slopes, ideally as an event study."
+/>
+
+<CommonMistake
+  title="Picking a treated group because it was changing"
+  wrong={'# launch the new checkout in the city where orders dropped most last month'}
+  error="(no error) the next period bounces back on its own"
+  cause="A group chosen for an unusual dip tends to recover anyway (regression to the mean), so its trend is not parallel to the comparison's."
+  fix="Be wary when treatment was targeted at units with unusual recent outcomes; check pre-trends over a longer window."
+/>
+
+<CommonMistake
+  title="Ignoring anticipation"
+  wrong={'# announcement in week 3, launch in week 5; "before" = weeks 1-4'}
+  error="(no error) behaviour changed before the official start"
+  cause="If customers or staff react to the announcement, some of the effect lands in the before period and DiD underestimates it."
+  fix="Define the start as the first moment anyone could react, and look for movement just before it in the event study."
+/>
+
+<CommonMistake
+  title="Treating every week as an independent observation"
+  wrong={'smf.ols("y ~ treated * post", df).fit()  # default standard errors'}
+  error="(no error) standard errors far too small"
+  cause="Weeks of the same city share city-level shocks, so 8 weeks of one city is much less information than 8 cities."
+  fix={'Cluster standard errors by unit: .fit(cov_type="cluster", cov_kwds={"groups": df.city}).'}
+/>
+
+</Section>
+
+<Section kind="practice" title="Where you will use this">
+
+- **Regional or staged launches** where a feature, price or policy goes live in some markets first: the markets that
+  have not launched yet are the comparison group.
+- **Changes you could not randomize**, such as a new support process in one team or a pricing change for one plan:
+  DiD against similar teams or plans, with an event study to defend the choice.
+- **Evaluating an ML model rollout** to a subset of stores or warehouses, where store-level differences are large but
+  stable.
+- **Classic economics**: Card and Krueger compared fast-food employment in New Jersey and Pennsylvania around a
+  minimum wage increase, one of the best-known DiD studies.
+
+</Section>
+
+<Section kind="check">
+
+<KnowledgeCheck questions={questions} />
+
+</Section>
+
+<Section kind="exercise">
+
+<MiniExercise exercise={didExercise}>
+  Compute a DiD estimate and a pre-trend check from two weekly series.
+</MiniExercise>
+
+</Section>
+
+<Section kind="summary">
+
+Comparing a treated group with itself over time removes everything fixed about it but mixes in everything that
+changed; comparing it with another group at one time removes time but mixes in group differences. Difference-in-
+differences subtracts the comparison group's change from the treated group's change, so fixed gaps cancel in the first
+difference and shared changes cancel in the second, leaving the effect: 18 − 12 = 6 in the explorer, with no
+confounder measured. Everything rests on parallel trends, the claim that both groups would have changed equally without
+treatment; when it fails, DiD silently adds the trend gap (6 + 4 = 10), so we check the pre-treatment period with an
+event study and look for shocks that hit only the treated group.
+
+DiD borrowed its "as good as random" from time and a comparison group. The next design borrows it from something that
+nudges people towards a treatment without touching the outcome:
+[Instrumental variables: randomized encouragement](#/learn/causal/quasi/instrumental-variables).
+
+</Section>

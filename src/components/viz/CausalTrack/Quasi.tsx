@@ -18,6 +18,11 @@ import s from './CausalTrack.module.css';
 
 const sg = (x: number, d = 2) => `${x >= 0 ? '+' : '−'}${Math.abs(x).toFixed(d)}`;
 
+function eventDomain(r: DidResult): [number, number] {
+  const vs = r.eventStudy.map((e) => e.value);
+  return [Math.min(-5, Math.floor(Math.min(...vs) / 5) * 5), Math.max(5, Math.ceil(Math.max(...vs) / 5) * 5)];
+}
+
 /** Weekly orders in both cities, with the treated city's counterfactual. */
 export function DidView() {
   const { state, result: r } = useExperimentContext<DidState, DidResult>('DidView');
@@ -78,6 +83,34 @@ export function DidView() {
             { tone: 'muted', label: 'comparison city', kind: 'line' },
           ]}
         />
+        <p className={s.panelHead}>
+          Event study: the gap between the cities each week, minus the gap in week {DID_START - 1}
+        </p>
+        <Plot
+          label="Event study: gap between the cities relative to the last week before launch"
+          xDomain={[1, r.weeks.length]}
+          yDomain={eventDomain(r)}
+          xLabel="week"
+          yLabel="change in gap"
+          height={160}
+        >
+          {(x, y) => (
+            <>
+              <VLine x={x} y={y} at={DID_START - 0.5} label="launch" anchor="start" />
+              <Curve
+                x={x}
+                y={y}
+                pts={[
+                  [1, 0],
+                  [r.weeks.length, 0],
+                ]}
+                tone="muted"
+                dashed
+              />
+              <Curve x={x} y={y} pts={r.eventStudy.map((e) => [e.week, e.value] as const)} tone="accent" />
+            </>
+          )}
+        </Plot>
       </div>
     </VizFrame>
   );
