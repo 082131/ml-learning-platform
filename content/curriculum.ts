@@ -1142,7 +1142,7 @@ export const tracks: Track[] = [
         title: 'Causal inference meets ML',
         level: 'advanced',
         lessons: [
-          { id: 'causal/ml/uplift-modeling', status: 'outline' },
+          { id: 'causal/ml/uplift-modeling', status: 'written' },
           { id: 'causal/ml/doubly-robust', status: 'outline' },
         ],
       },
