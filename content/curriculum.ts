@@ -1142,7 +1142,7 @@ export const tracks: Track[] = [
         title: 'Deep recommenders',
         level: 'advanced',
         lessons: [
-          { id: 'recsys/deep/two-tower-retrieval', status: 'outline' },
+          { id: 'recsys/deep/two-tower-retrieval', status: 'written' },
           { id: 'recsys/deep/ranking-models', status: 'outline' },
           { id: 'recsys/deep/sequential-recommendation', status: 'outline' },
         ],
