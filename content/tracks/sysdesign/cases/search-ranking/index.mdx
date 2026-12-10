@@ -83,8 +83,8 @@ three steps, each answering one question.
 irrelevant. The **gain** is $2^{\text{grade}} - 1$, which gives 7, 3, 1 and 0. The exponent makes one perfect result
 worth more than two relevant ones, matching how users feel: the buyer's guide is far better than a sale page.
 
-**2. How much does position matter?** Users read from the top and stop. So each gain is divided by $\log_2(\text{position}
-+ 1)$: by 1 at position 1, about 1.58 at position 2, 2 at position 3, 3 at position 7. The logarithm grows slowly, so
+**2. How much does position matter?** Users read from the top and stop. So each gain is divided by
+$\log_2(\text{position} + 1)$: by 1 at position 1, about 1.58 at position 2, 2 at position 3, 3 at position 7. The logarithm grows slowly, so
 lower positions still count, just less. Adding the discounted gains of the first $k$ results gives the **DCG@k**:
 
 $$

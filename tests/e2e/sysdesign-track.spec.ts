@@ -80,6 +80,8 @@ test('rollout, retraining and the case studies respond', async ({ page }) => {
   const fraud = panel(page, 'sd-fraud');
   await expect(fraud.locator('[data-total]')).toHaveAttribute('data-total', '13100');
   await slideTo(page, fraud, 'Block at score', 'End');
+  await expect(fraud.locator('[data-total]')).toHaveAttribute('data-total', '10411');
+  await slideTo(page, fraud, 'Review from score', 'End');
   await expect(fraud.locator('[data-total]')).toHaveAttribute('data-total', '30000');
 
   await open(page, 'cases/feed-recommender', 'feed recommender');
@@ -126,6 +128,7 @@ for (const path of ALL)
     await page.goto(`./#/learn/sysdesign/${path}`);
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     await page.waitForLoadState('networkidle');
+    await expect(page.locator('[data-experiment]').first()).toBeVisible();
     for (const theme of ['light', 'dark']) {
       await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), theme);
       const results = await new AxeBuilder({ page }).analyze();

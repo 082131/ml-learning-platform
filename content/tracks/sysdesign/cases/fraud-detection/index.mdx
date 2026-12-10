@@ -182,8 +182,9 @@ Things to try:
   look. A review band wider than the team is not extra safety.
 - **Set capacity to 2,000, then try block 0.9 with review 0.4.** \$8,801 and recall 81%. Then **set capacity to 200**:
   the best block threshold drops to 0.6 (\$11,978). The fewer analysts, the more the model must block on its own.
-- **Block only at 0.9, no review.** Recall falls to 20% and the cost rises to \$24,050; moving block to 1 (never)
-  costs \$30,000. Doing nothing is the most expensive choice of all, even though it is 99% accurate.
+- **Turn the review band off and block only at 0.9** (set block to 0.9, then review up to 0.9). Recall falls to 20%
+  and the cost rises to \$24,050. Then **move block and review to 1** (block nothing, review nothing): \$30,000.
+  Doing nothing is the most expensive choice of all, even though it is 99% accurate.
 
 </Section>
 
